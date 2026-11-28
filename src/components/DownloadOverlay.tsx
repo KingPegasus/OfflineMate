@@ -22,6 +22,7 @@ function cancelNote(kind: DownloadKind, hasAssistant: boolean): string {
 
 function DownloadCard({ download }: { download: ActiveDownload }) {
   const [hasAssistant, setHasAssistant] = useState(false);
+  const waiting = useDownloadStore((s) => s.waitingForInternet);
   const pct = Math.round(download.progress * 100);
 
   useEffect(() => {
@@ -48,7 +49,13 @@ function DownloadCard({ download }: { download: ActiveDownload }) {
           <Text style={styles.pct}>{pct}%</Text>
         </View>
         <ProgressBar progress={download.progress} />
-        {download.detail ? <Text style={styles.detail}>{download.detail}</Text> : null}
+        {waiting ? (
+          <Text style={styles.waiting} accessibilityLiveRegion="polite">
+            Waiting for internet. It continues when you’re back online.
+          </Text>
+        ) : download.detail ? (
+          <Text style={styles.detail}>{download.detail}</Text>
+        ) : null}
         {download.label ? <Text style={styles.file}>Now: {download.label}</Text> : null}
         <Text style={styles.hint}>
           {"Keep OfflineMate open until this finishes; the screen stays on. If it's interrupted, it starts over."}
@@ -118,6 +125,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: "#e5e7eb", fontSize: 18, fontWeight: "700" },
   pct: { color: "#93c5fd", fontSize: 18, fontWeight: "700" },
   detail: { color: "#cbd5e1", fontSize: 14 },
+  waiting: { color: "#fcd34d", fontSize: 14, lineHeight: 20 },
   file: { color: "#9ca3af", fontSize: 13 },
   hint: { color: "#9ca3af", fontSize: 13, lineHeight: 19 },
   cancel: { alignItems: "center", paddingVertical: 12, borderRadius: 10, backgroundColor: "#1f2937" },

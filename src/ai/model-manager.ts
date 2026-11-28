@@ -2,7 +2,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 import { resolveModelForTier } from "@/ai/model-registry";
 import { downloadKeepAlive } from "@/ai/download-keepalive";
-import { beginDownload, type DownloadKind } from "@/stores/download-store";
+import { beginDownload, useDownloadStore, type DownloadKind } from "@/stores/download-store";
 import type { ModelTier } from "@/types/assistant";
 import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
 
@@ -270,6 +270,37 @@ export function setResumePartialDownloads(on: boolean) {
 export const DOWNLOAD_STALL_MS = 45_000;
 const STALL_CHECK_MS = 5_000;
 
+/**
+ * How long a download waits for the phone to come back online (Android; iOS waits by itself).
+ * Offline, every try fails at once, so the three retries were gone in seconds and a short drop, such
+ * as a lift, ended the download (25 s offline on the tablet emulator, 0.14.0).
+ */
+export const OFFLINE_WAIT_MS = 120_000;
+const OFFLINE_CHECK_MS = 1_000;
+
+async function isOffline(): Promise<boolean> {
+  try {
+    return (await Network.getNetworkStateAsync()).isConnected === false;
+  } catch {
+    return false; // Unknown: use the normal retries.
+  }
+}
+
+/** True once the phone is online again; false when it's still offline after the wait, or cancelled. */
+async function waitForInternet(entry: InFlightDownload): Promise<boolean> {
+  useDownloadStore.setState({ waitingForInternet: true });
+  try {
+    const until = Date.now() + OFFLINE_WAIT_MS;
+    while (!entry.cancelled && Date.now() < until) {
+      await sleep(OFFLINE_CHECK_MS);
+      if (!(await isOffline())) return !entry.cancelled;
+    }
+    return false;
+  } finally {
+    useDownloadStore.setState({ waitingForInternet: false });
+  }
+}
+
 /** No bytes arrived for DOWNLOAD_STALL_MS; the attempt was cancelled so it can continue. */
 class DownloadStalledError extends Error {
   constructor() {
@@ -489,6 +520,16 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
       }
       if (resumeFrom === 0) await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
       if (entry.cancelled) break;
+      if (transient && resumePartialDownloads && attempt < DOWNLOAD_MAX_ATTEMPTS && (await isOffline())) {
+        console.log("[OfflineMate] Download waiting for internet", { id: asset.id, resumeFrom });
+        // Being offline isn't a failed try. Still offline after the wait: keep the part for Try again.
+        if (await waitForInternet(entry)) continue;
+        if (entry.cancelled) {
+          lastErr = new DownloadCancelledError();
+          await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
+        }
+        break;
+      }
       // A dropped connection that got well past where it started is progress, not a failed try.
       if (resumeFrom - before < RESUME_PROGRESS_BYTES) failures++;
       const retry = transient && failures < DOWNLOAD_ASSET_RETRIES && attempt < DOWNLOAD_MAX_ATTEMPTS;

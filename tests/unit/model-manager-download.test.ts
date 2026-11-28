@@ -8,6 +8,7 @@ import {
   downloadTierChatModel,
   downloadTierVoiceModel,
   hasUsableAssistant,
+  OFFLINE_WAIT_MS,
   getMissingDownloadBytes,
   hasEnoughSpace,
   getTierChatAssets,
@@ -15,6 +16,7 @@ import {
   setResumePartialDownloads,
 } from "@/ai/model-manager";
 import { useDownloadStore } from "@/stores/download-store";
+import * as Network from "expo-network";
 
 const fs = vi.hoisted(() => ({
   documentDirectory: "file:///data/app/files/",
@@ -457,5 +459,65 @@ describe("hasUsableAssistant", () => {
     expect(await hasUsableAssistant({ standard: "minicpm5-2b" })).toBe(true);
     // Downloaded, but not the model Balanced is set to use.
     expect(await hasUsableAssistant({})).toBe(false);
+  });
+});
+
+describe("going offline during a download (Android)", () => {
+  const PART = `${WHISPER_TINY}.part`;
+  const online = { type: "WIFI", isConnected: true, isInternetReachable: true } as never;
+  const offline = { type: "NONE", isConnected: false, isInternetReachable: false } as never;
+  const network = vi.mocked(Network.getNetworkStateAsync);
+  const waiting = () => useDownloadStore.getState().waitingForInternet;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    setResumePartialDownloads(true);
+    network.mockResolvedValue(offline);
+    fs.getInfoAsync.mockImplementation(async (path: string) =>
+      path === PART ? { exists: true, size: 4000 } : { exists: path.endsWith("/models") },
+    );
+    fs.createDownloadResumable.mockImplementation((_url: string, uri: string) => ({
+      downloadAsync: vi.fn(async () => {
+        if ((await Network.getNetworkStateAsync()).isConnected) return { uri, status: 206 };
+        throw new Error("Unable to resolve host");
+      }),
+      cancelAsync: vi.fn(async () => undefined),
+    }));
+  });
+  afterEach(() => {
+    setResumePartialDownloads(false);
+    network.mockResolvedValue(online);
+    vi.useRealTimers();
+  });
+
+  it("waits without using up the retries, then continues from the partial file", async () => {
+    const pending = downloadTierVoiceModel("lite");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(waiting()).toBe(true);
+    expect(fs.createDownloadResumable).toHaveBeenCalledTimes(1);
+    network.mockResolvedValue(online);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await pending;
+    expect(waiting()).toBe(false);
+    expect(fs.createDownloadResumable.mock.calls[1]?.[4]).toBe("4000");
+  });
+
+  it("stops after the wait and keeps the partial file for Try again", async () => {
+    const result = expect(downloadTierVoiceModel("lite")).rejects.toThrow(/resolve host/);
+    await vi.advanceTimersByTimeAsync(OFFLINE_WAIT_MS + 2_000);
+    await result;
+    expect(waiting()).toBe(false);
+    expect(fs.deleteAsync).not.toHaveBeenCalledWith(PART, { idempotent: true });
+  });
+
+  it("can be cancelled while it waits", async () => {
+    const result = expect(downloadTierVoiceModel("lite")).rejects.toBeInstanceOf(DownloadCancelledError);
+    await vi.advanceTimersByTimeAsync(10_000);
+    useDownloadStore.getState().downloads[0]?.cancel();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await result;
+    expect(waiting()).toBe(false);
+    expect(useDownloadStore.getState().downloads).toEqual([]);
+    expect(fs.deleteAsync).toHaveBeenCalledWith(PART, { idempotent: true });
   });
 });

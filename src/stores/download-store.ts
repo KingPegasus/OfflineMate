@@ -19,13 +19,15 @@ export interface ActiveDownload {
 
 interface DownloadState {
   downloads: ActiveDownload[];
+  /** A download is paused until the phone is back online, so its progress stands still. */
+  waitingForInternet: boolean;
 }
 
 /**
  * Every model download in the app, wherever it starts (setup, Settings, Chat, voice, notes search).
  * `DownloadOverlay` covers the app with the progress and a Cancel button while there is one.
  */
-export const useDownloadStore = create<DownloadState>(() => ({ downloads: [] }));
+export const useDownloadStore = create<DownloadState>(() => ({ downloads: [], waitingForInternet: false }));
 
 export interface DownloadHandle {
   update: (progress: number, bytes?: { written: number; total: number }, label?: string) => void;
