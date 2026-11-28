@@ -19,6 +19,10 @@ interface Props {
   onDownloadingChange?: (downloading: boolean) => void;
   /** The "Downloads once (Wi-Fi is best)…" line; onboarding hides it while the other choices are open. */
   showHelp?: boolean;
+  /** Opens the downloaded models, offered when there isn't enough space. */
+  onFreeUpSpace?: () => void;
+  /** Change it to check what's on the phone again. */
+  refreshKey?: number;
 }
 
 type Readiness = "checking" | "ready" | "partial" | "missing" | "unknown";
@@ -36,7 +40,7 @@ async function loadReadiness(tier: ModelTier, modelId: string | null): Promise<L
   }
 }
 
-export function ModelDownloader({ tier, modelId = null, onReadinessChange, onDownloadingChange, showHelp = true }: Props) {
+export function ModelDownloader({ tier, modelId = null, onReadinessChange, onDownloadingChange, showHelp = true, onFreeUpSpace, refreshKey = 0 }: Props) {
   const [readiness, setReadiness] = useState<Readiness>("checking");
   const [bytesLeft, setBytesLeft] = useState(0);
   const download = useModelDownload();
@@ -63,12 +67,14 @@ export function ModelDownloader({ tier, modelId = null, onReadinessChange, onDow
     return () => {
       cancelled = true;
     };
-  }, [apply, modelId, tier]);
+  }, [apply, modelId, refreshKey, tier]);
 
   const startDownload = async () => {
     onDownloadingChange?.(true);
     try {
-      await download.start(getTierAssets(tier, modelId), () => downloadTierPrimaryModel(tier, undefined, modelId));
+      await download.start(getTierAssets(tier, modelId), () => downloadTierPrimaryModel(tier, undefined, modelId), {
+        onFreeUpSpace,
+      });
     } finally {
       onDownloadingChange?.(false);
       await refresh();

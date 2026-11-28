@@ -1,3 +1,5 @@
+import { getDownloadedModels, type DownloadedModel } from "@/ai/downloaded-models";
+import { DownloadedModelsSheet } from "@/components/DownloadedModelsSheet";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -201,8 +203,10 @@ export default function SettingsScreen() {
   const [isCheckingReadinessTier, setIsCheckingReadinessTier] = useState<ModelTier | null>(null);
   const [modelPickerTier, setModelPickerTier] = useState<ModelTier | null>(null);
   const modelDownload = useModelDownload();
+  const [showDownloadedModels, setShowDownloadedModels] = useState(false);
+  const [downloadedModels, setDownloadedModels] = useState<DownloadedModel[]>([]);
+  const canDeleteModels = downloadedModels.some((model) => !model.inUse);
   const isDownloadingSelected = modelDownload.active;
-  /** "Gemma 4 E2B", shown on the progress card even after the picker is closed. */
   const [lastReadinessCheckByTier, setLastReadinessCheckByTier] = useState<Record<ModelTier, Date | null>>({
     lite: null,
     standard: null,
@@ -267,6 +271,32 @@ export default function SettingsScreen() {
     return () => clearTimeout(timeoutId);
   }, [refreshReadinessForTier, selectedTier]);
 
+  const refreshDownloadedModels = useCallback(async () => {
+    try {
+      setDownloadedModels(await getDownloadedModels({ selectedTier, tierModelIds }));
+    } catch (err) {
+      console.warn("[OfflineMate] Settings: listing downloaded models failed", err);
+    }
+  }, [selectedTier, tierModelIds]);
+
+  // Setup and Chat can download models too, so check each time Settings opens.
+  useFocusEffect(
+    useCallback(() => {
+      const timeoutId = setTimeout(() => void refreshDownloadedModels(), 0);
+      return () => clearTimeout(timeoutId);
+    }, [refreshDownloadedModels]),
+  );
+
+  const openDownloadedModels = () => {
+    if (modelPickerTier === null) {
+      setShowDownloadedModels(true);
+      return;
+    }
+    // iOS can't open a second sheet until the model picker has finished closing.
+    closePicker();
+    setTimeout(() => setShowDownloadedModels(true), SHEET_CLOSE_MS);
+  };
+
   const handleOpenTierPicker = (tier: ModelTier) => {
     if (isDownloadingSelected) return;
     // Only opens the sheet: switching waits for "Use …" or a finished download.
@@ -328,9 +358,10 @@ export default function SettingsScreen() {
       },
       // A re-download fetches the chat files again beside the old ones, so the storage and mobile-data
       // checks count them.
-      { replacing: redownload ? getTierChatAssets(tier, modelId) : [] },
+      { replacing: redownload ? getTierChatAssets(tier, modelId) : [], onFreeUpSpace: openDownloadedModels },
     );
     await refreshReadinessForTier(tier);
+    await refreshDownloadedModels();
     if (outcome === "done") {
       // Switch only now that it's on the phone; a cancelled or failed download changes nothing.
       commitModelChoice(tier, modelId);
@@ -478,6 +509,19 @@ export default function SettingsScreen() {
           {activeModel.id === tierSpec.primary.id ? " (recommended)." : " (your choice)."}
         </Text>
 
+        {canDeleteModels ? (
+          <Pressable style={styles.modelsRow} onPress={openDownloadedModels} accessibilityRole="button">
+            <Ionicons name="trash-outline" size={18} color="#93c5fd" />
+            <View style={styles.modelsRowText}>
+              <Text style={styles.itemTitle}>Delete models you don’t use</Text>
+              <Text style={styles.itemSubtitle}>
+                {downloadedModels.length} downloaded ·{" "}
+                {formatBytes(downloadedModels.reduce((total, model) => total + model.bytes, 0))}
+              </Text>
+            </View>
+          </Pressable>
+        ) : null}
+
         <Text style={styles.groupTitle}>Options</Text>
         <View style={styles.group}>
           <ToggleRow label="Read replies aloud" value={voiceEnabled} info={SETTING_INFO.tts} onValueChange={setVoiceEnabled} />
@@ -540,6 +584,15 @@ export default function SettingsScreen() {
         ) : null}
         <Text style={styles.versionLabel}>App version: {appVersion}</Text>
       </ScrollView>
+
+      <DownloadedModelsSheet
+        visible={showDownloadedModels}
+        onClose={() => setShowDownloadedModels(false)}
+        onDeleted={() => {
+          void refreshDownloadedModels();
+          void refreshReadinessForTier(selectedTier);
+        }}
+      />
 
       <Modal
         transparent
@@ -659,6 +712,9 @@ export default function SettingsScreen() {
   );
 }
 
+/** Time for the model picker to slide away before another sheet opens. */
+const SHEET_CLOSE_MS = 600;
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#0b1020" },
   scroll: { flex: 1 },
@@ -741,6 +797,17 @@ const styles = StyleSheet.create({
     gap: 8,
     maxHeight: "85%",
   },
+  modelsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#1f2937",
+  },
+  modelsRowText: { flex: 1 },
   modalTitle: { color: "#e5e7eb", fontSize: 18, fontWeight: "700" },
   modalHint: { color: "#9ca3af", fontSize: 12, lineHeight: 18 },
   modalScroll: { flexShrink: 1 },

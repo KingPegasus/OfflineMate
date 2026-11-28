@@ -15,6 +15,7 @@ import {
 import { getTierAssets, getTierChatAssetReadiness } from "@/ai/model-manager";
 import { VisionBadge } from "@/components/VisionBadge";
 import { useSettingsStore } from "@/stores/settings-store";
+import { DownloadedModelsSheet } from "@/components/DownloadedModelsSheet";
 import { ModelDownloader } from "@/components/ModelDownloader";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { READABLE_MAX_WIDTH } from "@/utils/layout";
@@ -34,6 +35,9 @@ export default function OnboardingScreen() {
   const [phoneRamGb, setPhoneRamGb] = useState<number | null>(null);
   const [isSelectedTierReady, setIsSelectedTierReady] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [showDownloadedModels, setShowDownloadedModels] = useState(false);
+  /** Goes up after each delete, so the download button is checked again. */
+  const [deletedModels, setDeletedModels] = useState(0);
   const [showChoices, setShowChoices] = useState(false);
   const [showAllModels, setShowAllModels] = useState(false);
   const setTier = useSettingsStore((s) => s.setSelectedTier);
@@ -150,6 +154,8 @@ export default function OnboardingScreen() {
             modelId={selectedModelId}
             onReadinessChange={setIsSelectedTierReady}
             onDownloadingChange={setIsDownloading}
+            onFreeUpSpace={() => setShowDownloadedModels(true)}
+            refreshKey={deletedModels}
             // Saves a few lines so the open choices fit on a small phone without scrolling.
             showHelp={!showChoices}
           />
@@ -250,7 +256,7 @@ export default function OnboardingScreen() {
           // Chat and voice need these files, so don't offer Chat until they're here (Cancel is on the
           // progress card). Leaving mid-download used to open Chat with nothing ready.
           <Text style={styles.waitNote}>
-            You can start chatting as soon as the download finishes. Keep OfflineMate open until then.
+            You can start chatting as soon as the download finishes. Please keep OfflineMate open, as it may stop if you switch to another app.
           </Text>
         ) : (
           <>
@@ -269,6 +275,11 @@ export default function OnboardingScreen() {
           </>
         )}
       </ScrollView>
+      <DownloadedModelsSheet
+        visible={showDownloadedModels}
+        onClose={() => setShowDownloadedModels(false)}
+        onDeleted={() => setDeletedModels((n) => n + 1)}
+      />
     </SafeAreaView>
   );
 }

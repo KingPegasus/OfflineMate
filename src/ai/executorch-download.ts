@@ -14,6 +14,24 @@ export function attachExecutorchCancel(cancel: CancelSource) {
   cancelSource = cancel;
 }
 
+type DeleteSource = (source: string) => Promise<void>;
+
+let deleteSource: DeleteSource | null = null;
+
+/** Set at app start, like `attachExecutorchCancel`. */
+export function attachExecutorchDelete(remove: DeleteSource) {
+  deleteSource = remove;
+}
+
+/** Deletes ExecuTorch's own copy of a model file, if it has one. Never fails a delete of the app's files. */
+export async function deleteExecutorchCopy(source: string): Promise<void> {
+  try {
+    await deleteSource?.(source);
+  } catch (err) {
+    console.warn("[OfflineMate] Could not delete ExecuTorch's copy:", err);
+  }
+}
+
 export interface ExecutorchDownload {
   /** Pass to ExecuTorch. It's only called while the model file downloads, so nothing shows otherwise. */
   onProgress: (progress: number) => void;

@@ -58,7 +58,7 @@ function DownloadCard({ download }: { download: ActiveDownload }) {
         ) : null}
         {download.label ? <Text style={styles.file}>Now: {download.label}</Text> : null}
         <Text style={styles.hint}>
-          {"Keep OfflineMate open until this finishes; the screen stays on. If it's interrupted, it starts over."}
+          Please keep OfflineMate open. The download may stop if you switch to another app.
         </Text>
         <Text style={styles.hint}>{cancelNote(download.kind, hasAssistant)}</Text>
         <TouchableOpacity

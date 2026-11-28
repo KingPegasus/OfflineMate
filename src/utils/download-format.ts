@@ -68,6 +68,23 @@ export function describeDownload(bytesWritten: number, bytesTotal: number, bytes
   return parts.join(" · ");
 }
 
+/** The free space a download needs, how much more to free, and whether unused models would help. */
+export function notEnoughSpaceMessage(
+  requiredBytes: number,
+  freeBytes: number,
+  deletableBytes: number,
+): { title: string; message: string } {
+  const gap = formatBytes(Math.max(0, requiredBytes - freeBytes));
+  const start = `This download needs about ${formatBytes(requiredBytes)} free, and your phone has ${formatBytes(freeBytes)}. Free up about ${gap} more.`;
+  return {
+    title: "Not enough space",
+    message:
+      deletableBytes > 0
+        ? `${start} You can delete models you don't use, which take up ${formatBytes(deletableBytes)}.`
+        : `${start} Delete some photos, videos or apps you don't need, or choose a smaller size.`,
+  };
+}
+
 /**
  * What to tell someone whose download stopped, in everyday words. Never shows the raw error
  * ("timeout", "ENOTFOUND"), network jargon or system settings to change; the dialog offers Try again.

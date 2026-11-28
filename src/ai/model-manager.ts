@@ -74,6 +74,18 @@ function urlToFilename(url: string) {
   return sanitizeFilename(basename || `asset-${Date.now()}.bin`);
 }
 
+const GEMMA_TEXT_ID = "gemma4-e2b";
+const GEMMA_PHOTO_ID = "gemma4-e2b-multimodal";
+
+/**
+ * Model files are saved under their published name, but both Gemma 4 E2B models are published with
+ * the same one. Since 0.12.0 each counted as the other's file, so the wrong one could load. The text
+ * model keeps that name; `separateGemmaPhotoModel` renames a photo model saved under it.
+ */
+const MODEL_FILENAMES: Record<string, string> = {
+  [`${GEMMA_PHOTO_ID}-model`]: "gemma4_e2b_multimodal.pte",
+};
+
 export function isTokenizerAssetId(id: string) {
   return id.endsWith("-tokenizer") || id.endsWith("-tokenizer-config");
 }
@@ -118,7 +130,7 @@ export function getTierAssets(tier: ModelTier, modelId?: string | null): AssetTo
             ? // Every model publishes `tokenizer.json` / `tokenizer_config.json`; key by asset id so
               // alternates (and the embedding model) never reuse another model's tokenizer file.
               sanitizeFilename(`${it.id}.json`)
-            : urlToFilename(it.url)
+            : (MODEL_FILENAMES[it.id] ?? urlToFilename(it.url))
     }`,
   }));
 }
@@ -549,19 +561,44 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
 
 /**
  * Deletes `.part` files left by downloads that were interrupted (app killed, model abandoned) and are
- * not running now. Call once at app start; partial models can be hundreds of MB.
+ * not running now; partial models can be gigabytes. Called at app start, and before a new download
+ * checks the free space, which keeps the parts of the files it will continue (`keep`).
  */
-export async function cleanupStalePartFiles(): Promise<number> {
+export async function cleanupStalePartFiles(keep: readonly string[] = []): Promise<number> {
   const dir = await FileSystem.getInfoAsync(MODELS_DIR);
   if (!dir.exists) return 0;
   const names = await FileSystem.readDirectoryAsync(MODELS_DIR);
   const stale = names
     .filter((name) => name.endsWith(PART_SUFFIX))
     .map((name) => `${MODELS_DIR}/${name}`)
-    .filter((path) => !inFlightDownloads.has(path.slice(0, -PART_SUFFIX.length)));
+    .filter((path) => {
+      const destination = path.slice(0, -PART_SUFFIX.length);
+      return !inFlightDownloads.has(destination) && !keep.includes(destination);
+    });
   await Promise.all(stale.map((path) => FileSystem.deleteAsync(path, { idempotent: true })));
   if (stale.length > 0) console.log("[OfflineMate] Removed stale partial downloads:", stale.length);
   return stale.length;
+}
+
+/**
+ * Between the two Gemma 4 E2B models on every platform (Hugging Face sizes, v0.9.0). Text: 2.57 GB
+ * (Android), 2.89 GB (iOS), 2.64 GB (XNNPACK). Photo: 4.37 GB, 3.18 GB and 4.69 GB.
+ */
+export const GEMMA_PHOTO_MIN_BYTES = 3_000_000_000;
+
+/** Call once at app start, before anything checks which models are here. Returns true when it renamed one. */
+export async function separateGemmaPhotoModel(): Promise<boolean> {
+  const fileOf = (tier: ModelTier, id: string) =>
+    getTierAssets(tier, id).find((asset) => asset.id === `${id}-model`)?.destination;
+  const shared = fileOf("standard", GEMMA_TEXT_ID);
+  const photo = fileOf("full", GEMMA_PHOTO_ID);
+  if (!shared || !photo || shared === photo) return false;
+  const [current, renamed] = await Promise.all([FileSystem.getInfoAsync(shared), FileSystem.getInfoAsync(photo)]);
+  if (!current.exists || renamed.exists) return false;
+  if (!("size" in current) || typeof current.size !== "number" || current.size < GEMMA_PHOTO_MIN_BYTES) return false;
+  await FileSystem.moveAsync({ from: shared, to: photo });
+  console.log("[OfflineMate] Renamed the Gemma photo model's file:", current.size);
+  return true;
 }
 
 const REMOTE_SIZE_TIMEOUT_MS = 8000;
@@ -643,15 +680,33 @@ export async function getMissingDownloadBytes(
 export interface DownloadPreflight {
   bytesNeeded: number;
   freeBytes: number | null;
+  /** Free space the download needs, including the room to spare and less what is already saved. */
+  requiredFreeBytes: number;
   /** Download plus 10% and 200 MB headroom, so the phone isn't left completely full. */
   enoughSpace: boolean;
   onMobileData: boolean;
   offline: boolean;
 }
 
+export function requiredFreeSpace(bytesNeeded: number) {
+  return bytesNeeded * 1.1 + 200 * MB;
+}
+
 export function hasEnoughSpace(bytesNeeded: number, freeBytes: number | null) {
-  if (freeBytes === null) return true;
-  return freeBytes >= bytesNeeded * 1.1 + 200 * MB;
+  return freeBytes === null || freeBytes >= requiredFreeSpace(bytesNeeded);
+}
+
+/** What interrupted tries already saved of these files; a new try continues from it, so it needs no new space. */
+async function savedPartBytes(assets: readonly AssetToDownload[]): Promise<number> {
+  if (!resumePartialDownloads) return 0;
+  const sizes = await Promise.all(
+    assets.map(async (asset) => {
+      const part = await FileSystem.getInfoAsync(`${asset.destination}${PART_SUFFIX}`).catch(() => null);
+      const size = part?.exists && "size" in part && typeof part.size === "number" ? part.size : 0;
+      return Math.min(size, asset.estimatedBytes);
+    }),
+  );
+  return sizes.reduce((total, size) => total + size, 0);
 }
 
 /** Checked before a download starts: free storage, and whether the phone is offline or on mobile data. */
@@ -660,6 +715,9 @@ export async function checkDownloadPreflight(
   replacing: readonly AssetToDownload[] = [],
 ): Promise<DownloadPreflight> {
   const bytesNeeded = await getMissingDownloadBytes(assets, replacing);
+  // Partial files left by other downloads can be gigabytes, and would count against this one.
+  await cleanupStalePartFiles(assets.map((a) => a.destination)).catch(() => 0);
+  const spaceNeeded = Math.max(0, bytesNeeded - (await savedPartBytes(assets)));
   let freeBytes: number | null = null;
   try {
     freeBytes = await FileSystem.getFreeDiskStorageAsync();
@@ -675,7 +733,14 @@ export async function checkDownloadPreflight(
   } catch {
     // Unknown network: don't block the download.
   }
-  return { bytesNeeded, freeBytes, enoughSpace: hasEnoughSpace(bytesNeeded, freeBytes), onMobileData, offline };
+  return {
+    bytesNeeded,
+    freeBytes,
+    requiredFreeBytes: requiredFreeSpace(spaceNeeded),
+    enoughSpace: hasEnoughSpace(spaceNeeded, freeBytes),
+    onMobileData,
+    offline,
+  };
 }
 
 /**

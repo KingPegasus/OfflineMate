@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
+import { getDownloadedModels } from "@/ai/downloaded-models";
 import { checkDownloadPreflight, DownloadCancelledError, type AssetToDownload } from "@/ai/model-manager";
-import { downloadFailureMessage, formatBytes } from "@/utils/download-format";
+import { currentAssistantChoice } from "@/components/DownloadedModelsSheet";
+import { downloadFailureMessage, formatBytes, notEnoughSpaceMessage } from "@/utils/download-format";
 
 /** Above this, a download on mobile data asks first (model files are hundreds of MB to several GB). */
 const MOBILE_DATA_CONFIRM_BYTES = 50 * 1024 * 1024;
@@ -34,8 +36,12 @@ export function useModelDownload() {
     async (
       assets: AssetToDownload[],
       run: () => Promise<unknown>,
-      /** Files a re-download deletes and fetches again; they count toward the size checks. */
-      options?: { replacing?: AssetToDownload[] },
+      options?: {
+        /** Files a re-download fetches again; they count toward the size checks. */
+        replacing?: AssetToDownload[];
+        /** Opens the downloaded models; offered when there isn't enough space and some can be deleted. */
+        onFreeUpSpace?: () => void;
+      },
     ): Promise<DownloadOutcome> => {
       if (busy.current) return "declined";
       busy.current = true;
@@ -63,11 +69,17 @@ export function useModelDownload() {
           return retry ? "retry" : "declined";
         }
         if (!preflight.enoughSpace) {
-          const free = preflight.freeBytes === null ? "" : ` Your phone has ${formatBytes(preflight.freeBytes)} free.`;
-          Alert.alert(
-            "Not enough space",
-            `This download needs about ${formatBytes(preflight.bytesNeeded)}, plus a little room to spare.${free} Delete some photos, videos or apps you don't need, or choose a smaller size.`,
+          const deletable = (await getDownloadedModels(currentAssistantChoice()).catch(() => [])).filter((m) => !m.inUse);
+          const { title, message } = notEnoughSpaceMessage(
+            preflight.requiredFreeBytes,
+            preflight.freeBytes ?? 0,
+            options?.onFreeUpSpace ? deletable.reduce((total, m) => total + m.bytes, 0) : 0,
           );
+          if (options?.onFreeUpSpace && deletable.length > 0) {
+            if (await confirm(title, message, "Delete models", "Not now")) options.onFreeUpSpace();
+          } else {
+            Alert.alert(title, message);
+          }
           return "declined";
         }
         if (preflight.onMobileData && preflight.bytesNeeded > MOBILE_DATA_CONFIRM_BYTES) {

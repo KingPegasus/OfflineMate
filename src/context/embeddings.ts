@@ -1,4 +1,4 @@
-import { trackExecutorchDownload } from "@/ai/executorch-download";
+import { deleteExecutorchCopy, trackExecutorchDownload } from "@/ai/executorch-download";
 import { getLocalEmbeddingSources } from "@/ai/model-manager";
 import { ALL_MINILM_L6_V2, TextEmbeddingsModule } from "react-native-executorch/legacy";
 
@@ -60,6 +60,10 @@ async function ensureEmbeddingsModule() {
         );
       } finally {
         download.end();
+      }
+      // Earlier versions made ExecuTorch download its own copy (91 MB). Setup's files just loaded, so it's not needed.
+      if (local && typeof ALL_MINILM_L6_V2.modelSource === "string") {
+        await deleteExecutorchCopy(ALL_MINILM_L6_V2.modelSource);
       }
     })();
   }

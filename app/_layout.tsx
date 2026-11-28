@@ -8,12 +8,12 @@ import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
 import { initExecutorch } from "react-native-executorch/legacy";
 import { ExpoResourceFetcher } from "react-native-executorch-expo-resource-fetcher/legacy";
-import { attachExecutorchCancel } from "@/ai/executorch-download";
+import { attachExecutorchCancel, attachExecutorchDelete } from "@/ai/executorch-download";
 import { DownloadOverlay } from "@/components/DownloadOverlay";
 import { runMigrations } from "@/db/migrations";
 import { registerBackgroundUnload } from "@/utils/performance";
 import { llmEngine } from "@/ai/llm-engine";
-import { cleanupStalePartFiles } from "@/ai/model-manager";
+import { cleanupStalePartFiles, separateGemmaPhotoModel } from "@/ai/model-manager";
 import { attachDownloadKeepAlive } from "@/ai/download-keepalive-native";
 import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
 
@@ -21,6 +21,7 @@ initExecutorch({
   resourceFetcher: ExpoResourceFetcher,
 });
 attachExecutorchCancel((source) => ExpoResourceFetcher.cancelFetching(source));
+attachExecutorchDelete((source) => ExpoResourceFetcher.deleteResources(source));
 
 // Show notifications when app is in foreground (e.g. scheduled reminders)
 Notifications.setNotificationHandler({
@@ -40,6 +41,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     runMigrations();
+    separateGemmaPhotoModel().catch((e) => console.warn("[OfflineMate] Renaming the Gemma photo model failed:", e));
     attachDownloadKeepAlive();
     // Nothing is downloading yet at launch, so any .part file is from an interrupted download.
     cleanupStalePartFiles().catch((e) => console.warn("[OfflineMate] Partial download cleanup failed:", e));
