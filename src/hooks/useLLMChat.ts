@@ -14,6 +14,7 @@ import { buildLocalDateTimeAnswer } from "@/utils/local-datetime";
 import { retrieveContextForQuery } from "@/ai/rag-pipeline";
 import { buildKeywordNotesReply, searchNotesByKeywords } from "@/context/keyword-notes";
 import { buildPrompt } from "@/ai/prompt-builder";
+import { repeatsEarlierReply, withoutHistory } from "@/ai/repeat-guard";
 import { filterArgsForTool, getToolByName, selectToolFromInput, type Tool } from "@/tools/tool-registry";
 import { toolTitle } from "@/tools/tool-display";
 import { WEB_SEARCH_NO_RESULTS_PREFIX } from "@/tools/search-tool";
@@ -923,6 +924,12 @@ export function useLLMChat() {
                 );
               }
             }
+          }
+
+          if (repeatsEarlierReply(parseThinkTaggedContent(output).response, promptMessages)) {
+            console.warn("[OfflineMate] Reply copied an earlier answer; asking again without the chat history");
+            const retry = await runGenerate(withoutHistory(promptMessages));
+            if (retry.trim()) output = retry;
           }
 
           parsedOutput = parseThinkTaggedContent(output);
