@@ -259,6 +259,22 @@ export function setResumePartialDownloads(on: boolean) {
   resumePartialDownloads = on;
 }
 
+/**
+ * No bytes for this long cancels the attempt and continues from the .part file. Found testing 0.14.0
+ * on the tablet emulator: after a dropped connection the resumed request hung for 5 minutes with no
+ * data and no error (OkHttp's 60 s timeouts don't cover a hung DNS lookup), so nothing retried.
+ */
+export const DOWNLOAD_STALL_MS = 45_000;
+const STALL_CHECK_MS = 5_000;
+
+/** No bytes arrived for DOWNLOAD_STALL_MS; the attempt was cancelled so it can continue. */
+class DownloadStalledError extends Error {
+  constructor() {
+    super("Download stalled: no data for 45 seconds");
+    this.name = "DownloadStalledError";
+  }
+}
+
 /** The server sent the whole file again instead of the rest, so the .part file can't be continued. */
 class ResumeRejectedError extends Error {
   constructor(status: number) {
@@ -285,7 +301,7 @@ export class DownloadHttpError extends Error {
 
 /** HF often redirects to xethub; DNS can fail transiently on some networks / emulators. */
 function isTransientDownloadFailure(err: unknown): boolean {
-  if (err instanceof ResumeRejectedError) return true;
+  if (err instanceof ResumeRejectedError || err instanceof DownloadStalledError) return true;
   if (err instanceof DownloadHttpError) {
     // Rate limits, request timeouts and server/CDN errors usually clear on retry; 4xx like 404 do not.
     return err.status === null || err.status === 408 || err.status === 429 || err.status >= 500;
@@ -384,7 +400,9 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
     try {
       if (entry.cancelled) throw new DownloadCancelledError();
       if (resumeFrom === 0) await FileSystem.deleteAsync(partPath, { idempotent: true });
+      let lastBytesAt = Date.now();
       const onEvent = (event: FileSystem.DownloadProgressData) => {
+        lastBytesAt = Date.now();
         if (event.totalBytesExpectedToWrite <= 0) return;
         emit(event.totalBytesWritten, event.totalBytesExpectedToWrite);
       };
@@ -393,9 +411,25 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
           ? FileSystem.createDownloadResumable(asset.url, partPath, {}, onEvent, String(resumeFrom))
           : FileSystem.createDownloadResumable(asset.url, partPath, {}, onEvent);
       entry.task = task;
-      const result = await task.downloadAsync();
+      // Android only: it continues from the .part file. On iOS, timers pause while the app is in the
+      // background (the download carries on there), so this would cancel a healthy download.
+      let stalled = false;
+      const watchdog = resumePartialDownloads
+        ? setInterval(() => {
+            if (stalled || Date.now() - lastBytesAt < DOWNLOAD_STALL_MS) return;
+            stalled = true;
+            task.cancelAsync().catch(() => undefined);
+          }, STALL_CHECK_MS)
+        : null;
+      let result: Awaited<ReturnType<typeof task.downloadAsync>>;
+      try {
+        result = await task.downloadAsync();
+      } finally {
+        if (watchdog) clearInterval(watchdog);
+      }
       // A cancelled task resolves with no result instead of throwing.
       if (entry.cancelled) throw new DownloadCancelledError();
+      if (stalled) throw new DownloadStalledError();
       if (resumeFrom > 0 && result && result.status !== 206) {
         // 200 means the server ignored the range and the whole file was appended to the partial one.
         resumeFrom = 0;

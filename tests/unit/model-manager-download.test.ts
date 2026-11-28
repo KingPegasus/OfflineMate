@@ -3,6 +3,7 @@ import {
   cancelActiveDownloads,
   cleanupStalePartFiles,
   DownloadCancelledError,
+  DOWNLOAD_STALL_MS,
   downloadTierChatModel,
   downloadTierVoiceModel,
   getMissingDownloadBytes,
@@ -337,5 +338,44 @@ describe("trying a failed download again (Android)", () => {
     await downloadTierVoiceModel("lite");
     expect(fs.createDownloadResumable.mock.calls[0]?.[4]).toBe("3000");
     expect(fs.deleteAsync).not.toHaveBeenCalledWith(PART, { idempotent: true });
+  });
+});
+
+describe("a download that stops receiving data (Android)", () => {
+  const PART = `${WHISPER_TINY}.part`;
+  afterEach(() => {
+    setResumePartialDownloads(false);
+    vi.useRealTimers();
+  });
+
+  it("cancels the stuck attempt after 45 s and continues from the partial file", async () => {
+    vi.useFakeTimers();
+    setResumePartialDownloads(true);
+    let partSize = 0;
+    fs.getInfoAsync.mockImplementation(async (path: string) =>
+      path === PART ? { exists: partSize > 0, size: partSize } : { exists: path.endsWith("/models") },
+    );
+    const cancelAsync = vi.fn();
+    fs.createDownloadResumable
+      .mockImplementationOnce(() => {
+        let resolve: (v: undefined) => void = () => undefined;
+        cancelAsync.mockImplementation(async () => resolve(undefined));
+        return {
+          downloadAsync: vi.fn(() => {
+            partSize = 4000;
+            return new Promise((r) => (resolve = r));
+          }),
+          cancelAsync,
+        };
+      })
+      .mockImplementationOnce((_url: string, uri: string) => ({
+        downloadAsync: vi.fn(async () => ({ uri, status: 206 })),
+      }));
+    const pending = downloadTierVoiceModel("lite");
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_STALL_MS + 10_000);
+    await pending;
+    expect(cancelAsync).toHaveBeenCalledTimes(1);
+    expect(fs.createDownloadResumable.mock.calls[1]?.[4]).toBe("4000");
+    expect(fs.moveAsync).toHaveBeenCalledWith({ from: PART, to: WHISPER_TINY });
   });
 });
