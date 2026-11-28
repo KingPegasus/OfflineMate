@@ -15,6 +15,7 @@ import { retrieveContextForQuery } from "@/ai/rag-pipeline";
 import { buildKeywordNotesReply, searchNotesByKeywords } from "@/context/keyword-notes";
 import { buildPrompt } from "@/ai/prompt-builder";
 import { repeatsEarlierReply, withoutHistory } from "@/ai/repeat-guard";
+import { recallFromMemories, rememberConfirmation, rememberedText } from "@/context/remember";
 import { filterArgsForTool, getToolByName, selectToolFromInput, type Tool } from "@/tools/tool-registry";
 import { toolTitle } from "@/tools/tool-display";
 import { WEB_SEARCH_NO_RESULTS_PREFIX } from "@/tools/search-tool";
@@ -32,7 +33,7 @@ import { speak } from "@/voice/tts-engine";
 import { isMemoryPressureHigh } from "@/utils/performance";
 import { pickDownloadedTier } from "@/utils/tier-recommendation";
 import { withForegroundTimeout } from "@/utils/foreground-timeout";
-import { saveImportantMemory } from "@/context/long-term-memory";
+import { getImportantMemories, saveImportantMemory } from "@/context/long-term-memory";
 import { executePlanSteps, planStepsFromPrompt } from "@/ai/agent-planner";
 import { cleanModelOutput, looksLikeToolEcho } from "@/ai/output-guard";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
@@ -413,9 +414,8 @@ export function useLLMChat() {
         ? { ...createMessage("user", cleaned), imageUri }
         : createMessage("user", cleaned);
       pushMessage(userMessage, requestConversationId);
-      if (cleaned.toLowerCase().startsWith("remember ")) {
-        saveImportantMemory(cleaned.replace(/^remember\s+/i, ""));
-      }
+      const memory = rememberedText(cleaned);
+      if (memory) saveImportantMemory(memory);
       setLoading(true);
       setError(null);
       setStreamingResponse("");
@@ -438,6 +438,16 @@ export function useLLMChat() {
         }
       };
       try {
+        if (memory && !imageUri) {
+          // A fixed confirmation: small models answered "remember my locker code is 42" with a made-up
+          // "Note saved: 42" (found testing 0.14.0 on Light).
+          const reply = rememberConfirmation(memory);
+          setStreamingResponse(reply);
+          pushMessage(createAssistantMessage(reply, null), requestConversationId);
+          console.log(`[OfflineMate] Memory saved: ${JSON.stringify(reply)}`);
+          if (voiceEnabled) await speak(reply);
+          return;
+        }
         // If the selected size isn't downloaded (picked but the download was skipped or cancelled), use
         // a size that is, and select it so the badge and Settings say what's answering.
         let activeTier = await pickDownloadedTier(tier, (t) =>
@@ -571,6 +581,23 @@ export function useLLMChat() {
             console.log(
               `[OfflineMate] Assistant delivered: intent=${intent} finalLen=${finalOutput.length} text=${JSON.stringify(finalOutput)}`,
             );
+            return;
+          }
+        }
+
+        // Not for "context" questions ("What did I save about…"): those search the notes below.
+        if (activeTier === "lite" && !imageUri && intent === "direct") {
+          let recalled: string | null = null;
+          try {
+            recalled = recallFromMemories(cleaned, getImportantMemories(50).map((m) => m.content));
+          } catch (err) {
+            console.warn("[OfflineMate] Memory lookup failed:", err);
+          }
+          if (recalled) {
+            setStreamingResponse(recalled);
+            pushMessage(createAssistantMessage(recalled, null), requestConversationId);
+            console.log(`[OfflineMate] Memory reply: ${JSON.stringify(recalled)}`);
+            if (voiceEnabled) await speak(recalled);
             return;
           }
         }
