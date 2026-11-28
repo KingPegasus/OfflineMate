@@ -1,4 +1,4 @@
-import { beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import {
   cancelActiveDownloads,
   cleanupStalePartFiles,
@@ -9,6 +9,7 @@ import {
   hasEnoughSpace,
   getTierChatAssets,
   removeTruncatedChatModel,
+  setResumePartialDownloads,
 } from "@/ai/model-manager";
 
 const fs = vi.hoisted(() => ({
@@ -242,5 +243,99 @@ describe("truncated model check", () => {
     mockRemoteSize(null);
     await expect(removeTruncatedChatModel("standard", "minicpm5-2b")).resolves.toBe(false);
     expect(fs.deleteAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("continuing an interrupted download (Android)", () => {
+  const MB = 1024 * 1024;
+  const PART = `${WHISPER_TINY}.part`;
+  let partSize = 0;
+
+  beforeEach(() => {
+    setResumePartialDownloads(true);
+    partSize = 0;
+    fs.getInfoAsync.mockImplementation(async (path: string) =>
+      path === PART ? { exists: partSize > 0, size: partSize } : { exists: path.endsWith("/models") },
+    );
+  });
+  afterEach(() => setResumePartialDownloads(false));
+
+  /** Each step: bytes in the .part file when that attempt ends, and its outcome. */
+  function mockAttempts(steps: { partAfter: number; status?: number; drop?: boolean }[]) {
+    fs.createDownloadResumable.mockImplementation((_url: string, uri: string) => {
+      const step = steps.shift()!;
+      return {
+        downloadAsync: vi.fn(async () => {
+          partSize = step.partAfter;
+          if (step.drop) throw new Error("java.net.SocketException: Connection reset");
+          return { uri, status: step.status ?? 200 };
+        }),
+      };
+    });
+  }
+
+  it("asks for the rest of the file instead of starting over", async () => {
+    mockAttempts([
+      { partAfter: 5 * MB, drop: true },
+      { partAfter: 8 * MB, status: 206 },
+    ]);
+    await downloadTierVoiceModel("lite");
+    expect(fs.createDownloadResumable).toHaveBeenCalledTimes(2);
+    expect(fs.createDownloadResumable.mock.calls[0]).toHaveLength(4);
+    expect(fs.createDownloadResumable.mock.calls[1]?.[4]).toBe(String(5 * MB));
+    expect(fs.moveAsync).toHaveBeenCalledWith({ from: PART, to: WHISPER_TINY });
+  });
+
+  it("starts over when the server sends the whole file instead of the rest", async () => {
+    mockAttempts([
+      { partAfter: 5 * MB, drop: true },
+      { partAfter: 13 * MB, status: 200 },
+      { partAfter: 8 * MB, status: 200 },
+    ]);
+    await downloadTierVoiceModel("lite");
+    expect(fs.createDownloadResumable).toHaveBeenCalledTimes(3);
+    expect(fs.createDownloadResumable.mock.calls[2]).toHaveLength(4);
+    expect(fs.deleteAsync).toHaveBeenCalledWith(PART, { idempotent: true });
+    expect(fs.moveAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't count drops that got further as failed tries", async () => {
+    mockAttempts([
+      { partAfter: 2 * MB, drop: true },
+      { partAfter: 4 * MB, drop: true },
+      { partAfter: 6 * MB, drop: true },
+      { partAfter: 8 * MB, status: 206 },
+    ]);
+    await downloadTierVoiceModel("lite");
+    expect(fs.createDownloadResumable).toHaveBeenCalledTimes(4);
+    expect(fs.moveAsync).toHaveBeenCalledTimes(1);
+  }, 15000);
+
+  it("starts over on iOS, where resume data isn't a byte count", async () => {
+    setResumePartialDownloads(false);
+    mockAttempts([
+      { partAfter: 5 * MB, drop: true },
+      { partAfter: 8 * MB, status: 200 },
+    ]);
+    await downloadTierVoiceModel("lite");
+    expect(fs.createDownloadResumable.mock.calls[1]).toHaveLength(4);
+  });
+});
+
+describe("trying a failed download again (Android)", () => {
+  const PART = `${WHISPER_TINY}.part`;
+  afterEach(() => setResumePartialDownloads(false));
+
+  it("continues from the partial file a failed try left", async () => {
+    setResumePartialDownloads(true);
+    fs.getInfoAsync.mockImplementation(async (path: string) =>
+      path === PART ? { exists: true, size: 3000 } : { exists: path.endsWith("/models") },
+    );
+    fs.createDownloadResumable.mockImplementation((_url: string, uri: string) => ({
+      downloadAsync: vi.fn(async () => ({ uri, status: 206 })),
+    }));
+    await downloadTierVoiceModel("lite");
+    expect(fs.createDownloadResumable.mock.calls[0]?.[4]).toBe("3000");
+    expect(fs.deleteAsync).not.toHaveBeenCalledWith(PART, { idempotent: true });
   });
 });

@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 import { resolveModelForTier } from "@/ai/model-registry";
+import { downloadKeepAlive } from "@/ai/download-keepalive";
 import type { ModelTier } from "@/types/assistant";
 import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
 
@@ -242,6 +243,29 @@ export async function resolvePrimaryRuntimeForLoad(
 }
 
 const DOWNLOAD_ASSET_RETRIES = 3;
+/** Attempts that moved the download on by at least this much don't count toward the retries. */
+const RESUME_PROGRESS_BYTES = 1024 * 1024;
+/** Backstop for a connection that keeps dropping but always gets a little further. */
+const DOWNLOAD_MAX_ATTEMPTS = 25;
+
+/**
+ * Continue an interrupted download from its .part file (HTTP Range) instead of starting over.
+ * Android only: there expo-file-system's resume data is the partial file's byte count, while on iOS
+ * it's an opaque URLSession blob (and iOS downloads already survive the app being in the background).
+ * Turned on at app start by `attachDownloadKeepAlive`.
+ */
+let resumePartialDownloads = false;
+export function setResumePartialDownloads(on: boolean) {
+  resumePartialDownloads = on;
+}
+
+/** The server sent the whole file again instead of the rest, so the .part file can't be continued. */
+class ResumeRejectedError extends Error {
+  constructor(status: number) {
+    super(`Download could not continue (HTTP ${status}); starting over`);
+    this.name = "ResumeRejectedError";
+  }
+}
 const DOWNLOAD_RETRY_DELAYS_MS = [800, 2200, 4500];
 
 function sleep(ms: number): Promise<void> {
@@ -261,6 +285,7 @@ export class DownloadHttpError extends Error {
 
 /** HF often redirects to xethub; DNS can fail transiently on some networks / emulators. */
 function isTransientDownloadFailure(err: unknown): boolean {
+  if (err instanceof ResumeRejectedError) return true;
   if (err instanceof DownloadHttpError) {
     // Rate limits, request timeouts and server/CDN errors usually clear on retry; 4xx like 404 do not.
     return err.status === null || err.status === 408 || err.status === 429 || err.status >= 500;
@@ -346,35 +371,62 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
   // running download never looks "present" (ExecuTorch then fails with "File size is too small").
   const partPath = `${asset.destination}${PART_SUFFIX}`;
   let lastErr: unknown;
-  for (let attempt = 1; attempt <= DOWNLOAD_ASSET_RETRIES; attempt++) {
+  // Bytes already in the .part file from an interrupted attempt; 0 starts the file over. A .part file
+  // here is from this session (app start deletes older ones): a download that ran out of retries,
+  // say while offline, which the user is now trying again.
+  let resumeFrom = 0;
+  if (resumePartialDownloads) {
+    const part = await FileSystem.getInfoAsync(partPath).catch(() => null);
+    resumeFrom = part?.exists && "size" in part && typeof part.size === "number" ? part.size : 0;
+  }
+  let failures = 0;
+  for (let attempt = 1; attempt <= DOWNLOAD_MAX_ATTEMPTS; attempt++) {
     try {
       if (entry.cancelled) throw new DownloadCancelledError();
-      await FileSystem.deleteAsync(partPath, { idempotent: true });
-      const task = FileSystem.createDownloadResumable(asset.url, partPath, {}, (event) => {
+      if (resumeFrom === 0) await FileSystem.deleteAsync(partPath, { idempotent: true });
+      const onEvent = (event: FileSystem.DownloadProgressData) => {
         if (event.totalBytesExpectedToWrite <= 0) return;
         emit(event.totalBytesWritten, event.totalBytesExpectedToWrite);
-      });
+      };
+      const task =
+        resumeFrom > 0
+          ? FileSystem.createDownloadResumable(asset.url, partPath, {}, onEvent, String(resumeFrom))
+          : FileSystem.createDownloadResumable(asset.url, partPath, {}, onEvent);
       entry.task = task;
       const result = await task.downloadAsync();
       // A cancelled task resolves with no result instead of throwing.
       if (entry.cancelled) throw new DownloadCancelledError();
+      if (resumeFrom > 0 && result && result.status !== 206) {
+        // 200 means the server ignored the range and the whole file was appended to the partial one.
+        resumeFrom = 0;
+        throw new ResumeRejectedError(result.status);
+      }
       if (!result || result.status < 200 || result.status >= 300) {
         throw new DownloadHttpError(asset.id, result?.status ?? null);
       }
       await FileSystem.moveAsync({ from: partPath, to: asset.destination });
       return asset.destination;
     } catch (e) {
-      await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
       lastErr = entry.cancelled ? new DownloadCancelledError() : e;
+      const transient = !entry.cancelled && isTransientDownloadFailure(e);
+      const before = resumeFrom;
+      resumeFrom = 0;
+      if (transient && resumePartialDownloads && !(e instanceof ResumeRejectedError)) {
+        const part = await FileSystem.getInfoAsync(partPath).catch(() => null);
+        resumeFrom = part?.exists && "size" in part && typeof part.size === "number" ? part.size : 0;
+      }
+      if (resumeFrom === 0) await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
       if (entry.cancelled) break;
-      const retry = attempt < DOWNLOAD_ASSET_RETRIES && isTransientDownloadFailure(e);
+      // A dropped connection that got well past where it started is progress, not a failed try.
+      if (resumeFrom - before < RESUME_PROGRESS_BYTES) failures++;
+      const retry = transient && failures < DOWNLOAD_ASSET_RETRIES && attempt < DOWNLOAD_MAX_ATTEMPTS;
       console.warn(
-        `[OfflineMate] Onboarding: asset download failed (attempt ${attempt}/${DOWNLOAD_ASSET_RETRIES})`,
-        { id: asset.id, retry },
+        `[OfflineMate] Onboarding: asset download failed (attempt ${attempt}, ${failures}/${DOWNLOAD_ASSET_RETRIES} without progress)`,
+        { id: asset.id, retry, resumeFrom },
         e,
       );
       if (!retry) break;
-      await sleep(DOWNLOAD_RETRY_DELAYS_MS[attempt - 1] ?? 2000);
+      await sleep(DOWNLOAD_RETRY_DELAYS_MS[Math.max(0, failures - 1)] ?? 2000);
     }
   }
   throw lastErr instanceof Error
@@ -533,11 +585,35 @@ async function downloadAssetList(
   }
   const totals = toFetch.map((a) => a.estimatedBytes);
   let doneBytes = 0;
+  const keepAliveId = `list-${++downloadListCount}`;
   const report = (index: number, written: number) => {
     const bytesTotal = Math.max(1, totals.reduce((n, t) => n + t, 0));
     const bytesWritten = Math.min(bytesTotal, doneBytes + written);
+    downloadKeepAlive.progress(keepAliveId, bytesWritten, bytesTotal);
     onProgress?.(bytesWritten / bytesTotal, toFetch[index]?.label, { bytesWritten, bytesTotal });
   };
+  // Android: keeps the app running if the user switches apps mid-download (`src/ai/download-keepalive.ts`).
+  downloadKeepAlive.begin(keepAliveId);
+  try {
+    return await fetchAssetList(toFetch, results, totals, report, optionalIds, optionalFailures, (n) => {
+      doneBytes += n;
+    });
+  } finally {
+    downloadKeepAlive.end(keepAliveId);
+  }
+}
+
+let downloadListCount = 0;
+
+async function fetchAssetList(
+  toFetch: AssetToDownload[],
+  results: Record<string, string>,
+  totals: number[],
+  report: (index: number, written: number) => void,
+  optionalIds: ReadonlySet<string>,
+  optionalFailures: unknown[],
+  addDone: (bytes: number) => void,
+) {
   for (let i = 0; i < toFetch.length; i++) {
     const asset = toFetch[i]!;
     report(i, 0);
@@ -551,7 +627,7 @@ async function downloadAssetList(
       if (!optionalIds.has(asset.id) || err instanceof DownloadCancelledError) throw err;
       optionalFailures.push(err);
     }
-    doneBytes += totals[i]!;
+    addDone(totals[i]!);
     report(i, 0);
   }
   return results;

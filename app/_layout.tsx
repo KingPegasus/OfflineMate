@@ -12,6 +12,7 @@ import { runMigrations } from "@/db/migrations";
 import { registerBackgroundUnload } from "@/utils/performance";
 import { llmEngine } from "@/ai/llm-engine";
 import { cleanupStalePartFiles } from "@/ai/model-manager";
+import { attachDownloadKeepAlive } from "@/ai/download-keepalive-native";
 import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
 
 initExecutorch({
@@ -36,6 +37,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     runMigrations();
+    attachDownloadKeepAlive();
     // Nothing is downloading yet at launch, so any .part file is from an interrupted download.
     cleanupStalePartFiles().catch((e) => console.warn("[OfflineMate] Partial download cleanup failed:", e));
     const sub = registerBackgroundUnload(() => llmEngine.unload());
