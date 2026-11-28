@@ -23,7 +23,6 @@ import {
   getTierChatAssetReadiness,
   getTierVoiceDownloadMb,
 } from "@/ai/model-manager";
-import { DownloadProgressCard } from "@/components/DownloadProgressCard";
 import { useModelDownload } from "@/hooks/useModelDownload";
 import { formatBytes } from "@/utils/download-format";
 import { useChatStore } from "@/stores/chat-store";
@@ -202,9 +201,8 @@ export default function SettingsScreen() {
   const [isCheckingReadinessTier, setIsCheckingReadinessTier] = useState<ModelTier | null>(null);
   const [modelPickerTier, setModelPickerTier] = useState<ModelTier | null>(null);
   const modelDownload = useModelDownload();
-  const isDownloadingSelected = modelDownload.state.active;
+  const isDownloadingSelected = modelDownload.active;
   /** "Gemma 4 E2B", shown on the progress card even after the picker is closed. */
-  const [downloadingTitle, setDownloadingTitle] = useState("");
   const [lastReadinessCheckByTier, setLastReadinessCheckByTier] = useState<Record<ModelTier, Date | null>>({
     lite: null,
     standard: null,
@@ -315,25 +313,21 @@ export default function SettingsScreen() {
     const tier = modalTier;
     const model = modalActiveModel;
     const modelId = modalActiveModelId ?? null;
-    setDownloadingTitle(`${model.family} ${model.size}`);
     let voiceFailed = false;
     const outcome = await modelDownload.start(
       getTierChatAndVoiceAssets(tier, modelId),
-      async (onProgress) => {
+      async () => {
         if (redownload) {
-          // Free the model before deleting its files.
+          // Free the loaded copy, so the next message loads the new files. The old files stay on the
+          // phone until the new ones are complete, so cancelling keeps them.
           llmEngine.cancelPendingLoad();
           llmEngine.unload();
-          // Files are deleted first; show that instead of a stale "Downloaded" badge.
-          setModelReadinessByTier((prev) => ({
-            ...prev,
-            [tier]: { ...prev[tier], [model.id]: false },
-          }));
         }
         // Tiers use different Whisper sizes; fetch this tier's too so the mic works offline later.
-        ({ voiceFailed } = await downloadTierChatAndVoice(tier, modelId, onProgress, { redownload }));
+        ({ voiceFailed } = await downloadTierChatAndVoice(tier, modelId, undefined, { redownload }));
       },
-      // A re-download deletes the chat files first, so the storage and mobile-data checks count them.
+      // A re-download fetches the chat files again beside the old ones, so the storage and mobile-data
+      // checks count them.
       { replacing: redownload ? getTierChatAssets(tier, modelId) : [] },
     );
     await refreshReadinessForTier(tier);
@@ -453,14 +447,6 @@ export default function SettingsScreen() {
           />
           )}
         </View>
-        {isDownloadingSelected && modelPickerTier === null ? (
-          <DownloadProgressCard
-            state={modelDownload.state}
-            title={downloadingTitle}
-            onCancel={modelDownload.cancel}
-            style={styles.downloadCard}
-          />
-        ) : null}
 
         <Text style={[styles.title, styles.titleGap]}>Change settings</Text>
         <Text style={styles.groupTitle}>Assistant size</Text>
@@ -622,7 +608,7 @@ export default function SettingsScreen() {
                 onPress={() =>
                   Alert.alert(
                     "Re-download model",
-                    `Delete and download ${modalActiveModel.family} ${modalActiveModel.size} again (${modalActiveModel.estimatedSizeMb} MB)? Use this if chat says the model could not load.`,
+                    `Download ${modalActiveModel.family} ${modalActiveModel.size} again (${modalActiveModel.estimatedSizeMb} MB)? Use this if chat says the model could not load. The copy on your phone stays until the new one is ready.`,
                     [
                       { text: "Cancel", style: "cancel" },
                       { text: "Re-download", onPress: () => void handleDownloadModalModel(true) },
@@ -634,13 +620,6 @@ export default function SettingsScreen() {
               </Text>
             )}
             </ScrollView>
-            {isDownloadingSelected ? (
-              <DownloadProgressCard
-                state={modelDownload.state}
-                title={downloadingTitle}
-                onCancel={modelDownload.cancel}
-              />
-            ) : null}
             {!isDownloadingSelected && !pickIsInUse && !modalSelectedReady ? (
               <Text style={styles.modalHint}>
                 Your current assistant stays in use until the download finishes. Includes voice typing.
@@ -649,7 +628,7 @@ export default function SettingsScreen() {
             <View style={styles.modalButtons}>
               <Pressable style={styles.modalSecondary} onPress={closePicker} accessibilityRole="button">
                 <Text style={styles.modalSecondaryText}>
-                  {isDownloadingSelected ? "Hide (keeps downloading)" : pickIsInUse && modalSelectedReady ? "Close" : "Cancel"}
+                  {pickIsInUse && modalSelectedReady ? "Close" : "Cancel"}
                 </Text>
               </Pressable>
               {isDownloadingSelected || (pickIsInUse && modalSelectedReady) ? null : modalSelectedReady ? (
@@ -681,7 +660,6 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  downloadCard: { marginTop: 12, marginBottom: 4 },
   root: { flex: 1, backgroundColor: "#0b1020" },
   scroll: { flex: 1 },
   content: { padding: 16, paddingBottom: 36 },

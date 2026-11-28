@@ -8,6 +8,8 @@ import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
 import { initExecutorch } from "react-native-executorch/legacy";
 import { ExpoResourceFetcher } from "react-native-executorch-expo-resource-fetcher/legacy";
+import { attachExecutorchCancel } from "@/ai/executorch-download";
+import { DownloadOverlay } from "@/components/DownloadOverlay";
 import { runMigrations } from "@/db/migrations";
 import { registerBackgroundUnload } from "@/utils/performance";
 import { llmEngine } from "@/ai/llm-engine";
@@ -18,6 +20,7 @@ import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
 initExecutorch({
   resourceFetcher: ExpoResourceFetcher,
 });
+attachExecutorchCancel((source) => ExpoResourceFetcher.cancelFetching(source));
 
 // Show notifications when app is in foreground (e.g. scheduled reminders)
 Notifications.setNotificationHandler({
@@ -67,6 +70,7 @@ export default function RootLayout() {
               }}
             />
           </Stack>
+          <DownloadOverlay />
         </QueryClientProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

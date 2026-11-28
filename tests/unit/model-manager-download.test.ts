@@ -4,14 +4,17 @@ import {
   cleanupStalePartFiles,
   DownloadCancelledError,
   DOWNLOAD_STALL_MS,
+  downloadTierChatAndVoice,
   downloadTierChatModel,
   downloadTierVoiceModel,
+  hasUsableAssistant,
   getMissingDownloadBytes,
   hasEnoughSpace,
   getTierChatAssets,
   removeTruncatedChatModel,
   setResumePartialDownloads,
 } from "@/ai/model-manager";
+import { useDownloadStore } from "@/stores/download-store";
 
 const fs = vi.hoisted(() => ({
   documentDirectory: "file:///data/app/files/",
@@ -377,5 +380,82 @@ describe("a download that stops receiving data (Android)", () => {
     expect(cancelAsync).toHaveBeenCalledTimes(1);
     expect(fs.createDownloadResumable.mock.calls[1]?.[4]).toBe("4000");
     expect(fs.moveAsync).toHaveBeenCalledWith({ from: PART, to: WHISPER_TINY });
+  });
+});
+
+describe("the download screen's Cancel", () => {
+  const screen = () => useDownloadStore.getState().downloads;
+
+  it("shows while downloading and goes away when it finishes or fails", async () => {
+    let during = 0;
+    fs.createDownloadResumable.mockImplementation((_url: string, uri: string) => ({
+      downloadAsync: vi.fn(async () => {
+        during = screen().length;
+        return { uri, status: 200 };
+      }),
+    }));
+    await downloadTierVoiceModel("lite");
+    expect(during).toBe(1);
+    expect(screen()).toEqual([]);
+    mockDownload(404);
+    await expect(downloadTierVoiceModel("lite")).rejects.toThrow(/404/);
+    expect(screen()).toEqual([]);
+  });
+
+  it("doesn't start the next file when cancelled between files", async () => {
+    fs.createDownloadResumable.mockImplementation((_url: string, uri: string) => ({
+      downloadAsync: vi.fn(async () => ({ uri, status: 200 })),
+      cancelAsync: vi.fn(async () => undefined),
+    }));
+    // The first file is moved into place, then the user taps Cancel.
+    fs.moveAsync.mockImplementationOnce(async () => {
+      await Promise.resolve().then(() => screen()[0]?.cancel());
+    });
+    await expect(downloadTierChatModel("standard", "minicpm5-2b")).rejects.toBeInstanceOf(DownloadCancelledError);
+    expect(fs.createDownloadResumable).toHaveBeenCalledTimes(1);
+    expect(screen()).toEqual([]);
+  });
+});
+
+describe("re-downloading a model that's on the phone", () => {
+  const model = getTierChatAssets("standard", "minicpm5-2b").find((a) => a.id.endsWith("-model"))!.destination;
+  beforeEach(() => fs.getInfoAsync.mockImplementation(async () => ({ exists: true, size: 1000 })));
+
+  it("keeps the old copy when cancelled", async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    fs.createDownloadResumable.mockImplementation(() => ({
+      downloadAsync: vi.fn(() => new Promise((resolve) => (finish = resolve))),
+      cancelAsync: vi.fn(async () => finish(undefined)),
+    }));
+    const pending = downloadTierChatAndVoice("standard", "minicpm5-2b", undefined, { redownload: true });
+    const result = expect(pending).rejects.toBeInstanceOf(DownloadCancelledError);
+    await vi.waitFor(() => expect(fs.createDownloadResumable).toHaveBeenCalled());
+    useDownloadStore.getState().downloads[0]?.cancel();
+    await result;
+    expect(fs.deleteAsync).toHaveBeenCalledWith(`${model}.part`, { idempotent: true });
+    expect(fs.deleteAsync).not.toHaveBeenCalledWith(model, { idempotent: true });
+    expect(fs.moveAsync).not.toHaveBeenCalled();
+  });
+
+  it("replaces the old copy only after the new one is complete", async () => {
+    mockDownload(200);
+    const order: string[] = [];
+    fs.deleteAsync.mockImplementation((async (path: string) => void order.push(`delete ${path}`)) as never);
+    fs.moveAsync.mockImplementation(async ({ to }) => void order.push(`move ${to}`));
+    await downloadTierChatAndVoice("standard", "minicpm5-2b", undefined, { redownload: true });
+    expect(order.indexOf(`delete ${model}`)).toBe(order.indexOf(`move ${model}`) - 1);
+    // Voice is already there and isn't part of the re-download.
+    expect(fs.createDownloadResumable).toHaveBeenCalledTimes(getTierChatAssets("standard", "minicpm5-2b").length);
+  });
+});
+
+describe("hasUsableAssistant", () => {
+  it("is true only when some size's chosen model is complete", async () => {
+    expect(await hasUsableAssistant({})).toBe(false);
+    const ready = new Set(getTierChatAssets("standard", "minicpm5-2b").map((a) => a.destination));
+    fs.getInfoAsync.mockImplementation(async (path: string) => ({ exists: ready.has(path) }));
+    expect(await hasUsableAssistant({ standard: "minicpm5-2b" })).toBe(true);
+    // Downloaded, but not the model Balanced is set to use.
+    expect(await hasUsableAssistant({})).toBe(false);
   });
 });

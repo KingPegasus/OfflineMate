@@ -1,7 +1,7 @@
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useVoice } from "@/hooks/useVoice";
-import { getTierVoiceDownloadMb } from "@/ai/model-manager";
+import { DownloadCancelledError, getTierVoiceDownloadMb } from "@/ai/model-manager";
 import { isMicJustAllowed, isSttModelMissing } from "@/voice/stt-engine";
 import { downloadFailureMessage } from "@/utils/download-format";
 
@@ -33,6 +33,7 @@ export function VoiceButton({ onTranscript }: VoiceButtonProps) {
     downloadVoiceModel()
       .then(() => Alert.alert("Voice typing is ready", "Hold the mic button and speak."))
       .catch((error: unknown) => {
+        if (error instanceof DownloadCancelledError) return; // The user chose to stop; nothing failed.
         console.warn("[OfflineMate] Voice model download failed:", error);
         const { title, message } = downloadFailureMessage(error instanceof Error ? error.message : String(error));
         Alert.alert(title, message, [

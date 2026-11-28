@@ -1,29 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
-import {
-  cancelActiveDownloads,
-  checkDownloadPreflight,
-  DownloadCancelledError,
-  type AssetToDownload,
-  type DownloadProgressCallback,
-} from "@/ai/model-manager";
-import { createRateTracker, describeDownload, downloadFailureMessage, formatBytes } from "@/utils/download-format";
+import { checkDownloadPreflight, DownloadCancelledError, type AssetToDownload } from "@/ai/model-manager";
+import { downloadFailureMessage, formatBytes } from "@/utils/download-format";
 
 /** Above this, a download on mobile data asks first (model files are hundreds of MB to several GB). */
 const MOBILE_DATA_CONFIRM_BYTES = 50 * 1024 * 1024;
 
 export type DownloadOutcome = "done" | "cancelled" | "declined" | "failed";
-
-export interface ModelDownloadState {
-  active: boolean;
-  progress: number;
-  /** Which file is downloading: "Chat model", "Voice model"… */
-  label: string;
-  /** "1.2 GB of 2.3 GB · 4.1 MB/s · about 4 min left" */
-  detail: string;
-}
-
-const IDLE: ModelDownloadState = { active: false, progress: 0, label: "", detail: "" };
 
 function confirm(title: string, message: string, okLabel: string, cancelLabel: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -41,24 +24,21 @@ function confirm(title: string, message: string, okLabel: string, cancelLabel: s
 
 /**
  * One model download at a time, with the checks a multi-GB download needs: offline, free storage,
- * and a confirmation on mobile data. Progress is reported in bytes with speed and time left.
+ * and a confirmation on mobile data. `DownloadOverlay` shows its progress and Cancel.
  */
 export function useModelDownload() {
-  const [state, setState] = useState<ModelDownloadState>(IDLE);
+  const [active, setActive] = useState(false);
   const busy = useRef(false);
-  /** Files this screen is downloading, so Cancel stops only them. */
-  const destinations = useRef<string[]>([]);
 
   const start = useCallback(
     async (
       assets: AssetToDownload[],
-      run: (onProgress: DownloadProgressCallback) => Promise<unknown>,
+      run: () => Promise<unknown>,
       /** Files a re-download deletes and fetches again; they count toward the size checks. */
       options?: { replacing?: AssetToDownload[] },
     ): Promise<DownloadOutcome> => {
       if (busy.current) return "declined";
       busy.current = true;
-      destinations.current = assets.map((a) => a.destination);
       try {
         // Each pass is one try; offline and failed downloads offer Try again, which loops.
         for (;;) {
@@ -67,8 +47,7 @@ export function useModelDownload() {
         }
       } finally {
         busy.current = false;
-        destinations.current = [];
-        setState(IDLE);
+        setActive(false);
       }
 
       async function attempt(): Promise<DownloadOutcome | "retry"> {
@@ -101,23 +80,14 @@ export function useModelDownload() {
           if (!ok) return "declined";
         }
 
-        const rate = createRateTracker();
-        setState({ active: true, progress: 0, label: "", detail: "Starting…" });
-        await run((progress, label, detail) => {
-          const bytesPerSecond = detail ? rate.update(detail.bytesWritten, Date.now()) : 0;
-          setState({
-            active: true,
-            progress,
-            label: label ?? "",
-            detail: detail && detail.bytesTotal > 0 ? describeDownload(detail.bytesWritten, detail.bytesTotal, bytesPerSecond) : "",
-          });
-        });
+        setActive(true);
+        await run();
         return "done";
       } catch (err) {
         if (err instanceof DownloadCancelledError) return "cancelled";
         const raw = err instanceof Error ? err.message : String(err);
         console.warn("[OfflineMate] Model download failed:", raw);
-        setState(IDLE);
+        setActive(false);
         const { title, message } = downloadFailureMessage(raw);
         const retry = await confirm(title, message, "Try again", "Not now");
         return retry ? "retry" : "failed";
@@ -127,9 +97,5 @@ export function useModelDownload() {
     [],
   );
 
-  const cancel = useCallback(() => {
-    if (destinations.current.length > 0) void cancelActiveDownloads(destinations.current);
-  }, []);
-
-  return { state, start, cancel };
+  return { active, start };
 }

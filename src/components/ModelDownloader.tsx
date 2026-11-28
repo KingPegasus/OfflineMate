@@ -6,8 +6,6 @@ import {
   getTierAssetReadiness,
   getTierAssets,
 } from "@/ai/model-manager";
-import { resolveModelForTier } from "@/ai/model-registry";
-import { DownloadProgressCard } from "@/components/DownloadProgressCard";
 import { useModelDownload } from "@/hooks/useModelDownload";
 import { formatBytes } from "@/utils/download-format";
 import type { ModelTier } from "@/types/assistant";
@@ -42,7 +40,6 @@ export function ModelDownloader({ tier, modelId = null, onReadinessChange, onDow
   const [readiness, setReadiness] = useState<Readiness>("checking");
   const [bytesLeft, setBytesLeft] = useState(0);
   const download = useModelDownload();
-  const model = resolveModelForTier(tier, modelId);
 
   const apply = useCallback(
     (loaded: LoadedReadiness) => {
@@ -71,16 +68,15 @@ export function ModelDownloader({ tier, modelId = null, onReadinessChange, onDow
   const startDownload = async () => {
     onDownloadingChange?.(true);
     try {
-      await download.start(getTierAssets(tier, modelId), (onProgress) => downloadTierPrimaryModel(tier, onProgress, modelId));
+      await download.start(getTierAssets(tier, modelId), () => downloadTierPrimaryModel(tier, undefined, modelId));
     } finally {
       onDownloadingChange?.(false);
       await refresh();
     }
   };
 
-  if (download.state.active) {
-    return <DownloadProgressCard state={download.state} title={`${model.family} ${model.size}`} onCancel={download.cancel} />;
-  }
+  // `DownloadOverlay` covers the screen with the progress and Cancel.
+  if (download.active) return null;
 
   // "missing" needs no status line: the button says what it downloads.
   const status =

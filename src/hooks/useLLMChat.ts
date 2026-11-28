@@ -2,8 +2,6 @@ import { useCallback, useMemo, useRef } from "react";
 import { Alert } from "react-native";
 import { llmEngine, turnSendsImage } from "@/ai/llm-engine";
 import {
-  getActiveModelDisplayName,
-  getActiveModelFileLabel,
   getFallbackTier,
   getTierSpec,
   resolveModelForTier,
@@ -20,10 +18,11 @@ import { filterArgsForTool, getToolByName, selectToolFromInput, type Tool } from
 import { toolTitle } from "@/tools/tool-display";
 import { WEB_SEARCH_NO_RESULTS_PREFIX } from "@/tools/search-tool";
 import { useChatStore } from "@/stores/chat-store";
-import { useModelStore } from "@/stores/model-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { noteSuccessfulReply } from "@/stores/review-store";
+import { trackExecutorchDownload, type ExecutorchDownload } from "@/ai/executorch-download";
 import {
+  DownloadCancelledError,
   downloadTierChatModel,
   getTierChatAssetReadiness,
   isTokenizerAssetId,
@@ -44,7 +43,6 @@ import { parseToolActionDecision } from "@/ai/tool-action-schema";
 import { isEnabled } from "@/config/feature-flags";
 import { approximateTokenCount } from "@/utils/tokenizer";
 import { stripTokPerSecLines } from "@/utils/tok-per-sec";
-import { createRateTracker } from "@/utils/download-format";
 import type { ChatMessage, MessageLink, ModelSetupKind, ModelTier, ToolResult } from "@/types/assistant";
 
 /** Cold load from storage + runtime init can take several minutes on mid-range phones; partial downloads also stall until complete. */
@@ -59,20 +57,35 @@ const LLM_INIT_POLL_MS = 30_000;
 
 let llmIdleCheckpointMs = Date.now();
 let lastLlmDownloadProgressAt = 0;
-let llmInitDownloadFileLabel = "";
-let llmInitDownloadTotalBytes = 0;
-const llmInitDownloadRate = createRateTracker();
-let llmInitDownloadModelName = "";
+/** ExecuTorch's own download while Chat loads a model; shown and cancelled in `DownloadOverlay`. */
+let llmInitDownload: ExecutorchDownload | null = null;
+let llmInitDownloading = false;
 
 function setLlmInitDownloadContext(tier: ModelTier, modelId?: string | null) {
-  llmInitDownloadModelName = getActiveModelDisplayName(tier, modelId);
-  llmInitDownloadFileLabel = getActiveModelFileLabel(tier, modelId);
-  llmInitDownloadTotalBytes = resolveModelForTier(tier, modelId).estimatedSizeMb * 1024 * 1024;
-  llmInitDownloadRate.reset();
+  endLlmInitDownload();
+  const spec = resolveModelForTier(tier, modelId);
+  llmInitDownload = trackExecutorchDownload(
+    "assistant",
+    spec.runtime.modelSource,
+    spec.estimatedSizeMb * 1024 * 1024,
+    "Chat model",
+  );
+}
+
+/** Always call when a load ends, or its progress screen would stay on top of the app. */
+function endLlmInitDownload() {
+  llmInitDownload?.end();
+  llmInitDownload = null;
+  llmInitDownloading = false;
+}
+
+/** The user cancelled the download during a load: say the model isn't here, not that it's broken. */
+function throwIfDownloadCancelled(tier: ModelTier) {
+  if (llmInitDownload?.wasCancelled()) throw new ModelSetupError(tier, notDownloadedMessage(tier), "not-downloaded");
 }
 
 function isLlmAssetDownloading(): boolean {
-  return useModelStore.getState().llmInitDownload !== null;
+  return llmInitDownloading;
 }
 
 /** ExecuTorch only invokes this while the model binary is fetched from a remote URL. */
@@ -80,15 +93,11 @@ function reportLlmInitDownloadProgress(progress: number) {
   const p = Math.min(1, Math.max(0, progress));
   if (p < 1) {
     lastLlmDownloadProgressAt = Date.now();
-    useModelStore.getState().setLlmInitDownload({
-      progress: p,
-      modelName: llmInitDownloadModelName || undefined,
-      fileLabel: llmInitDownloadFileLabel || undefined,
-      totalBytes: llmInitDownloadTotalBytes || undefined,
-      bytesPerSecond: llmInitDownloadRate.update(p * llmInitDownloadTotalBytes, Date.now()),
-    });
+    llmInitDownloading = llmInitDownload !== null && !llmInitDownload.wasCancelled();
+    llmInitDownload?.onProgress(p);
   } else {
-    useModelStore.getState().setLlmInitDownload(null);
+    llmInitDownloading = false;
+    llmInitDownload?.onProgress(1);
     llmIdleCheckpointMs = Date.now();
   }
 }
@@ -483,6 +492,11 @@ export function useLLMChat() {
               () => llmEngine.cancelPendingLoad(),
             );
           } catch (err) {
+            throwIfDownloadCancelled(activeTier);
+            // Cancelled while fetching missing tokenizer files.
+            if (err instanceof DownloadCancelledError) {
+              throw new ModelSetupError(activeTier, notDownloadedMessage(activeTier), "not-downloaded");
+            }
             initError = err instanceof Error ? err : new Error(String(err));
             console.error("[OfflineMate] LLM init failed for tier:", tier, initError.message, initError);
             const fallback = getFallbackTier(tier);
@@ -527,6 +541,7 @@ export function useLLMChat() {
                   () => llmEngine.cancelPendingLoad(),
                 );
               } catch (fallbackErr) {
+                throwIfDownloadCancelled(activeTier);
                 const fb = fallbackErr instanceof Error ? fallbackErr : new Error(String(fallbackErr));
                 console.error("[OfflineMate] LLM init failed for fallback tier:", fallback, fb.message, fb);
                 throw new ModelSetupError(
@@ -540,7 +555,7 @@ export function useLLMChat() {
             }
           }
         } finally {
-          useModelStore.getState().setLlmInitDownload(null);
+          endLlmInitDownload();
         }
 
         if (await isMemoryPressureHigh() && activeTier === "full") {
@@ -938,6 +953,7 @@ export function useLLMChat() {
               try {
                 console.warn("[OfflineMate] Gemma still empty; reloading model from runtime sources and retrying");
                 llmEngine.cancelPendingLoad();
+                setLlmInitDownloadContext(activeTier, activeModelId);
                 await llmEngine.initialize(activeTier, {
                   modelId: activeModelId,
                   forceRuntimeSources: true,
@@ -949,6 +965,8 @@ export function useLLMChat() {
                   "[OfflineMate] Gemma runtime-source reload failed:",
                   reloadErr instanceof Error ? reloadErr.message : String(reloadErr),
                 );
+              } finally {
+                endLlmInitDownload();
               }
             }
           }

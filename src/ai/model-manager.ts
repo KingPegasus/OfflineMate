@@ -2,6 +2,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 import { resolveModelForTier } from "@/ai/model-registry";
 import { downloadKeepAlive } from "@/ai/download-keepalive";
+import { beginDownload, type DownloadKind } from "@/stores/download-store";
 import type { ModelTier } from "@/types/assistant";
 import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
 
@@ -25,6 +26,8 @@ export function getModelPath(modelId: string) {
 }
 
 export interface AssetToDownload {
+  /** Download again although the file exists; the old copy is replaced only when the new one is complete. */
+  replace?: boolean;
   id: string;
   url: string;
   destination: string;
@@ -353,6 +356,37 @@ function downloadAsset(asset: AssetToDownload, onBytes?: BytesListener): Promise
   return entry.promise;
 }
 
+/** Whether Chat can answer with a model already on the phone: some size's chosen model is complete. */
+export async function hasUsableAssistant(
+  tierModelIds: Partial<Record<ModelTier, string | null>>,
+): Promise<boolean> {
+  for (const tier of ["lite", "standard", "full"] as const) {
+    const { ready, presentAssets } = await getTierChatAssetReadiness(tier, tierModelIds[tier] ?? null);
+    if (ready && presentAssets.length > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Notes search files saved by setup. Loading from the web address instead made ExecuTorch download
+ * its own second copy (about 91 MB) with nothing on screen. Null when they aren't on the phone.
+ */
+export async function getLocalEmbeddingSources(): Promise<{ modelSource: string; tokenizerSource: string } | null> {
+  const assets = getTierAssets("lite");
+  const model = assets.find((a) => a.id === "embedding-model");
+  const tokenizer = assets.find((a) => a.id === "embedding-tokenizer");
+  if (!model || !tokenizer) return null;
+  const [m, t] = await Promise.all([
+    FileSystem.getInfoAsync(model.destination),
+    FileSystem.getInfoAsync(tokenizer.destination),
+  ]);
+  if (!m.exists || !t.exists) return null;
+  return {
+    modelSource: fileUriForLocalPath(model.destination),
+    tokenizerSource: fileUriForLocalPath(tokenizer.destination),
+  };
+}
+
 /** True while any model, tokenizer or voice file is downloading. */
 export function hasActiveDownloads() {
   return inFlightDownloads.size > 0;
@@ -375,7 +409,7 @@ export async function cancelActiveDownloads(destinations?: readonly string[]) {
 async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload): Promise<string> {
   const emit: BytesListener = (written, total) => entry.listeners.forEach((listener) => listener(written, total));
   const info = await FileSystem.getInfoAsync(asset.destination);
-  if (info.exists) {
+  if (info.exists && !asset.replace) {
     const size = "size" in info && typeof info.size === "number" ? info.size : asset.estimatedBytes;
     emit(size, size);
     return asset.destination;
@@ -411,6 +445,8 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
           ? FileSystem.createDownloadResumable(asset.url, partPath, {}, onEvent, String(resumeFrom))
           : FileSystem.createDownloadResumable(asset.url, partPath, {}, onEvent);
       entry.task = task;
+      // Cancel may have come before there was a task to stop.
+      if (entry.cancelled) throw new DownloadCancelledError();
       // Android only: it continues from the .part file. On iOS, timers pause while the app is in the
       // background (the download carries on there), so this would cancel a healthy download.
       let stalled = false;
@@ -438,6 +474,8 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
       if (!result || result.status < 200 || result.status >= 300) {
         throw new DownloadHttpError(asset.id, result?.status ?? null);
       }
+      // A re-download keeps the old copy until here, so cancelling or failing never loses it.
+      if (asset.replace) await FileSystem.deleteAsync(asset.destination, { idempotent: true });
       await FileSystem.moveAsync({ from: partPath, to: asset.destination });
       return asset.destination;
     } catch (e) {
@@ -611,7 +649,8 @@ async function downloadAssetList(
   optionalFailures: unknown[] = [],
 ) {
   const results: Record<string, string> = {};
-  const toFetch = await missingAssetsOf(assets);
+  const missing = new Set(await missingAssetsOf(assets));
+  const toFetch = assets.filter((asset) => asset.replace || missing.has(asset));
   for (const asset of assets) if (!toFetch.includes(asset)) results[asset.id] = asset.destination;
   if (toFetch.length === 0) {
     onProgress?.(1, undefined, { bytesWritten: 0, bytesTotal: 0 });
@@ -620,10 +659,17 @@ async function downloadAssetList(
   const totals = toFetch.map((a) => a.estimatedBytes);
   let doneBytes = 0;
   const keepAliveId = `list-${++downloadListCount}`;
+  // Also covers the moments between files, when there is no running file to stop.
+  let cancelled = false;
+  const screen = beginDownload(downloadKindOf(toFetch), async () => {
+    cancelled = true;
+    await cancelActiveDownloads(toFetch.map((asset) => asset.destination));
+  });
   const report = (index: number, written: number) => {
     const bytesTotal = Math.max(1, totals.reduce((n, t) => n + t, 0));
     const bytesWritten = Math.min(bytesTotal, doneBytes + written);
     downloadKeepAlive.progress(keepAliveId, bytesWritten, bytesTotal);
+    screen.update(bytesWritten / bytesTotal, { written: bytesWritten, total: bytesTotal }, toFetch[index]?.label);
     onProgress?.(bytesWritten / bytesTotal, toFetch[index]?.label, { bytesWritten, bytesTotal });
   };
   // Android: keeps the app running if the user switches apps mid-download (`src/ai/download-keepalive.ts`).
@@ -631,13 +677,20 @@ async function downloadAssetList(
   try {
     return await fetchAssetList(toFetch, results, totals, report, optionalIds, optionalFailures, (n) => {
       doneBytes += n;
-    });
+    }, () => cancelled);
   } finally {
+    screen.end();
     downloadKeepAlive.end(keepAliveId);
   }
 }
 
 let downloadListCount = 0;
+
+function downloadKindOf(assets: readonly AssetToDownload[]): DownloadKind {
+  if (assets.every((a) => a.id.startsWith("whisper-"))) return "voice";
+  if (assets.every((a) => a.id.startsWith("embedding-"))) return "notes";
+  return "assistant";
+}
 
 async function fetchAssetList(
   toFetch: AssetToDownload[],
@@ -647,8 +700,10 @@ async function fetchAssetList(
   optionalIds: ReadonlySet<string>,
   optionalFailures: unknown[],
   addDone: (bytes: number) => void,
+  isCancelled: () => boolean,
 ) {
   for (let i = 0; i < toFetch.length; i++) {
+    if (isCancelled()) throw new DownloadCancelledError();
     const asset = toFetch[i]!;
     report(i, 0);
     try {
@@ -683,10 +738,9 @@ export async function downloadTierChatAndVoice(
   options?: { redownload?: boolean },
 ): Promise<{ voiceFailed: boolean }> {
   await ensureModelsDirectory();
-  const chatAssets = getTierChatAssets(tier, modelId);
-  if (options?.redownload) {
-    await Promise.all(chatAssets.map((asset) => FileSystem.deleteAsync(asset.destination, { idempotent: true })));
-  }
+  const chatAssets = getTierChatAssets(tier, modelId).map((asset) =>
+    options?.redownload ? { ...asset, replace: true } : asset,
+  );
   const voiceAssets = getTierVoiceAssets(tier);
   const failures: unknown[] = [];
   await downloadAssetList([...chatAssets, ...voiceAssets], onProgress, new Set(voiceAssets.map((a) => a.id)), failures);
@@ -730,7 +784,7 @@ export async function downloadTierVoiceModel(
 }
 
 /**
- * Deletes and re-fetches the chat files for a model. Repairs a damaged copy (e.g. a truncated file
+ * Fetches the chat files for a model again; each old file stays until its new copy is complete. Repairs a damaged copy (e.g. a truncated file
  * left by builds before 0.7.0, which wrote downloads in place) that still passes the exists check.
  */
 export async function redownloadTierChatModel(
@@ -738,9 +792,9 @@ export async function redownloadTierChatModel(
   modelId?: string | null,
   onProgress?: DownloadProgressCallback,
 ) {
-  const assets = getTierChatAssets(tier, modelId);
-  await Promise.all(assets.map((asset) => FileSystem.deleteAsync(asset.destination, { idempotent: true })));
-  return downloadTierChatModel(tier, modelId, onProgress);
+  await ensureModelsDirectory();
+  const assets = getTierChatAssets(tier, modelId).map((asset) => ({ ...asset, replace: true }));
+  return downloadAssetList(assets, onProgress);
 }
 
 export async function modelExists(modelId: string) {

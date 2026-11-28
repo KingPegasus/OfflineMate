@@ -10,7 +10,6 @@ import { ChatComposer } from "@/components/ChatComposer";
 import { ChatModelBadge } from "@/components/ChatModelBadge";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ChatSuggestions } from "@/components/ChatSuggestions";
-import { LlmInitDownloadModal } from "@/components/LlmInitDownloadModal";
 import { LiveThinkingPanel } from "@/components/LiveThinkingPanel";
 import { StreamingText } from "@/components/StreamingText";
 import { useBreakpoint, useHingeSplit } from "@/hooks/useBreakpoint";
@@ -180,7 +179,6 @@ export default function ChatScreen() {
   return (
     // The header already covers the status bar; padding the top again left an empty band above the chat.
     <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
-      <LlmInitDownloadModal />
       <View style={styles.panes} ref={bookRef} onLayout={onBookLayout}>
         {isTwoPane ? (
           <View style={[styles.listPane, bookSplit && { width: bookSplit.leading }]}>
