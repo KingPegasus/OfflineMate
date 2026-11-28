@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { getDownloadedModels } from "@/ai/downloaded-models";
 import { checkDownloadPreflight, DownloadCancelledError, type AssetToDownload } from "@/ai/model-manager";
-import { currentAssistantChoice } from "@/components/DownloadedModelsSheet";
+import { currentAssistantChoice } from "@/hooks/useDeleteModel";
 import { downloadFailureMessage, formatBytes, notEnoughSpaceMessage } from "@/utils/download-format";
 
 /** Above this, a download on mobile data asks first (model files are hundreds of MB to several GB). */

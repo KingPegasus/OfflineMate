@@ -1,5 +1,6 @@
 import { getDownloadedModels, type DownloadedModel } from "@/ai/downloaded-models";
 import { DownloadedModelsSheet } from "@/components/DownloadedModelsSheet";
+import { useDeleteModel } from "@/hooks/useDeleteModel";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -205,7 +206,6 @@ export default function SettingsScreen() {
   const modelDownload = useModelDownload();
   const [showDownloadedModels, setShowDownloadedModels] = useState(false);
   const [downloadedModels, setDownloadedModels] = useState<DownloadedModel[]>([]);
-  const canDeleteModels = downloadedModels.some((model) => !model.inUse);
   const isDownloadingSelected = modelDownload.active;
   const [lastReadinessCheckByTier, setLastReadinessCheckByTier] = useState<Record<ModelTier, Date | null>>({
     lite: null,
@@ -287,6 +287,13 @@ export default function SettingsScreen() {
     }, [refreshDownloadedModels]),
   );
 
+  const { deletingId, confirmDelete } = useDeleteModel(
+    useCallback(async () => {
+      await Promise.all([refreshDownloadedModels(), refreshReadinessForTier(modalTier)]);
+    }, [refreshDownloadedModels, refreshReadinessForTier, modalTier]),
+  );
+
+  /** For the "Not enough space" warning: the models to delete may belong to another size. */
   const openDownloadedModels = () => {
     if (modelPickerTier === null) {
       setShowDownloadedModels(true);
@@ -303,6 +310,7 @@ export default function SettingsScreen() {
     setPickedModelId(resolveModelForTier(tier, tierModelIds[tier]).id);
     setModelPickerTier(tier);
     void refreshReadinessForTier(tier);
+    void refreshDownloadedModels();
   };
 
   const closePicker = () => {
@@ -509,19 +517,6 @@ export default function SettingsScreen() {
           {activeModel.id === tierSpec.primary.id ? " (recommended)." : " (your choice)."}
         </Text>
 
-        {canDeleteModels ? (
-          <Pressable style={styles.modelsRow} onPress={openDownloadedModels} accessibilityRole="button">
-            <Ionicons name="trash-outline" size={18} color="#93c5fd" />
-            <View style={styles.modelsRowText}>
-              <Text style={styles.itemTitle}>Delete models you don’t use</Text>
-              <Text style={styles.itemSubtitle}>
-                {downloadedModels.length} downloaded ·{" "}
-                {formatBytes(downloadedModels.reduce((total, model) => total + model.bytes, 0))}
-              </Text>
-            </View>
-          </Pressable>
-        ) : null}
-
         <Text style={styles.groupTitle}>Options</Text>
         <View style={styles.group}>
           <ToggleRow label="Read replies aloud" value={voiceEnabled} info={SETTING_INFO.tts} onValueChange={setVoiceEnabled} />
@@ -627,15 +622,19 @@ export default function SettingsScreen() {
                 const isSelected = model.id === modalActiveModel.id;
                 const inUse = modalTier === selectedTier && model.id === activeModel.id;
                 const ready = modalReadiness[model.id];
+                const onPhone = downloadedModels.find((m) => m.id === model.id);
                 const readinessBadge = isCheckingReadiness && ready === undefined
                   ? "Checking..."
                   : ready
                     ? "Downloaded"
-                    : "Not downloaded";
+                    : onPhone
+                      ? "Partly downloaded"
+                      : "Not downloaded";
                 return (
+                  <View key={model.id} style={[styles.modalOption, isSelected && styles.selected]}>
+                  {/* Beside Delete, not around it: a screen reader can't reach a button inside another. */}
                   <Pressable
-                    key={model.id}
-                    style={[styles.modalOption, isSelected && styles.selected]}
+                    style={styles.modalOptionMain}
                     onPress={() => handleSelectModelInModal(model.id)}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: isSelected }}
@@ -649,13 +648,28 @@ export default function SettingsScreen() {
                     </View>
                     <Text style={styles.modalOptionMeta}>
                       {readinessBadge}
-                      {inUse ? " · In use" : ""}
+                      {onPhone ? ` · ${formatBytes(onPhone.bytes)}` : ""}
+                      {/* Also when another size uses the same model, or chat falls back to it. */}
+                      {inUse || onPhone?.inUse ? " · In use" : ""}
                       {showTechnicalDetails ? ` · ${model.id}` : ""}
                     </Text>
                   </Pressable>
+                  {onPhone && !onPhone.inUse ? (
+                    <Pressable
+                      style={[styles.modalDelete, deletingId !== null && styles.modalDeleteDisabled]}
+                      onPress={() => confirmDelete(onPhone)}
+                      disabled={deletingId !== null || isDownloadingSelected}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Delete ${onPhone.name}, ${formatBytes(onPhone.bytes)}`}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#fca5a5" />
+                      <Text style={styles.modalDeleteText}>{deletingId === model.id ? "Deleting…" : "Delete"}</Text>
+                    </Pressable>
+                  ) : null}
+                  </View>
                 );
               })}
-            {modalSelectedReady && !isDownloadingSelected && (
+            {modalSelectedReady && !isDownloadingSelected && deletingId === null && (
               <Text
                 style={styles.modalAction}
                 onPress={() =>
@@ -684,7 +698,8 @@ export default function SettingsScreen() {
                   {pickIsInUse && modalSelectedReady ? "Close" : "Cancel"}
                 </Text>
               </Pressable>
-              {isDownloadingSelected || (pickIsInUse && modalSelectedReady) ? null : modalSelectedReady ? (
+              {/* Hidden while a model is being deleted, so it can't be chosen. */}
+              {isDownloadingSelected || deletingId !== null || (pickIsInUse && modalSelectedReady) ? null : modalSelectedReady ? (
                 <Pressable
                   style={styles.modalPrimary}
                   onPress={() => {
@@ -797,28 +812,32 @@ const styles = StyleSheet.create({
     gap: 8,
     maxHeight: "85%",
   },
-  modelsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginTop: 12,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#1f2937",
-  },
-  modelsRowText: { flex: 1 },
   modalTitle: { color: "#e5e7eb", fontSize: 18, fontWeight: "700" },
   modalHint: { color: "#9ca3af", fontSize: 12, lineHeight: 18 },
   modalScroll: { flexShrink: 1 },
   modalOptions: { gap: 8, marginTop: 4, paddingBottom: 4 },
   modalOption: {
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: "#111827",
     borderRadius: 10,
-    padding: 10,
     borderWidth: 1,
     borderColor: "#1f2937",
   },
+  // The whole row except Delete picks the model.
+  modalOptionMain: { flex: 1, padding: 10 },
+  modalDelete: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    marginRight: 8,
+    borderRadius: 8,
+    backgroundColor: "#1f2937",
+  },
+  modalDeleteText: { color: "#fca5a5", fontWeight: "700" },
+  modalDeleteDisabled: { opacity: 0.6 },
   modalOptionTitle: { color: "#e5e7eb", fontWeight: "700", flexShrink: 1 },
   modalOptionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   modalOptionMeta: { color: "#9ca3af", marginTop: 4, fontSize: 12 },

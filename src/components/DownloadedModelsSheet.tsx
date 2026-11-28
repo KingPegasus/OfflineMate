@@ -1,16 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { deleteDownloadedModel, getDownloadedModels, type AssistantChoice, type DownloadedModel } from "@/ai/downloaded-models";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { getDownloadedModels, type DownloadedModel } from "@/ai/downloaded-models";
 import { VisionBadge } from "@/components/VisionBadge";
-import { useChatStore } from "@/stores/chat-store";
-import { useSettingsStore } from "@/stores/settings-store";
+import { currentAssistantChoice, useDeleteModel } from "@/hooks/useDeleteModel";
 import { formatBytes } from "@/utils/download-format";
-
-/** Read when needed, so a check never uses a choice from before the sheet opened. */
-export function currentAssistantChoice(): AssistantChoice {
-  const { selectedTier, tierModelIds } = useSettingsStore.getState();
-  return { selectedTier, tierModelIds };
-}
 
 interface Props {
   visible: boolean;
@@ -19,10 +12,13 @@ interface Props {
   onDeleted?: () => void;
 }
 
-/** The models on the phone and their sizes, with Delete for each one that isn't in use. */
+/**
+ * Every size's downloaded models, with Delete for each one that isn't in use. Opened by the "Not enough
+ * space" warning: the models to delete are often in another size than the one being downloaded, and
+ * setup has no model picker with Delete. Otherwise, models are deleted in Settings' model picker.
+ */
 export function DownloadedModelsSheet({ visible, onClose, onDeleted }: Props) {
   const [models, setModels] = useState<DownloadedModel[] | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -39,36 +35,12 @@ export function DownloadedModelsSheet({ visible, onClose, onDeleted }: Props) {
     return () => clearTimeout(timeoutId);
   }, [visible, refresh]);
 
-  const remove = async (model: DownloadedModel) => {
-    if (useChatStore.getState().isLoading) {
-      Alert.alert("Still answering", "Wait for the reply to finish, then try again.");
-      return;
-    }
-    setDeletingId(model.id);
-    try {
-      if (!(await deleteDownloadedModel(model.id, currentAssistantChoice()))) {
-        Alert.alert("Can't delete this model", "It's in use right now. Choose another model first.");
-      }
-    } catch (err) {
-      console.warn("[OfflineMate] Could not delete model:", err);
-      Alert.alert("Couldn't delete the model", "Close OfflineMate, open it again and try once more.");
-    } finally {
-      setDeletingId(null);
+  const { deletingId, confirmDelete } = useDeleteModel(
+    useCallback(async () => {
       await refresh();
       onDeleted?.();
-    }
-  };
-
-  const confirmRemove = (model: DownloadedModel) => {
-    Alert.alert(
-      `Delete ${model.name}?`,
-      `This frees about ${formatBytes(model.bytes)}. Your chats and notes stay. To use this model again, you'll need to download it again.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => void remove(model) },
-      ],
-    );
-  };
+    }, [refresh, onDeleted]),
+  );
 
   const total = (models ?? []).reduce((sum, model) => sum + model.bytes, 0);
 
@@ -103,7 +75,7 @@ export function DownloadedModelsSheet({ visible, onClose, onDeleted }: Props) {
                 ) : (
                   <Pressable
                     style={[styles.delete, deletingId !== null && styles.disabled]}
-                    onPress={() => confirmRemove(model)}
+                    onPress={() => confirmDelete(model)}
                     disabled={deletingId !== null}
                     accessibilityRole="button"
                     accessibilityLabel={`Delete ${model.name}, ${formatBytes(model.bytes)}`}
