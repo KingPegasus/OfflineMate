@@ -87,6 +87,37 @@ describe("routeIntent", () => {
     expect(routeIntent("I need to add notebook pages")).toBe("direct");
   });
 
+  it.each([
+    "Whats Sarahs number?",
+    "What's Sarahs number",
+    "what is sarahs phone number please",
+    "Can you give me Alis mobile number?",
+    "whats my moms number",
+    "whats sarah khans number?",
+    "Whats James number",
+    "sarahs number",
+  ])("looks up a contact without the apostrophe: %s", (text) => {
+    expect(routeIntent(text)).toBe("tool");
+  });
+
+  it.each([
+    "What is the bus number?",
+    "Whats the bus number",
+    "whats this number",
+    "What is todays number",
+    "whats his number",
+    "What is the previous number?",
+    "whats the business number",
+    "What is Avogadros number?",
+    "what is the atoms number",
+    "Pick some lucky numbers",
+    "Which states number more than five?",
+    "Sarahs number is in my notebook",
+    "Explain how planets number in the billions",
+  ])("doesn't treat it as a contact: %s", (text) => {
+    expect(routeIntent(text)).not.toBe("tool");
+  });
+
   it("routes contact number questions to tool, not number prose", () => {
     expect(routeIntent("What is Ali's number?")).toBe("tool");
     expect(routeIntent("What’s Ali’s number")).toBe("tool");

@@ -194,7 +194,7 @@ describe("alarm tool on Android", () => {
     const result = await setAlarmTool.execute({ text: "set an alarm for 7am" });
     expect(result.ok).toBe(true);
     // Like the phone's clock, and no ": Alarm" for the default label.
-    expect(result.message).toMatch(/^Alarm set for 7:00\sAM\.$/);
+    expect(result.message).toMatch(/^Alarm set for tomorrow at 7:00\sAM\.$/);
     expect(setAlarm).toHaveBeenCalledWith(expect.objectContaining({ hour: 7, minutes: 0 }));
     expect(expoAlarmLoaded.count).toBe(1);
     expect(iosAlarms.scheduleIosAlarm).not.toHaveBeenCalled();
@@ -206,7 +206,73 @@ describe("alarm tool on Android", () => {
     const { setAlarmTool } = await import("@/tools/alarm-tool");
 
     const result = await setAlarmTool.execute({ text: "Set an alarm for 2min to stretch" });
-    expect(result.message).toMatch(/^Alarm set for 12:15\sAM: stretch\.$/);
+    expect(result.message).toMatch(/^Alarm set for today at 12:15\sAM: stretch\.$/);
     expect(setAlarm).toHaveBeenCalledWith(expect.objectContaining({ hour: 0, minutes: 15 }));
+  });
+});
+
+describe("alarm tool on Android: the day", () => {
+  const ask = async (text: string, now: Date, extra: Record<string, string> = {}) => {
+    platform.OS = "android";
+    vi.setSystemTime(now);
+    setAlarm.mockClear();
+    const { setAlarmTool } = await import("@/tools/alarm-tool");
+    return setAlarmTool.execute({ text, ...extra });
+  };
+  const sunday4am = new Date(2026, 10, 29, 3, 57);
+  const sunday9pm = new Date(2026, 10, 29, 21, 0);
+
+  it("doesn't set today's alarm for tomorrow (the website's example, asked at 4 AM)", async () => {
+    const result = await ask("Wake me up at 6:30 tomorrow", sunday4am);
+    expect(result.ok).toBe(false);
+    expect(setAlarm).not.toHaveBeenCalled();
+    expect(result.message).toMatch(/haven't set an alarm.*next 6:30\sAM, which is today\./);
+    expect(result.message).toMatch(/say "Wake me up at 6:30\sAM"/);
+    expect(result.message).toMatch(/For tomorrow, ask again/);
+  });
+
+  it("does the same when the planner passes the hour and minutes", async () => {
+    const result = await ask("Wake me up at 6:30 tomorrow", sunday4am, { hour: "6", minutes: "30" });
+    expect(result.ok).toBe(false);
+    expect(setAlarm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Wake me up at 6:30 tomorrow", sunday9pm, "tomorrow", 6, 30],
+    ["Wake me up at 6:30 AM", sunday4am, "today", 6, 30],
+    ["Wake me up at 7am", sunday9pm, "tomorrow", 7, 0],
+    ["Set an alarm for 11pm", sunday9pm, "today", 23, 0],
+    ["Wake me up Monday at 7am", sunday9pm, "tomorrow", 7, 0],
+  ])("sets it and says the day: %s", async (text, now, day, hour, minutes) => {
+    const result = await ask(text, now);
+    expect(result.ok, result.message).toBe(true);
+    expect(result.message).toContain(`Alarm set for ${day} at `);
+    expect(setAlarm).toHaveBeenCalledWith(expect.objectContaining({ hour, minutes }));
+  });
+
+  it.each(["Wake me up on Friday at 7am", "Wake me up on Fri at 7am", "Set an alarm for December 20 at 7am"])(
+    "doesn't set one for a later day: %s",
+    async (text) => {
+      const result = await ask(text, sunday9pm);
+      expect(result.ok).toBe(false);
+      expect(result.message).toMatch(/which is tomorrow\..*For \w{3}, Dec \d+, ask again/);
+      expect(setAlarm).not.toHaveBeenCalled();
+    },
+  );
+
+  it("doesn't set a weekday alarm that would ring on Saturday", async () => {
+    const friday = new Date(2026, 10, 27, 21, 0);
+    expect((await ask("Wake me up every weekday at 7am", friday)).ok).toBe(false);
+    expect(setAlarm).not.toHaveBeenCalled();
+    expect((await ask("Wake me up every weekday at 7am", sunday9pm)).ok).toBe(true);
+  });
+
+  it.each([
+    ["Set an alarm in 5 minutes", new Date(2026, 10, 29, 23, 57, 30)],
+    ["Set an alarm in 20 seconds", new Date(2026, 10, 29, 23, 59, 30)],
+  ])("sets a short one across midnight: %s", async (text, now) => {
+    const result = await ask(text, now);
+    expect(result.message).toContain("Alarm set for tomorrow at ");
+    expect(setAlarm).toHaveBeenCalled();
   });
 });

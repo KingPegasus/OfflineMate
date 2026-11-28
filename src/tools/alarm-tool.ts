@@ -24,6 +24,16 @@ export function formatClockTime(hour: number, minutes: number): string {
   return new Date(2000, 0, 1, hour, minutes).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+/** "today", "tomorrow" or "Fri, Dec 4". */
+function dayName(day: Date, now: Date): string {
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  // Rounded, because the day the clocks change is 23 or 25 hours long.
+  const ahead = Math.round((midnight(day) - midnight(now)) / 86_400_000);
+  if (ahead === 0) return "today";
+  if (ahead === 1) return "tomorrow";
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(day);
+}
+
 /** ": go running" for a named alarm; just a full stop for the default "Alarm" label. */
 function alarmLabelSuffix(message: string): string {
   return message && message.trim().toLowerCase() !== "alarm" ? `: ${message}.` : ".";
@@ -124,6 +134,24 @@ export const setAlarmTool: Tool = {
       }
     }
 
+    // Android's Clock takes only a time, so a one-time alarm rings the next time it comes round. At
+    // 4 AM, "6:30 tomorrow" rang that same morning while the reply only said "6:30 AM" (0.14.0).
+    // Don't set one for a day that wasn't asked for: say which day it would be and let the user choose.
+    const now = new Date();
+    const wanted = nextAlarmDate({ hour, minutes, days, recurring, date: parsed?.date }, now);
+    const rings = nextAlarmDate({ hour, minutes }, now);
+    const clockTime = formatClockTime(hour, minutes);
+    if (wanted.getTime() !== rings.getTime()) {
+      return {
+        ok: false,
+        message:
+          `I haven't set an alarm. Your Clock app can only set one for the next ${clockTime}, which is ${dayName(rings, now)}. ` +
+          `If that's what you want, say "Wake me up at ${clockTime}". ` +
+          `For ${dayName(wanted, now)}, ask again in the 24 hours before it.`,
+        errorCode: "UNKNOWN",
+      };
+    }
+
     try {
       // expo-alarm is Android-only and calls requireNativeModule("ExpoAlarm") when it is imported,
       // which throws on iOS. A top-level import crashed the iOS app as soon as Chat loaded the
@@ -139,7 +167,7 @@ export const setAlarmTool: Tool = {
       });
       return {
         ok: true,
-        message: `Alarm set for ${formatClockTime(hour, minutes)}${alarmLabelSuffix(message)}${recurringNote}`,
+        message: `Alarm set for ${dayName(rings, now)} at ${clockTime}${alarmLabelSuffix(message)}${recurringNote}`,
       };
     } catch (e) {
       const errMsg = e instanceof Error ? e.message : "Failed to set alarm.";

@@ -168,11 +168,38 @@ export function wantsNoteSearchIntent(normalizedLower: string): boolean {
   return /\b(find|search|show|list|open|get|look\s+for)\s+(me\s+)?(my|the|all\s+my)\s+notes?\b/.test(normalizedLower);
 }
 
+/** Words before "number" that end in "s" but aren't someone's name ("bus number", "this number"). */
+const NOT_NAMES = new Set([
+  "this", "his", "its", "hers", "ours", "yours", "theirs", "whats", "thats", "todays", "yesterdays", "tomorrows",
+  "bus", "gas", "plus", "minus", "series", "status", "sales", "orders", "tickets", "invoices", "previous", "various",
+  "famous", "versus", "always", "perhaps", "days", "weeks", "months", "years", "times", "hours", "minutes", "seconds",
+  "planets", "students", "users", "votes", "points", "pages", "avogadros", "eulers",
+]);
+
 /**
- * Contact number questions: "what's Ali's number", "phone number of Sara", "Ali's mobile number".
+ * "Whats Sarahs number", "my moms mobile number": names typed without the apostrophe. These went to
+ * the model, and on Light SmolLM2 360M made up a number (0.14.0). It must be the whole message, so
+ * "number" in a longer sentence still goes to the model.
+ */
+function asksForNumberWithoutApostrophe(normalizedLower: string): boolean {
+  const m =
+    /^(?:(?:hey|ok|okay|please|can you|could you)\s+)*(?:(?:what'?s|what is|give me|tell me|send me|show me|find|get|look up|i need|do you have|do you know)\s+)?(?:([a-z]+)\s+)?([a-z]{3,})\s+(?:(?:phone|mobile|cell)\s+)?number(?:\s+please)?\s*[?.!]*$/.exec(
+      normalizedLower.trim(),
+    );
+  if (!m) return false;
+  const [, before, name = ""] = m;
+  if (before && /^(?:the|a|an|this|that|these|those|some|any|which|how)$/.test(before)) return false;
+  // "address", "business" and "access" end in "ss", which a possessive never does.
+  return /[^s]s$/.test(name) && !NOT_NAMES.has(name);
+}
+
+/**
+ * Contact number questions: "what's Ali's number", "phone number of Sara", "Ali's mobile number",
+ * and the same without the apostrophe.
  * Bare "number" is everywhere ("the number of planets"), so it must follow a possessive or "phone"/"mobile".
  */
 export function wantsContactLookupIntent(normalizedLower: string): boolean {
+  if (asksForNumberWithoutApostrophe(normalizedLower)) return true;
   if (/\b(phone|mobile|cell|contact)\s+(number|no)\b/.test(normalizedLower)) return true;
   // "find Sara in my contacts", "search my contacts for Ali". Not a bare "my contacts" ("I lost my contacts").
   if (/\b(in|from)\s+(my\s+)?(phone\s+)?contacts?\b/.test(normalizedLower)) return true;
