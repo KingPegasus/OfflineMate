@@ -77,7 +77,7 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#0f172a"
       },
-      "softwareKeyboardLayoutMode": "pan",
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "RECORD_AUDIO",
         "READ_CALENDAR",

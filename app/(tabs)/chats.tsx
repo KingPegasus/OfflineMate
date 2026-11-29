@@ -2,11 +2,15 @@ import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useChatStore } from "@/stores/chat-store";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { READABLE_MAX_WIDTH } from "@/utils/layout";
+
+/** Space between the title being renamed and the keyboard. */
+const RENAME_KEYBOARD_GAP = 24;
 
 export default function ChatsScreen() {
   const router = useRouter();
@@ -57,7 +61,12 @@ export default function ChatsScreen() {
 
         <Text style={styles.helper}>Use Delete on each row to remove a chat.</Text>
 
-        <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
+        {/* Scrolls the title being renamed above the keyboard, which covered chats low on the screen. */}
+        <KeyboardAwareScrollView
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          bottomOffset={RENAME_KEYBOARD_GAP}
+        >
           {sortedConversations.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No chats yet</Text>
@@ -115,7 +124,7 @@ export default function ChatsScreen() {
               </Swipeable>
             ))
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </View>
     </SafeAreaView>
   );

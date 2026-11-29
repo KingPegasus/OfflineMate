@@ -51,6 +51,8 @@ Two documents record problems that have come up before:
 - Don't call a crash fix confirmed until a released version with the fix is in use and the crash hasn't come back there. Check which version a fix is in before saying so.
 - Never add Play Console links, developer account IDs or personal details.
 
+**Before a production build:** test the exact build on a real phone, using the keyboard and reply checks in `docs/PLATFORM_ISSUES.md` ("Keyboard and Chat replies"). Emulator tests, unit tests or a phone that only opens the app aren't enough. If no real phone is available, tell the user before starting the build. When checking the keyboard, tap the text box and make sure the keyboard really opens.
+
 **Privacy:** when permissions or the way the app handles data change, check `docs/legal/privacy-policy.md`, `website/privacy.html`, `website/settings.html`, the text in the app's Settings and Play's Data safety answers together. If the privacy policy changes, update its effective date and app version.
 
 ## Response Rule After Build

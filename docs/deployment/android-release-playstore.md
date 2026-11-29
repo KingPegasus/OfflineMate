@@ -45,6 +45,7 @@ Use `- [ ]` items in your editor or copy into an issue/PR. Nothing here replaces
 ### Device QA (recommended)
 
 - [ ] At least one device per tier class (Lite / Standard / Full): onboarding, download, chat, voice, reminders, calendar/contacts tools as applicable.
+- [ ] **Required:** the [keyboard and reply checks](../PLATFORM_ISSUES.md#keyboard-and-chat-replies) pass on a **real phone**, with the exact build to release, before the production build starts.
 - [ ] Background/foreground and rotation (if supported) with a loaded model.
 - [ ] Internal or **closed testing** track exercised before production rollout.
 
