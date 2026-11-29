@@ -1,22 +1,33 @@
 import { Stack } from "expo-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
+import { AppState, Platform } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
-import { initExecutorch } from "react-native-executorch/legacy";
+import { initExecutorch, isAvailable as executorchAvailable } from "react-native-executorch/legacy";
 import { ExpoResourceFetcher } from "react-native-executorch-expo-resource-fetcher/legacy";
+import { setAiModelsSupported } from "@/ai/ai-support";
+import { attachExecutorchCancel, attachExecutorchDelete } from "@/ai/executorch-download";
+import { DownloadOverlay } from "@/components/DownloadOverlay";
 import { runMigrations } from "@/db/migrations";
 import { registerBackgroundUnload } from "@/utils/performance";
+import { restoreReminders } from "@/utils/reminder-alarms";
+import { attachReminderAlarmsModule } from "@/utils/reminder-alarms-native";
 import { llmEngine } from "@/ai/llm-engine";
-import { cleanupStalePartFiles } from "@/ai/model-manager";
+import { cleanupStalePartFiles, separateGemmaPhotoModel } from "@/ai/model-manager";
+import { attachDownloadKeepAlive } from "@/ai/download-keepalive-native";
 import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
 
 initExecutorch({
   resourceFetcher: ExpoResourceFetcher,
 });
+// Only Android has phones it can't run on (32-bit), so a wrong answer can't block iPhones.
+setAiModelsSupported(Platform.OS !== "android" || executorchAvailable);
+attachExecutorchCancel((source) => ExpoResourceFetcher.cancelFetching(source));
+attachExecutorchDelete((source) => ExpoResourceFetcher.deleteResources(source));
 
 // Show notifications when app is in foreground (e.g. scheduled reminders)
 Notifications.setNotificationHandler({
@@ -36,10 +47,21 @@ export default function RootLayout() {
 
   useEffect(() => {
     runMigrations();
+    separateGemmaPhotoModel().catch((e) => console.warn("[OfflineMate] Renaming the Gemma photo model failed:", e));
+    attachDownloadKeepAlive();
     // Nothing is downloading yet at launch, so any .part file is from an interrupted download.
     cleanupStalePartFiles().catch((e) => console.warn("[OfflineMate] Partial download cleanup failed:", e));
     const sub = registerBackgroundUnload(() => llmEngine.unload());
-    return () => sub.remove();
+    // Android cancels exact reminders when their permission is turned off, and can run others late.
+    attachReminderAlarmsModule();
+    void restoreReminders();
+    const reminders = AppState.addEventListener("change", (state) => {
+      if (state === "active") void restoreReminders();
+    });
+    return () => {
+      sub.remove();
+      reminders.remove();
+    };
   }, []);
 
   return (
@@ -65,6 +87,7 @@ export default function RootLayout() {
               }}
             />
           </Stack>
+          <DownloadOverlay />
         </QueryClientProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>

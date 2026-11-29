@@ -1,15 +1,21 @@
+import { askForOnTimeReminders, needsExactAlarmPermission, remindersAreOnTime } from "@/utils/reminder-alarms";
+import { getDownloadedModels, type DownloadedModel } from "@/ai/downloaded-models";
+import { DownloadedModelsSheet } from "@/components/DownloadedModelsSheet";
+import { useDeleteModel } from "@/hooks/useDeleteModel";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { VisionBadge } from "@/components/VisionBadge";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import Constants from "expo-constants";
 import { useSettingsStore } from "@/stores/settings-store";
 import {
   getModelsForTier,
+  getActiveModelFileLabel,
   getTierSpec,
   MODEL_TIERS,
+  modelDisplayName,
   modelSupportsVision,
   resolveModelForTier,
 } from "@/ai/model-registry";
@@ -21,7 +27,8 @@ import {
   getTierChatAssetReadiness,
   getTierVoiceDownloadMb,
 } from "@/ai/model-manager";
-import { DownloadProgressCard } from "@/components/DownloadProgressCard";
+import { aiModelsSupported } from "@/ai/ai-support";
+import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { useModelDownload } from "@/hooks/useModelDownload";
 import { formatBytes } from "@/utils/download-format";
 import { useChatStore } from "@/stores/chat-store";
@@ -31,6 +38,8 @@ import { llmEngine } from "@/ai/llm-engine";
 import type { ModelTier } from "@/types/assistant";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { DIALOG_MAX_WIDTH, READABLE_MAX_WIDTH } from "@/utils/layout";
+import { getDeviceRamGb } from "@/utils/device-profiler";
+import { describePhoneRam } from "@/utils/tier-recommendation";
 
 function safeMemoryCount(): number {
   try {
@@ -43,11 +52,11 @@ function safeMemoryCount(): number {
 /** What each Settings option does, shown from its info button. Keep in step with docs/legal/privacy-policy.md. */
 const SETTING_INFO = {
   onboarding: {
-    title: "Open Onboarding",
-    body: "Runs the first-time setup again: pick a tier and download its model. Your chats, notes and settings stay.",
+    title: "Set up again",
+    body: "Runs the first-time setup again: see the size recommended for your phone, or choose another, and download it. Your chats, notes and settings stay.",
   },
   tts: {
-    title: "Speak responses (TTS)",
+    title: "Read replies aloud",
     body: "Reads each reply aloud with your phone's built-in voice. Off by default. Depending on your phone and voice settings, the voice provider may process the text online.",
   },
   webSearch: {
@@ -55,35 +64,105 @@ const SETTING_INFO = {
     body: "When on, questions that need current information are looked up online. Web searches go to DuckDuckGo, and the query can be your whole message. Weather questions send only the place name to Open-Meteo. On by default. Turn it off to keep every request on this device.",
   },
   history: {
-    title: "Persist chat history",
+    title: "Keep chat history",
     body: "When on, your chats are saved on this device and are still there after you close the app. When off (the default), chats are cleared when the app closes, and turning it off deletes saved chats. Nothing is uploaded either way.",
   },
   clear: {
     title: "Clear chats and memories",
     body: "Deletes all chats and every saved memory on this device. Memories are messages that start with \"remember\" (for example \"remember my locker code is 42\"); OfflineMate keeps them for later answers even when chat history is off. Notes aren't affected. To delete one chat, use Open chats in the Chat tab.",
   },
+  onTimeReminders: {
+    title: "On-time reminders",
+    body: "Android can show reminders late, sometimes by an hour or more, unless you allow OfflineMate to set alarms and reminders. This opens the switch for that in your phone's settings. OfflineMate uses it only for reminders you set, and nothing is sent anywhere. If you turn it off, Android closes OfflineMate and cancels your reminders. Open OfflineMate again and it sets them again, but they may be late.",
+  },
   rate: {
     title: "Rate OfflineMate",
     body: "Opens OfflineMate's Google Play page so you can rate or review it.",
   },
+  privacy: {
+    title: "Privacy and internet use",
+    body: "Chat, notes, reminders and the other phone actions work on this phone once the download is done. The internet is used for downloads, web search (your question goes to DuckDuckGo) and weather (only the place name goes to Open-Meteo). Turn off \u201cWeb search and weather\u201d to keep everything on this phone. Reading replies aloud uses your phone's built-in voice, which may use an online service.",
+  },
+  technical: {
+    title: "Show technical details",
+    body: "Shows the reply speed under each answer (in tokens per second), the exact model name and id in Chat and Settings, and tool ids in the Tools tab. Off by default.",
+  },
 } as const;
 
-/** A tappable setting with an info button that explains it. */
-function SettingRow({ label, info, onPress }: { label: string; info: { title: string; body: string }; onPress: () => void }) {
+type SettingInfo = { title: string; body: string };
+
+function InfoButton({ info }: { info: SettingInfo }) {
   return (
-    <View style={styles.settingRow}>
+    <Pressable
+      onPress={() => Alert.alert(info.title, info.body)}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={`About ${info.title}`}
+      style={styles.infoButton}
+    >
+      <Ionicons name="information-circle-outline" size={20} color="#9ca3af" />
+    </Pressable>
+  );
+}
+
+/** A tappable action with an info button that explains it. */
+function SettingRow({ label, info, onPress, last }: { label: string; info: SettingInfo; onPress: () => void; last?: boolean }) {
+  return (
+    <View style={[styles.settingRow, last && styles.settingRowLast]}>
       <Text style={[styles.link, styles.settingLabel]} onPress={onPress} accessibilityRole="button">
         {label}
       </Text>
-      <Pressable
-        onPress={() => Alert.alert(info.title, info.body)}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityLabel={`About ${info.title}`}
-        style={styles.infoButton}
-      >
-        <Ionicons name="information-circle-outline" size={20} color="#9ca3af" />
-      </Pressable>
+      <InfoButton info={info} />
+    </View>
+  );
+}
+
+/** An on/off option: the label and the switch both toggle it. */
+function ToggleRow({
+  label,
+  value,
+  info,
+  onValueChange,
+  last,
+}: {
+  label: string;
+  value: boolean;
+  info: SettingInfo;
+  onValueChange: (value: boolean) => void;
+  last?: boolean;
+}) {
+  return (
+    <View style={[styles.settingRow, last && styles.settingRowLast]}>
+      <Text style={[styles.toggleLabel, styles.settingLabel]} onPress={() => onValueChange(!value)}>
+        {label}
+      </Text>
+      <InfoButton info={info} />
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        trackColor={{ false: "#374151", true: "#2563eb" }}
+        thumbColor="#f9fafb"
+        accessibilityLabel={label}
+      />
+    </View>
+  );
+}
+
+/** One line of the "Your setup" summary. */
+function SummaryLine({
+  icon,
+  text,
+  tone,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  text: string;
+  tone?: "good" | "warn";
+}) {
+  const color = tone === "good" ? "#86efac" : tone === "warn" ? "#fcd34d" : "#9ca3af";
+  return (
+    <View style={styles.summaryLine}>
+      <Ionicons name={icon} size={18} color={color} />
+      <Text style={[styles.summaryText, tone && { color }]}>{text}</Text>
     </View>
   );
 }
@@ -91,6 +170,8 @@ function SettingRow({ label, info, onPress }: { label: string; info: { title: st
 export default function SettingsScreen() {
   const router = useRouter();
   const { isWide } = useBreakpoint();
+  /** Phones up to about 4.7" (under 380 dp wide) get a shorter summary card. */
+  const compactSummary = useWindowDimensions().width < 380;
   const selectedTier = useSettingsStore((s) => s.selectedTier);
   const tierModelIds = useSettingsStore((s) => s.tierModelIds);
   const setTier = useSettingsStore((s) => s.setSelectedTier);
@@ -101,8 +182,16 @@ export default function SettingsScreen() {
   const setWebSearchEnabled = useSettingsStore((s) => s.setWebSearchEnabled);
   const persistChatHistory = useSettingsStore((s) => s.persistChatHistory);
   const setPersistChatHistory = useSettingsStore((s) => s.setPersistChatHistory);
+  const showTechnicalDetails = useSettingsStore((s) => s.showTechnicalDetails);
+  const setShowTechnicalDetails = useSettingsStore((s) => s.setShowTechnicalDetails);
   const clearAllConversations = useChatStore((s) => s.clearAllConversations);
   const [memoryCount, setMemoryCount] = useState(0);
+  const [phoneRamGb, setPhoneRamGb] = useState<number | null>(null);
+  useEffect(() => {
+    void getDeviceRamGb()
+      .then(setPhoneRamGb)
+      .catch(() => setPhoneRamGb(null));
+  }, []);
   // Re-count when the tab is shown: "remember ..." messages add memories from the Chat tab.
   useFocusEffect(
     useCallback(() => {
@@ -122,9 +211,11 @@ export default function SettingsScreen() {
   const [isCheckingReadinessTier, setIsCheckingReadinessTier] = useState<ModelTier | null>(null);
   const [modelPickerTier, setModelPickerTier] = useState<ModelTier | null>(null);
   const modelDownload = useModelDownload();
-  const isDownloadingSelected = modelDownload.state.active;
-  /** "Gemma 4 E2B", shown on the progress card even after the picker is closed. */
-  const [downloadingTitle, setDownloadingTitle] = useState("");
+  const [showDownloadedModels, setShowDownloadedModels] = useState(false);
+  const [downloadedModels, setDownloadedModels] = useState<DownloadedModel[]>([]);
+  const isDownloadingSelected = modelDownload.active;
+  /** On phones that can't run any model, an explanation replaces choosing and downloading one. */
+  const canRunModels = aiModelsSupported();
   const [lastReadinessCheckByTier, setLastReadinessCheckByTier] = useState<Record<ModelTier, Date | null>>({
     lite: null,
     standard: null,
@@ -135,10 +226,18 @@ export default function SettingsScreen() {
   const modalTier = modelPickerTier ?? selectedTier;
   const modalTierSpec = getTierSpec(modalTier);
   const modalModels = getModelsForTier(modalTier);
-  const modalActiveModelId = tierModelIds[modalTier] ?? null;
   const modalReadiness = modelReadinessByTier[modalTier];
-  const modalActiveModel = resolveModelForTier(modalTier, modalActiveModelId);
+  /**
+   * The model picked in the sheet. Nothing changes until it's confirmed: "Use …" when it's on the
+   * phone, or after "Download now" finishes. Cancel keeps the assistant as it was.
+   */
+  const [pickedModelId, setPickedModelId] = useState<string | null>(null);
+  const modalActiveModel = resolveModelForTier(modalTier, pickedModelId ?? tierModelIds[modalTier]);
+  /** Stored form of the pick: the tier default is saved as null. */
+  const modalActiveModelId = modalActiveModel.id === modalTierSpec.primary.id ? null : modalActiveModel.id;
   const modalSelectedReady = modalReadiness[modalActiveModel.id] ?? false;
+  /** True when the pick is what's already in use, so there's nothing to confirm. */
+  const pickIsInUse = modalTier === selectedTier && modalActiveModel.id === activeModel.id;
   const isCheckingReadiness = isCheckingReadinessTier === modalTier;
   /** What "Download now" will fetch: only the files that are missing, the same figure the progress card uses. */
   const [modalBytesLeft, setModalBytesLeft] = useState<number | null>(null);
@@ -181,11 +280,93 @@ export default function SettingsScreen() {
     return () => clearTimeout(timeoutId);
   }, [refreshReadinessForTier, selectedTier]);
 
+  const refreshDownloadedModels = useCallback(async () => {
+    try {
+      setDownloadedModels(await getDownloadedModels({ selectedTier, tierModelIds }));
+    } catch (err) {
+      console.warn("[OfflineMate] Settings: listing downloaded models failed", err);
+    }
+  }, [selectedTier, tierModelIds]);
+
+  /** Null until checked, and where the permission doesn't exist (iOS, Android 11 and older). */
+  const [onTimeReminders, setOnTimeReminders] = useState<boolean | null>(null);
+  const refreshOnTimeReminders = useCallback(async () => {
+    if (needsExactAlarmPermission()) setOnTimeReminders(await remindersAreOnTime());
+  }, []);
+
+  // It's changed in the phone's settings, so check again whenever the app comes back.
+  useFocusEffect(
+    useCallback(() => {
+      const timeoutId = setTimeout(() => void refreshOnTimeReminders(), 0);
+      const sub = AppState.addEventListener("change", (state) => {
+        if (state === "active") void refreshOnTimeReminders();
+      });
+      return () => {
+        clearTimeout(timeoutId);
+        sub.remove();
+      };
+    }, [refreshOnTimeReminders]),
+  );
+
+  const handleOnTimeReminders = async () => {
+    if (onTimeReminders) {
+      // Android's request returns at once when it's already on, so explain where to change it.
+      Alert.alert(
+        "On-time reminders are on",
+        "To turn them off, open your phone's Settings app, search for “alarms and reminders” and turn off the switch for OfflineMate. Android then closes OfflineMate and cancels your reminders until you open it again.",
+      );
+      return;
+    }
+    await askForOnTimeReminders();
+    await refreshOnTimeReminders();
+  };
+
+  // Setup and Chat can download models too, so check each time Settings opens.
+  useFocusEffect(
+    useCallback(() => {
+      const timeoutId = setTimeout(() => void refreshDownloadedModels(), 0);
+      return () => clearTimeout(timeoutId);
+    }, [refreshDownloadedModels]),
+  );
+
+  const { deletingId, confirmDelete } = useDeleteModel(
+    useCallback(async () => {
+      await Promise.all([refreshDownloadedModels(), refreshReadinessForTier(modalTier)]);
+    }, [refreshDownloadedModels, refreshReadinessForTier, modalTier]),
+  );
+
+  /** For the "Not enough space" warning: the models to delete may belong to another size. */
+  const openDownloadedModels = () => {
+    if (modelPickerTier === null) {
+      setShowDownloadedModels(true);
+      return;
+    }
+    // iOS can't open a second sheet until the model picker has finished closing.
+    closePicker();
+    setTimeout(() => setShowDownloadedModels(true), SHEET_CLOSE_MS);
+  };
+
   const handleOpenTierPicker = (tier: ModelTier) => {
-    if (isDownloadingSelected) return;
-    setTier(tier);
+    if (isDownloadingSelected || !canRunModels) return;
+    // Only opens the sheet: switching waits for "Use …" or a finished download.
+    setPickedModelId(resolveModelForTier(tier, tierModelIds[tier]).id);
     setModelPickerTier(tier);
     void refreshReadinessForTier(tier);
+    void refreshDownloadedModels();
+  };
+
+  const closePicker = () => {
+    setModelPickerTier(null);
+    setPickedModelId(null);
+  };
+
+  /** Makes this tier and model the one chat uses. */
+  const commitModelChoice = (tier: ModelTier, modelId: string | null) => {
+    const changed = tier !== selectedTier || (tierModelIds[tier] ?? null) !== modelId;
+    if (!changed) return;
+    llmEngine.cancelPendingLoad();
+    setTierModelId(tier, modelId);
+    setTier(tier);
   };
 
   // Chat's model error links here with ?tier=<key>: open that tier's picker so the user can download.
@@ -202,14 +383,9 @@ export default function SettingsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per incoming link
   }, [tierParam, tierParamAt]);
 
-  const handleSelectModelInModal = (tier: ModelTier, modelId: string) => {
+  const handleSelectModelInModal = (modelId: string) => {
     if (isDownloadingSelected) return;
-    const spec = getTierSpec(tier);
-    const currentId = tierModelIds[tier] ?? null;
-    const nextId = modelId === spec.primary.id ? null : modelId;
-    if (nextId === currentId || (nextId === null && currentId === null)) return;
-    llmEngine.cancelPendingLoad();
-    setTierModelId(tier, nextId);
+    setPickedModelId(modelId);
   };
 
   const handleDownloadModalModel = async (redownload = false) => {
@@ -217,32 +393,50 @@ export default function SettingsScreen() {
     const tier = modalTier;
     const model = modalActiveModel;
     const modelId = modalActiveModelId ?? null;
-    setDownloadingTitle(`${model.family} ${model.size}`);
     let voiceFailed = false;
     const outcome = await modelDownload.start(
       getTierChatAndVoiceAssets(tier, modelId),
-      async (onProgress) => {
+      async () => {
         if (redownload) {
-          // Free the model before deleting its files.
+          // Free the loaded copy, so the next message loads the new files. The old files stay on the
+          // phone until the new ones are complete, so cancelling keeps them.
           llmEngine.cancelPendingLoad();
           llmEngine.unload();
-          // Files are deleted first; show that instead of a stale "Downloaded" badge.
-          setModelReadinessByTier((prev) => ({
-            ...prev,
-            [tier]: { ...prev[tier], [model.id]: false },
-          }));
         }
         // Tiers use different Whisper sizes; fetch this tier's too so the mic works offline later.
-        ({ voiceFailed } = await downloadTierChatAndVoice(tier, modelId, onProgress, { redownload }));
+        ({ voiceFailed } = await downloadTierChatAndVoice(tier, modelId, undefined, { redownload }));
       },
-      // A re-download deletes the chat files first, so the storage and mobile-data checks count them.
-      { replacing: redownload ? getTierChatAssets(tier, modelId) : [] },
+      // A re-download fetches the chat files again beside the old ones, so the storage and mobile-data
+      // checks count them.
+      { replacing: redownload ? getTierChatAssets(tier, modelId) : [], onFreeUpSpace: openDownloadedModels },
     );
     await refreshReadinessForTier(tier);
+    await refreshDownloadedModels();
     if (outcome === "done") {
-      const voiceNote = voiceFailed ? " The voice input model didn't download; the mic will offer to retry." : "";
-      Alert.alert("Model downloaded", `${model.family} ${model.size} is ready for chat.${voiceNote}`);
+      // Switch only now that it's on the phone; a cancelled or failed download changes nothing.
+      commitModelChoice(tier, modelId);
+      closePicker();
+      const voiceNote = voiceFailed ? " Voice typing didn't download; tap the mic to try again." : "";
+      Alert.alert(
+        "Ready to chat",
+        `${getTierSpec(tier).label} (${model.family} ${model.size}) is downloaded and now in use. It works without internet.${voiceNote}`,
+      );
     }
+  };
+
+  /** Asks before a download starts: what it is, how big, and that nothing changes until it's done. */
+  const confirmDownload = () => {
+    const size = formatBytes(
+      modalBytesLeft ?? (modalActiveModel.estimatedSizeMb + getTierVoiceDownloadMb(modalTier)) * 1024 * 1024,
+    );
+    Alert.alert(
+      `Download ${modalTierSpec.label}?`,
+      `${modelDisplayName(modalActiveModel)} is about ${size}, including voice typing. Your current assistant stays in use until the download finishes. Wi-Fi works best.`,
+      [
+        { text: "Not now", style: "cancel" },
+        { text: "Download", onPress: () => void handleDownloadModalModel() },
+      ],
+    );
   };
 
   const handleClearChatsAndMemories = () => {
@@ -289,107 +483,195 @@ export default function SettingsScreen() {
     setPersistChatHistory(true);
   };
 
+  const currentReady: boolean | undefined = modelReadinessByTier[selectedTier][activeModel.id];
+  const assistantStatus =
+    currentReady === undefined ? "Checking…" : currentReady ? "Downloaded · works without internet" : "Not downloaded yet";
+
   return (
-    <SafeAreaView style={styles.root} edges={isWide ? ["top", "bottom"] : ["top"]}>
+    // The header already covers the status bar; padding the top again left an empty band.
+    <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, isWide && styles.contentWide]} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Model Tier</Text>
-        <View style={styles.activeModelCard}>
-          <Text style={styles.activeLabel}>Active model</Text>
-          <Text style={styles.activeValue}>
-            {tierSpec.name} - {activeModel.family} {activeModel.size} ({activeModel.id})
-          </Text>
-        </View>
-        {isDownloadingSelected && modelPickerTier === null ? (
-          <DownloadProgressCard
-            state={modelDownload.state}
-            title={downloadingTitle}
-            onCancel={modelDownload.cancel}
-            style={styles.downloadCard}
+        <Text style={styles.title}>Your setup</Text>
+        {canRunModels ? (
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryHead}>
+            <Ionicons name="sparkles-outline" size={24} color="#93c5fd" />
+            <View style={styles.summaryHeadText}>
+              <Text style={styles.summaryName}>{tierSpec.label} assistant</Text>
+              <Text style={styles.summaryModel}>
+                {modelDisplayName(activeModel)}
+                {showTechnicalDetails ? ` (${activeModel.id})` : ""}
+              </Text>
+            </View>
+          </View>
+          <SummaryLine
+            icon={currentReady ? "checkmark-circle-outline" : "cloud-download-outline"}
+            text={assistantStatus}
+            tone={currentReady ? "good" : currentReady === false ? "warn" : undefined}
           />
-        ) : null}
-        <Text style={styles.hint}>Tap a tier to choose a model for that tier.</Text>
-        <View style={styles.section}>
+          {modelSupportsVision(activeModel) ? <SummaryLine icon="image-outline" text="Can look at photos" /> : null}
+          {currentReady === false && !isDownloadingSelected ? (
+            <Pressable style={styles.summaryButton} onPress={() => handleOpenTierPicker(selectedTier)} accessibilityRole="button">
+              <Text style={styles.summaryButtonText}>Download now</Text>
+            </Pressable>
+          ) : null}
+          {/* The options are right below under Change settings; on a narrow phone this line only adds scrolling. */}
+          {compactSummary ? null : <View style={styles.divider} />}
+          {compactSummary ? null : (
+          <SummaryLine
+            icon="options-outline"
+            text={[
+              `Read aloud ${voiceEnabled ? "on" : "off"}`,
+              `web search ${webSearchEnabled ? "on" : "off"}`,
+              persistChatHistory ? "chats kept" : "chats cleared on close",
+              ...(memoryCount > 0 ? [`${memoryCount} ${memoryCount === 1 ? "memory" : "memories"}`] : []),
+            ].join(" · ")}
+          />
+          )}
+        </View>
+        ) : (
+          <UnsupportedPhoneNotice
+            action={
+              downloadedModels.length > 0
+                ? {
+                    label: `Delete models (${formatBytes(downloadedModels.reduce((total, m) => total + m.bytes, 0))})`,
+                    onPress: () => setShowDownloadedModels(true),
+                  }
+                : undefined
+            }
+          />
+        )}
+
+        <Text style={[styles.title, styles.titleGap]}>Change settings</Text>
+        {canRunModels ? (
+        <>
+        <Text style={styles.groupTitle}>Assistant size</Text>
+        <Text style={styles.hint}>
+          Smaller is faster; bigger is smarter but needs more memory (RAM).
+          {describePhoneRam(phoneRamGb) ? ` ${describePhoneRam(phoneRamGb)}` : ""} Tap one to change it.
+        </Text>
+        <View style={styles.sizeRow}>
           {MODEL_TIERS.map((tier) => {
-            const tierActiveModelId = tierModelIds[tier.key] ?? null;
-            const tierActiveModel = resolveModelForTier(tier.key, tierActiveModelId);
+            const inUse = tier.key === selectedTier;
             return (
               <Pressable
                 key={tier.key}
-                style={[styles.item, tier.key === selectedTier && styles.selected]}
+                style={[styles.sizeCell, inUse && styles.selected]}
                 onPress={() => handleOpenTierPicker(tier.key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: inUse }}
+                accessibilityHint="Choose or download a model for this size"
               >
-                <Text style={styles.itemTitle}>{tier.name} - {tier.targetRam}</Text>
-                <Text style={styles.itemSubtitle}>
-                  {tierActiveModel.family} {tierActiveModel.size}
-                  {tierActiveModel.id === tier.primary.id ? " (default)" : " (custom)"}
-                </Text>
+                <Text style={styles.itemTitle}>{tier.label}</Text>
+                <Text style={styles.itemSubtitle}>{tier.ramLabel}</Text>
+                {inUse ? <Text style={styles.inUseTag}>In use</Text> : null}
               </Pressable>
             );
           })}
         </View>
-        <SettingRow label="Open Onboarding" info={SETTING_INFO.onboarding} onPress={() => router.push("/onboarding")} />
-        <SettingRow
-          label={`Speak responses (TTS): ${voiceEnabled ? "On" : "Off"}`}
-          info={SETTING_INFO.tts}
-          onPress={() => setVoiceEnabled(!voiceEnabled)}
-        />
-        <SettingRow
-          label={`Web search and weather: ${webSearchEnabled ? "On" : "Off"}`}
-          info={SETTING_INFO.webSearch}
-          onPress={() => setWebSearchEnabled(!webSearchEnabled)}
-        />
+        <Text style={styles.itemSubtitle}>
+          {tierSpec.summary} Uses {modelDisplayName(activeModel)}
+          {activeModel.id === tierSpec.primary.id ? " (recommended)." : " (your choice)."}
+        </Text>
+        </>
+        ) : null}
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Privacy and network boundaries</Text>
-          <Text style={styles.sectionBody}>
-            Core chat, retrieval, and tools run on device after models are downloaded. Network use is mainly for model
-            downloads, and for web search (queries go to DuckDuckGo) and weather (only the place name goes to Open-Meteo).
-            Both are on by default; turn off “Web search and weather” above to keep everything on this device.
-          </Text>
-          <Text style={styles.sectionBody}>
-            Text-to-speech uses device OS voices and may use vendor online services.
-          </Text>
+        <Text style={styles.groupTitle}>Options</Text>
+        <View style={styles.group}>
+          <ToggleRow label="Read replies aloud" value={voiceEnabled} info={SETTING_INFO.tts} onValueChange={setVoiceEnabled} />
+          <ToggleRow
+            label="Web search and weather"
+            value={webSearchEnabled}
+            info={SETTING_INFO.webSearch}
+            onValueChange={setWebSearchEnabled}
+          />
+          <ToggleRow
+            label="Keep chats after closing the app"
+            value={persistChatHistory}
+            info={SETTING_INFO.history}
+            onValueChange={() => handleTogglePersistHistory()}
+          />
+          {onTimeReminders === null ? null : (
+            <SettingRow
+              label={`On-time reminders: ${onTimeReminders ? "on" : "off"}`}
+              info={SETTING_INFO.onTimeReminders}
+              onPress={() => void handleOnTimeReminders()}
+            />
+          )}
+          <SettingRow
+            label={memoryCount > 0 ? `Clear chats and memories (${memoryCount} saved)` : "Clear chats and memories"}
+            info={SETTING_INFO.clear}
+            onPress={handleClearChatsAndMemories}
+          />
+          <SettingRow
+            label="Privacy and internet use"
+            info={SETTING_INFO.privacy}
+            onPress={() => Alert.alert(SETTING_INFO.privacy.title, SETTING_INFO.privacy.body)}
+          />
+          <SettingRow label="Set up again" info={SETTING_INFO.onboarding} onPress={() => router.push("/onboarding")} last={!canRateApp} />
+          {canRateApp ? (
+            <SettingRow
+              label="Rate OfflineMate"
+              info={SETTING_INFO.rate}
+              onPress={() => {
+                void openStoreListingForRating().then((opened) => {
+                  if (!opened) Alert.alert("Couldn't open the store", "Search for OfflineMate in Google Play to rate it.");
+                });
+              }}
+              last
+            />
+          ) : null}
         </View>
 
-        <SettingRow
-          label={`Persist chat history on device: ${persistChatHistory ? "On" : "Off"} (default Off)`}
-          info={SETTING_INFO.history}
-          onPress={handleTogglePersistHistory}
-        />
-        <SettingRow
-          label={memoryCount > 0 ? `Clear chats and memories (${memoryCount} saved)` : "Clear chats and memories"}
-          info={SETTING_INFO.clear}
-          onPress={handleClearChatsAndMemories}
-        />
-        {canRateApp ? (
-          <SettingRow
-            label="Rate OfflineMate"
-            info={SETTING_INFO.rate}
-            onPress={() => {
-              void openStoreListingForRating().then((opened) => {
-                if (!opened) Alert.alert("Couldn't open the store", "Search for OfflineMate in Google Play to rate it.");
-              });
-            }}
+        <Text style={styles.groupTitle}>Advanced</Text>
+        <View style={styles.group}>
+          <ToggleRow
+            label="Show technical details"
+            value={showTechnicalDetails}
+            info={SETTING_INFO.technical}
+            onValueChange={setShowTechnicalDetails}
+            last
           />
+        </View>
+        {showTechnicalDetails ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionBody}>
+              Tier: {tierSpec.name} ({tierSpec.targetRam}){"\n"}
+              Model: {modelDisplayName(activeModel)} · {activeModel.id} · {activeModel.quantization}{"\n"}
+              File: {getActiveModelFileLabel(selectedTier, activeModelId)}{"\n"}
+              Chat runs on an on-device LLM; notes are found with local retrieval (RAG).
+            </Text>
+          </View>
         ) : null}
         <Text style={styles.versionLabel}>App version: {appVersion}</Text>
       </ScrollView>
+
+      <DownloadedModelsSheet
+        visible={showDownloadedModels}
+        onClose={() => setShowDownloadedModels(false)}
+        onDeleted={() => {
+          void refreshDownloadedModels();
+          void refreshReadinessForTier(selectedTier);
+        }}
+      />
 
       <Modal
         transparent
         visible={modelPickerTier !== null}
         animationType="slide"
-        onRequestClose={() => setModelPickerTier(null)}
+        onRequestClose={closePicker}
       >
         <View style={[styles.modalBackdrop, isWide && styles.modalBackdropWide]}>
           <View style={[styles.modalCard, isWide && styles.modalCardWide]}>
-            <Text style={styles.modalTitle}>{modalTierSpec.name} model options</Text>
+            <Text style={styles.modalTitle}>{modalTierSpec.label}: choose a model</Text>
             <Text style={styles.modalHint}>
-              Pick a model for {modalTierSpec.name}, then tap Download now if it is not downloaded yet.
+              The recommended one suits most people. Models with the image icon can look at photos.
             </Text>
-            <Text style={styles.modalHint}>
-              Last checked: {lastReadinessCheckByTier[modalTier]?.toLocaleTimeString() ?? "Not checked yet"}
-            </Text>
+            {showTechnicalDetails ? (
+              <Text style={styles.modalHint}>
+                Last checked: {lastReadinessCheckByTier[modalTier]?.toLocaleTimeString() ?? "Not checked yet"}
+              </Text>
+            ) : null}
             <Text
               style={[styles.modalAction, (isCheckingReadiness || isDownloadingSelected) && styles.disabledLink]}
               onPress={() => {
@@ -397,43 +679,69 @@ export default function SettingsScreen() {
                 void refreshReadinessForTier(modalTier);
               }}
             >
-              {isCheckingReadiness ? "Refreshing readiness..." : "Refresh readiness"}
+              {isCheckingReadiness ? "Checking downloads…" : "Check downloads again"}
             </Text>
-            <View style={styles.modalOptions}>
+            {/* Only the list scrolls, so the buttons stay inside the sheet however many models a size has. */}
+            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalOptions}>
               {modalModels.map((model) => {
                 const isPrimary = model.id === modalTierSpec.primary.id;
-                const isSelected =
-                  (modalActiveModelId === null && isPrimary) || modalActiveModelId === model.id;
+                const isSelected = model.id === modalActiveModel.id;
+                const inUse = modalTier === selectedTier && model.id === activeModel.id;
                 const ready = modalReadiness[model.id];
+                const onPhone = downloadedModels.find((m) => m.id === model.id);
                 const readinessBadge = isCheckingReadiness && ready === undefined
                   ? "Checking..."
                   : ready
                     ? "Downloaded"
-                    : "Not downloaded";
+                    : onPhone
+                      ? "Partly downloaded"
+                      : "Not downloaded";
                 return (
+                  <View key={model.id} style={[styles.modalOption, isSelected && styles.selected]}>
+                  {/* Beside Delete, not around it: a screen reader can't reach a button inside another. */}
                   <Pressable
-                    key={model.id}
-                    style={[styles.modalOption, isSelected && styles.selected]}
-                    onPress={() => handleSelectModelInModal(modalTier, model.id)}
+                    style={styles.modalOptionMain}
+                    onPress={() => handleSelectModelInModal(model.id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
                   >
                     <View style={styles.modalOptionTitleRow}>
                       <Text style={styles.modalOptionTitle}>
-                        {model.family} {model.size}{isPrimary ? " (default)" : ""}
+                        {modelDisplayName(model)}
+                        {isPrimary ? " (recommended)" : ""}
                       </Text>
                       {modelSupportsVision(model) ? <VisionBadge /> : null}
                     </View>
-                    <Text style={styles.modalOptionMeta}>{readinessBadge}</Text>
+                    <Text style={styles.modalOptionMeta}>
+                      {readinessBadge}
+                      {onPhone ? ` · ${formatBytes(onPhone.bytes)}` : ""}
+                      {/* Also when another size uses the same model, or chat falls back to it. */}
+                      {inUse || onPhone?.inUse ? " · In use" : ""}
+                      {showTechnicalDetails ? ` · ${model.id}` : ""}
+                    </Text>
                   </Pressable>
+                  {onPhone && !onPhone.inUse ? (
+                    <Pressable
+                      style={[styles.modalDelete, deletingId !== null && styles.modalDeleteDisabled]}
+                      onPress={() => confirmDelete(onPhone)}
+                      disabled={deletingId !== null || isDownloadingSelected}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Delete ${onPhone.name}, ${formatBytes(onPhone.bytes)}`}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#fca5a5" />
+                      <Text style={styles.modalDeleteText}>{deletingId === model.id ? "Deleting…" : "Delete"}</Text>
+                    </Pressable>
+                  ) : null}
+                  </View>
                 );
               })}
-            </View>
-            {modalSelectedReady && !isDownloadingSelected && (
+            {modalSelectedReady && !isDownloadingSelected && deletingId === null && (
               <Text
                 style={styles.modalAction}
                 onPress={() =>
                   Alert.alert(
                     "Re-download model",
-                    `Delete and download ${modalActiveModel.family} ${modalActiveModel.size} again (${modalActiveModel.estimatedSizeMb} MB)? Use this if chat says the model could not load.`,
+                    `Download ${modalActiveModel.family} ${modalActiveModel.size} again (${modalActiveModel.estimatedSizeMb} MB)? Use this if chat says the model could not load. The copy on your phone stays until the new one is ready.`,
                     [
                       { text: "Cancel", style: "cancel" },
                       { text: "Re-download", onPress: () => void handleDownloadModalModel(true) },
@@ -444,22 +752,40 @@ export default function SettingsScreen() {
                 Re-download (fixes a damaged download)
               </Text>
             )}
-            {isDownloadingSelected ? (
-              <DownloadProgressCard
-                state={modelDownload.state}
-                title={downloadingTitle}
-                onCancel={modelDownload.cancel}
-              />
-            ) : !modalSelectedReady ? (
-              <Text style={styles.modalAction} onPress={() => void handleDownloadModalModel()}>
-                {`Download now · ${formatBytes(
-                  modalBytesLeft ?? (modalActiveModel.estimatedSizeMb + getTierVoiceDownloadMb(modalTier)) * 1024 * 1024,
-                )} (includes voice input)`}
+            </ScrollView>
+            {!isDownloadingSelected && !pickIsInUse && !modalSelectedReady ? (
+              <Text style={styles.modalHint}>
+                Your current assistant stays in use until the download finishes. Includes voice typing.
               </Text>
             ) : null}
-            <Text style={styles.modalClose} onPress={() => setModelPickerTier(null)}>
-              {isDownloadingSelected ? "Hide (keeps downloading)" : "Done"}
-            </Text>
+            <View style={styles.modalButtons}>
+              <Pressable style={styles.modalSecondary} onPress={closePicker} accessibilityRole="button">
+                <Text style={styles.modalSecondaryText}>
+                  {pickIsInUse && modalSelectedReady ? "Close" : "Cancel"}
+                </Text>
+              </Pressable>
+              {/* Hidden while a model is being deleted, so it can't be chosen. */}
+              {isDownloadingSelected || deletingId !== null || (pickIsInUse && modalSelectedReady) ? null : modalSelectedReady ? (
+                <Pressable
+                  style={styles.modalPrimary}
+                  onPress={() => {
+                    commitModelChoice(modalTier, modalActiveModelId);
+                    closePicker();
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.modalPrimaryText}>Use {modalTierSpec.label}</Text>
+                </Pressable>
+              ) : (
+                <Pressable style={styles.modalPrimary} onPress={confirmDownload} accessibilityRole="button">
+                  <Text style={styles.modalPrimaryText}>
+                    {`Download now · ${formatBytes(
+                      modalBytesLeft ?? (modalActiveModel.estimatedSizeMb + getTierVoiceDownloadMb(modalTier)) * 1024 * 1024,
+                    )}`}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         </View>
       </Modal>
@@ -467,13 +793,51 @@ export default function SettingsScreen() {
   );
 }
 
+/** Time for the model picker to slide away before another sheet opens. */
+const SHEET_CLOSE_MS = 600;
+
 const styles = StyleSheet.create({
-  downloadCard: { marginTop: 12, marginBottom: 4 },
   root: { flex: 1, backgroundColor: "#0b1020" },
   scroll: { flex: 1 },
   content: { padding: 16, paddingBottom: 36 },
   contentWide: { width: "100%", maxWidth: READABLE_MAX_WIDTH, alignSelf: "center", paddingTop: 24 },
   title: { color: "#e5e7eb", fontSize: 20, fontWeight: "700", marginBottom: 12 },
+  titleGap: { marginTop: 24, marginBottom: 4 },
+  groupTitle: { color: "#93c5fd", fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 18, marginBottom: 8 },
+  group: { backgroundColor: "#111827", borderRadius: 10, borderWidth: 1, borderColor: "#1f2937", paddingHorizontal: 12 },
+  summaryCard: { backgroundColor: "#111827", borderWidth: 1, borderColor: "#1f2937", borderRadius: 12, padding: 14, gap: 8 },
+  summaryHead: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 2 },
+  summaryHeadText: { flex: 1 },
+  summaryName: { color: "#f9fafb", fontSize: 18, fontWeight: "800" },
+  summaryModel: { color: "#9ca3af", fontSize: 12, marginTop: 2 },
+  summaryLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  summaryText: { color: "#cbd5e1", flex: 1 },
+  summaryButton: { backgroundColor: "#2563eb", borderRadius: 8, paddingVertical: 10, alignItems: "center", marginTop: 2 },
+  summaryButtonText: { color: "#f9fafb", fontWeight: "700" },
+  divider: { height: 1, backgroundColor: "#1f2937", marginVertical: 2 },
+  itemTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sizeRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
+  sizeCell: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#111827",
+    borderRadius: 10,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: "#1f2937",
+  },
+  inUseTag: {
+    color: "#0b1020",
+    backgroundColor: "#93c5fd",
+    fontSize: 11,
+    fontWeight: "700",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+    overflow: "hidden",
+  },
+  toggleLabel: { color: "#e5e7eb", fontWeight: "600" },
   subtitle: { color: "#e5e7eb", fontSize: 16, fontWeight: "600", marginTop: 4, marginBottom: 8 },
   hint: { color: "#9ca3af", fontSize: 12, lineHeight: 18, marginBottom: 8 },
   activeModelCard: {
@@ -491,10 +855,11 @@ const styles = StyleSheet.create({
   itemTitle: { color: "#e5e7eb", fontWeight: "700" },
   itemSubtitle: { color: "#9ca3af", marginTop: 4, fontSize: 12 },
   selected: { borderWidth: 1, borderColor: "#60a5fa" },
-  link: { marginTop: 16, color: "#93c5fd", fontWeight: "600" },
-  settingRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  link: { color: "#93c5fd", fontWeight: "600" },
+  settingRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: "#1f2937" },
+  settingRowLast: { borderBottomWidth: 0 },
   settingLabel: { flex: 1 },
-  infoButton: { marginTop: 16, padding: 2 },
+  infoButton: { padding: 2 },
   disabledLink: { color: "#64748b" },
   modalBackdrop: {
     flex: 1,
@@ -515,19 +880,46 @@ const styles = StyleSheet.create({
   },
   modalTitle: { color: "#e5e7eb", fontSize: 18, fontWeight: "700" },
   modalHint: { color: "#9ca3af", fontSize: 12, lineHeight: 18 },
-  modalOptions: { gap: 8, marginTop: 4 },
+  modalScroll: { flexShrink: 1 },
+  modalOptions: { gap: 8, marginTop: 4, paddingBottom: 4 },
   modalOption: {
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: "#111827",
     borderRadius: 10,
-    padding: 10,
     borderWidth: 1,
     borderColor: "#1f2937",
   },
+  // The whole row except Delete picks the model.
+  modalOptionMain: { flex: 1, padding: 10 },
+  modalDelete: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    marginRight: 8,
+    borderRadius: 8,
+    backgroundColor: "#1f2937",
+  },
+  modalDeleteText: { color: "#fca5a5", fontWeight: "700" },
+  modalDeleteDisabled: { opacity: 0.6 },
   modalOptionTitle: { color: "#e5e7eb", fontWeight: "700", flexShrink: 1 },
   modalOptionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   modalOptionMeta: { color: "#9ca3af", marginTop: 4, fontSize: 12 },
   modalAction: { color: "#93c5fd", fontWeight: "600", marginTop: 6 },
-  modalClose: { color: "#cbd5e1", fontWeight: "700", textAlign: "right", marginTop: 8 },
+  modalButtons: { flexDirection: "row", gap: 10, marginTop: 10 },
+  modalSecondary: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#374151",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  modalSecondaryText: { color: "#cbd5e1", fontWeight: "700" },
+  modalPrimary: { flex: 1.4, backgroundColor: "#2563eb", borderRadius: 10, paddingVertical: 12, alignItems: "center" },
+  modalPrimaryText: { color: "#f9fafb", fontWeight: "700" },
   sectionCard: {
     marginTop: 16,
     backgroundColor: "#111827",
@@ -539,6 +931,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { color: "#e5e7eb", fontWeight: "700" },
   sectionBody: { color: "#9ca3af", fontSize: 12, lineHeight: 18 },
+  advancedTitle: { marginTop: 24, color: "#e5e7eb", fontSize: 16, fontWeight: "700" },
   versionLabel: { marginTop: 20, color: "#9ca3af", fontSize: 12 },
 });
 

@@ -27,6 +27,41 @@ export function extractContactName(text: string): string {
     .join(" ");
 }
 
+export interface ContactSearch {
+  name: string;
+  /**
+   * Accept only contacts with these as whole words. The system search also matches part of a name,
+   * so "Jame" (from "James number") would find Jamela and show the wrong person's number.
+   */
+  wholeWords: boolean;
+}
+
+/** "Sarah Khans" → "Sarah Khan"; null when the last word can't be a name typed without its apostrophe. */
+function withoutPossessiveS(name: string): string | null {
+  return /[^\s]{2,}[^sS\s][sS]$/.test(name) ? name.slice(0, -1) : null;
+}
+
+/**
+ * Searches to try in order. A final "s" may be part of the name ("James") or a possessive typed
+ * without its apostrophe ("Sarahs"), so both are tried as whole words first. Part of a name comes
+ * last: "Alis" is part of "Alisha", who must not be found before Ali.
+ */
+export function contactSearches(name: string): ContactSearch[] {
+  return contactSearchNames(name).flatMap((typed) => {
+    const bare = withoutPossessiveS(typed);
+    const anyPart = { name: typed, wholeWords: false };
+    return bare ? [{ name: typed, wholeWords: true }, { name: bare, wholeWords: true }, anyPart] : [anyPart];
+  });
+}
+
+/** True when every word of `name` is a whole word of the contact's name ("sarah" in "Sarah Khan"). */
+export function hasWholeWords(contactName: string | undefined, name: string): boolean {
+  const split = (text: string) => text.normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = split(contactName ?? "");
+  const wanted = split(name);
+  return wanted.length > 0 && wanted.every((word) => words.includes(word));
+}
+
 /** Names to try in order: the full name, then each word ("Ali Khan" saved as "Ali K." still matches "Ali"). */
 export function contactSearchNames(name: string): string[] {
   const words = name.split(/\s+/).filter(Boolean);

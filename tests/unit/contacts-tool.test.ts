@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { contactSearchNames, extractContactName } from "@/tools/contact-query";
+import { contactSearches, contactSearchNames, extractContactName, hasWholeWords } from "@/tools/contact-query";
 
 type FakeContact = { id: string; name: string; phoneNumbers?: { number?: string; digits?: string }[] };
 
@@ -22,10 +22,12 @@ beforeEach(() => {
     { id: "2", name: "Sara Ahmed", phoneNumbers: [{ number: "0321 7654321" }] },
     { id: "3", name: "Mom", phoneNumbers: [] },
   ];
-  // Like the system search: a case-insensitive substring of the name.
-  contacts.getContactsAsync.mockReset().mockImplementation(async ({ name }: { name: string }) => ({
-    data: contacts.saved.filter((c) => c.name.toLowerCase().includes(name.toLowerCase())),
-  }));
+  // Like the system search: a case-insensitive substring of the name, one page of results.
+  contacts.getContactsAsync
+    .mockReset()
+    .mockImplementation(async ({ name, pageSize }: { name: string; pageSize: number }) => ({
+      data: contacts.saved.filter((c) => c.name.toLowerCase().includes(name.toLowerCase())).slice(0, pageSize),
+    }));
 });
 
 describe("extractContactName", () => {
@@ -46,6 +48,59 @@ describe("extractContactName", () => {
   it("tries the full name, then each word", () => {
     expect(contactSearchNames("Ali Khan")).toEqual(["Ali Khan", "Ali", "Khan"]);
     expect(contactSearchNames("Ali")).toEqual(["Ali"]);
+  });
+});
+
+describe("names typed without the apostrophe", () => {
+  const ask = async (query: string) => {
+    const { searchContactsTool } = await import("@/tools/contacts-tool");
+    const result = await searchContactsTool.execute({ query });
+    const found = (result.payload as { contacts: { name: string }[] } | undefined)?.contacts ?? [];
+    return { message: result.message, names: found.map((c) => c.name) };
+  };
+  const save = (...names: string[]) => {
+    contacts.saved = names.map((name, i) => ({ id: String(i), name, phoneNumbers: [{ number: `555 010${i}` }] }));
+  };
+
+  it("finds Sarah from Sarahs, and says Sarah", async () => {
+    save("Sarah Khan");
+    expect(await ask("Whats Sarahs number?")).toEqual({ message: 'Found 1 contact for "Sarah".', names: ["Sarah Khan"] });
+  });
+
+  it.each([
+    ["whats my moms number", ["Mom", "Momin Ali"], ["Mom"]],
+    ["Give me Alis mobile number", ["Alisha Noor", "Ali Khan"], ["Ali Khan"]],
+    ["Whats James number", ["James Lee", "Jamela Khan"], ["James Lee"]],
+    ["whats sarah khans number", ["Sarah Malik", "Sarah Khan"], ["Sarah Khan"]],
+    ["Whats Chris number", ["Christina Roy", "Chris Roy"], ["Chris Roy"]],
+  ])("%s", async (query, saved, expected) => {
+    save(...saved);
+    expect((await ask(query)).names).toEqual(expected);
+  });
+
+  it("never shows someone whose name only starts the same", async () => {
+    save("Jamela Khan");
+    expect((await ask("Whats James number")).names).toEqual([]);
+    save("Sarahi Lopez");
+    expect((await ask("Whats Sarahs number")).names).toEqual([]);
+  });
+
+  it("finds a whole word after more partial matches than one page shows", async () => {
+    save(...Array.from({ length: 20 }, (_, i) => `Alisha ${i}`), "Ali Khan");
+    expect((await ask("Whats Alis number")).names).toEqual(["Ali Khan"]);
+  });
+
+  it("keeps the search as it was for names that can't be a possessive", () => {
+    expect(contactSearches("Ali")).toEqual([{ name: "Ali", wholeWords: false }]);
+    expect(contactSearches("Bess")).toEqual([{ name: "Bess", wholeWords: false }]);
+  });
+
+  it("compares whole words, in any script", () => {
+    expect(hasWholeWords("Sarah Khan", "sarah")).toBe(true);
+    expect(hasWholeWords("Sarah-Jane O'Neil", "jane")).toBe(true);
+    expect(hasWholeWords("José Núñez", "josé")).toBe(true);
+    expect(hasWholeWords("Jamela", "Jame")).toBe(false);
+    expect(hasWholeWords(undefined, "Ali")).toBe(false);
   });
 });
 

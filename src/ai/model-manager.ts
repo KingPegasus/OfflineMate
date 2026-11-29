@@ -1,6 +1,9 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 import { resolveModelForTier } from "@/ai/model-registry";
+import { assertAiModelsSupported } from "@/ai/ai-support";
+import { downloadKeepAlive } from "@/ai/download-keepalive";
+import { beginDownload, useDownloadStore, type DownloadKind } from "@/stores/download-store";
 import type { ModelTier } from "@/types/assistant";
 import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
 
@@ -24,6 +27,8 @@ export function getModelPath(modelId: string) {
 }
 
 export interface AssetToDownload {
+  /** Download again although the file exists; the old copy is replaced only when the new one is complete. */
+  replace?: boolean;
   id: string;
   url: string;
   destination: string;
@@ -70,6 +75,18 @@ function urlToFilename(url: string) {
   return sanitizeFilename(basename || `asset-${Date.now()}.bin`);
 }
 
+const GEMMA_TEXT_ID = "gemma4-e2b";
+const GEMMA_PHOTO_ID = "gemma4-e2b-multimodal";
+
+/**
+ * Model files are saved under their published name, but both Gemma 4 E2B models are published with
+ * the same one. Since 0.12.0 each counted as the other's file, so the wrong one could load. The text
+ * model keeps that name; `separateGemmaPhotoModel` renames a photo model saved under it.
+ */
+const MODEL_FILENAMES: Record<string, string> = {
+  [`${GEMMA_PHOTO_ID}-model`]: "gemma4_e2b_multimodal.pte",
+};
+
 export function isTokenizerAssetId(id: string) {
   return id.endsWith("-tokenizer") || id.endsWith("-tokenizer-config");
 }
@@ -114,7 +131,7 @@ export function getTierAssets(tier: ModelTier, modelId?: string | null): AssetTo
             ? // Every model publishes `tokenizer.json` / `tokenizer_config.json`; key by asset id so
               // alternates (and the embedding model) never reuse another model's tokenizer file.
               sanitizeFilename(`${it.id}.json`)
-            : urlToFilename(it.url)
+            : (MODEL_FILENAMES[it.id] ?? urlToFilename(it.url))
     }`,
   }));
 }
@@ -242,6 +259,76 @@ export async function resolvePrimaryRuntimeForLoad(
 }
 
 const DOWNLOAD_ASSET_RETRIES = 3;
+/** Attempts that moved the download on by at least this much don't count toward the retries. */
+const RESUME_PROGRESS_BYTES = 1024 * 1024;
+/** Backstop for a connection that keeps dropping but always gets a little further. */
+const DOWNLOAD_MAX_ATTEMPTS = 25;
+
+/**
+ * Continue an interrupted download from its .part file (HTTP Range) instead of starting over.
+ * Android only: there expo-file-system's resume data is the partial file's byte count, while on iOS
+ * it's an opaque URLSession blob (and iOS downloads already survive the app being in the background).
+ * Turned on at app start by `attachDownloadKeepAlive`.
+ */
+let resumePartialDownloads = false;
+export function setResumePartialDownloads(on: boolean) {
+  resumePartialDownloads = on;
+}
+
+/**
+ * No bytes for this long cancels the attempt and continues from the .part file. Found testing 0.14.0
+ * on the tablet emulator: after a dropped connection the resumed request hung for 5 minutes with no
+ * data and no error (OkHttp's 60 s timeouts don't cover a hung DNS lookup), so nothing retried.
+ */
+export const DOWNLOAD_STALL_MS = 45_000;
+const STALL_CHECK_MS = 5_000;
+
+/**
+ * How long a download waits for the phone to come back online (Android; iOS waits by itself).
+ * Offline, every try fails at once, so the three retries were gone in seconds and a short drop, such
+ * as a lift, ended the download (25 s offline on the tablet emulator, 0.14.0).
+ */
+export const OFFLINE_WAIT_MS = 120_000;
+const OFFLINE_CHECK_MS = 1_000;
+
+async function isOffline(): Promise<boolean> {
+  try {
+    return (await Network.getNetworkStateAsync()).isConnected === false;
+  } catch {
+    return false; // Unknown: use the normal retries.
+  }
+}
+
+/** True once the phone is online again; false when it's still offline after the wait, or cancelled. */
+async function waitForInternet(entry: InFlightDownload): Promise<boolean> {
+  useDownloadStore.setState({ waitingForInternet: true });
+  try {
+    const until = Date.now() + OFFLINE_WAIT_MS;
+    while (!entry.cancelled && Date.now() < until) {
+      await sleep(OFFLINE_CHECK_MS);
+      if (!(await isOffline())) return !entry.cancelled;
+    }
+    return false;
+  } finally {
+    useDownloadStore.setState({ waitingForInternet: false });
+  }
+}
+
+/** No bytes arrived for DOWNLOAD_STALL_MS; the attempt was cancelled so it can continue. */
+class DownloadStalledError extends Error {
+  constructor() {
+    super("Download stalled: no data for 45 seconds");
+    this.name = "DownloadStalledError";
+  }
+}
+
+/** The server sent the whole file again instead of the rest, so the .part file can't be continued. */
+class ResumeRejectedError extends Error {
+  constructor(status: number) {
+    super(`Download could not continue (HTTP ${status}); starting over`);
+    this.name = "ResumeRejectedError";
+  }
+}
 const DOWNLOAD_RETRY_DELAYS_MS = [800, 2200, 4500];
 
 function sleep(ms: number): Promise<void> {
@@ -261,6 +348,7 @@ export class DownloadHttpError extends Error {
 
 /** HF often redirects to xethub; DNS can fail transiently on some networks / emulators. */
 function isTransientDownloadFailure(err: unknown): boolean {
+  if (err instanceof ResumeRejectedError || err instanceof DownloadStalledError) return true;
   if (err instanceof DownloadHttpError) {
     // Rate limits, request timeouts and server/CDN errors usually clear on retry; 4xx like 404 do not.
     return err.status === null || err.status === 408 || err.status === 429 || err.status >= 500;
@@ -312,6 +400,37 @@ function downloadAsset(asset: AssetToDownload, onBytes?: BytesListener): Promise
   return entry.promise;
 }
 
+/** Whether Chat can answer with a model already on the phone: some size's chosen model is complete. */
+export async function hasUsableAssistant(
+  tierModelIds: Partial<Record<ModelTier, string | null>>,
+): Promise<boolean> {
+  for (const tier of ["lite", "standard", "full"] as const) {
+    const { ready, presentAssets } = await getTierChatAssetReadiness(tier, tierModelIds[tier] ?? null);
+    if (ready && presentAssets.length > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Notes search files saved by setup. Loading from the web address instead made ExecuTorch download
+ * its own second copy (about 91 MB) with nothing on screen. Null when they aren't on the phone.
+ */
+export async function getLocalEmbeddingSources(): Promise<{ modelSource: string; tokenizerSource: string } | null> {
+  const assets = getTierAssets("lite");
+  const model = assets.find((a) => a.id === "embedding-model");
+  const tokenizer = assets.find((a) => a.id === "embedding-tokenizer");
+  if (!model || !tokenizer) return null;
+  const [m, t] = await Promise.all([
+    FileSystem.getInfoAsync(model.destination),
+    FileSystem.getInfoAsync(tokenizer.destination),
+  ]);
+  if (!m.exists || !t.exists) return null;
+  return {
+    modelSource: fileUriForLocalPath(model.destination),
+    tokenizerSource: fileUriForLocalPath(tokenizer.destination),
+  };
+}
+
 /** True while any model, tokenizer or voice file is downloading. */
 export function hasActiveDownloads() {
   return inFlightDownloads.size > 0;
@@ -334,7 +453,7 @@ export async function cancelActiveDownloads(destinations?: readonly string[]) {
 async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload): Promise<string> {
   const emit: BytesListener = (written, total) => entry.listeners.forEach((listener) => listener(written, total));
   const info = await FileSystem.getInfoAsync(asset.destination);
-  if (info.exists) {
+  if (info.exists && !asset.replace) {
     const size = "size" in info && typeof info.size === "number" ? info.size : asset.estimatedBytes;
     emit(size, size);
     return asset.destination;
@@ -346,35 +465,94 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
   // running download never looks "present" (ExecuTorch then fails with "File size is too small").
   const partPath = `${asset.destination}${PART_SUFFIX}`;
   let lastErr: unknown;
-  for (let attempt = 1; attempt <= DOWNLOAD_ASSET_RETRIES; attempt++) {
+  // Bytes already in the .part file from an interrupted attempt; 0 starts the file over. A .part file
+  // here is from this session (app start deletes older ones): a download that ran out of retries,
+  // say while offline, which the user is now trying again.
+  let resumeFrom = 0;
+  if (resumePartialDownloads) {
+    const part = await FileSystem.getInfoAsync(partPath).catch(() => null);
+    resumeFrom = part?.exists && "size" in part && typeof part.size === "number" ? part.size : 0;
+  }
+  let failures = 0;
+  for (let attempt = 1; attempt <= DOWNLOAD_MAX_ATTEMPTS; attempt++) {
     try {
       if (entry.cancelled) throw new DownloadCancelledError();
-      await FileSystem.deleteAsync(partPath, { idempotent: true });
-      const task = FileSystem.createDownloadResumable(asset.url, partPath, {}, (event) => {
+      if (resumeFrom === 0) await FileSystem.deleteAsync(partPath, { idempotent: true });
+      let lastBytesAt = Date.now();
+      const onEvent = (event: FileSystem.DownloadProgressData) => {
+        lastBytesAt = Date.now();
         if (event.totalBytesExpectedToWrite <= 0) return;
         emit(event.totalBytesWritten, event.totalBytesExpectedToWrite);
-      });
+      };
+      const task =
+        resumeFrom > 0
+          ? FileSystem.createDownloadResumable(asset.url, partPath, {}, onEvent, String(resumeFrom))
+          : FileSystem.createDownloadResumable(asset.url, partPath, {}, onEvent);
       entry.task = task;
-      const result = await task.downloadAsync();
+      // Cancel may have come before there was a task to stop.
+      if (entry.cancelled) throw new DownloadCancelledError();
+      // Android only: it continues from the .part file. On iOS, timers pause while the app is in the
+      // background (the download carries on there), so this would cancel a healthy download.
+      let stalled = false;
+      const watchdog = resumePartialDownloads
+        ? setInterval(() => {
+            if (stalled || Date.now() - lastBytesAt < DOWNLOAD_STALL_MS) return;
+            stalled = true;
+            task.cancelAsync().catch(() => undefined);
+          }, STALL_CHECK_MS)
+        : null;
+      let result: Awaited<ReturnType<typeof task.downloadAsync>>;
+      try {
+        result = await task.downloadAsync();
+      } finally {
+        if (watchdog) clearInterval(watchdog);
+      }
       // A cancelled task resolves with no result instead of throwing.
       if (entry.cancelled) throw new DownloadCancelledError();
+      if (stalled) throw new DownloadStalledError();
+      if (resumeFrom > 0 && result && result.status !== 206) {
+        // 200 means the server ignored the range and the whole file was appended to the partial one.
+        resumeFrom = 0;
+        throw new ResumeRejectedError(result.status);
+      }
       if (!result || result.status < 200 || result.status >= 300) {
         throw new DownloadHttpError(asset.id, result?.status ?? null);
       }
+      // A re-download keeps the old copy until here, so cancelling or failing never loses it.
+      if (asset.replace) await FileSystem.deleteAsync(asset.destination, { idempotent: true });
       await FileSystem.moveAsync({ from: partPath, to: asset.destination });
       return asset.destination;
     } catch (e) {
-      await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
       lastErr = entry.cancelled ? new DownloadCancelledError() : e;
+      const transient = !entry.cancelled && isTransientDownloadFailure(e);
+      const before = resumeFrom;
+      resumeFrom = 0;
+      if (transient && resumePartialDownloads && !(e instanceof ResumeRejectedError)) {
+        const part = await FileSystem.getInfoAsync(partPath).catch(() => null);
+        resumeFrom = part?.exists && "size" in part && typeof part.size === "number" ? part.size : 0;
+      }
+      if (resumeFrom === 0) await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
       if (entry.cancelled) break;
-      const retry = attempt < DOWNLOAD_ASSET_RETRIES && isTransientDownloadFailure(e);
+      if (transient && resumePartialDownloads && attempt < DOWNLOAD_MAX_ATTEMPTS && (await isOffline())) {
+        console.log("[OfflineMate] Download waiting for internet", { id: asset.id, resumeFrom });
+        // Being offline isn't a failed try. Still offline after the wait: keep the part for Try again.
+        if (await waitForInternet(entry)) continue;
+        if (entry.cancelled) {
+          lastErr = new DownloadCancelledError();
+          await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
+        }
+        break;
+      }
+      // A dropped connection that got well past where it started is progress, not a failed try.
+      if (resumeFrom - before < RESUME_PROGRESS_BYTES) failures++;
+      const retry = transient && failures < DOWNLOAD_ASSET_RETRIES && attempt < DOWNLOAD_MAX_ATTEMPTS;
       console.warn(
-        `[OfflineMate] Onboarding: asset download failed (attempt ${attempt}/${DOWNLOAD_ASSET_RETRIES})`,
-        { id: asset.id, retry },
+        `[OfflineMate] Onboarding: asset download failed (attempt ${attempt}, ${failures}/${DOWNLOAD_ASSET_RETRIES} without progress)`,
+        { id: asset.id, retry, resumeFrom },
         e,
       );
       if (!retry) break;
-      await sleep(DOWNLOAD_RETRY_DELAYS_MS[attempt - 1] ?? 2000);
+      await sleep(DOWNLOAD_RETRY_DELAYS_MS[Math.max(0, failures - 1)] ?? 2000);
     }
   }
   throw lastErr instanceof Error
@@ -384,19 +562,44 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
 
 /**
  * Deletes `.part` files left by downloads that were interrupted (app killed, model abandoned) and are
- * not running now. Call once at app start; partial models can be hundreds of MB.
+ * not running now; partial models can be gigabytes. Called at app start, and before a new download
+ * checks the free space, which keeps the parts of the files it will continue (`keep`).
  */
-export async function cleanupStalePartFiles(): Promise<number> {
+export async function cleanupStalePartFiles(keep: readonly string[] = []): Promise<number> {
   const dir = await FileSystem.getInfoAsync(MODELS_DIR);
   if (!dir.exists) return 0;
   const names = await FileSystem.readDirectoryAsync(MODELS_DIR);
   const stale = names
     .filter((name) => name.endsWith(PART_SUFFIX))
     .map((name) => `${MODELS_DIR}/${name}`)
-    .filter((path) => !inFlightDownloads.has(path.slice(0, -PART_SUFFIX.length)));
+    .filter((path) => {
+      const destination = path.slice(0, -PART_SUFFIX.length);
+      return !inFlightDownloads.has(destination) && !keep.includes(destination);
+    });
   await Promise.all(stale.map((path) => FileSystem.deleteAsync(path, { idempotent: true })));
   if (stale.length > 0) console.log("[OfflineMate] Removed stale partial downloads:", stale.length);
   return stale.length;
+}
+
+/**
+ * Between the two Gemma 4 E2B models on every platform (Hugging Face sizes, v0.9.0). Text: 2.57 GB
+ * (Android), 2.89 GB (iOS), 2.64 GB (XNNPACK). Photo: 4.37 GB, 3.18 GB and 4.69 GB.
+ */
+export const GEMMA_PHOTO_MIN_BYTES = 3_000_000_000;
+
+/** Call once at app start, before anything checks which models are here. Returns true when it renamed one. */
+export async function separateGemmaPhotoModel(): Promise<boolean> {
+  const fileOf = (tier: ModelTier, id: string) =>
+    getTierAssets(tier, id).find((asset) => asset.id === `${id}-model`)?.destination;
+  const shared = fileOf("standard", GEMMA_TEXT_ID);
+  const photo = fileOf("full", GEMMA_PHOTO_ID);
+  if (!shared || !photo || shared === photo) return false;
+  const [current, renamed] = await Promise.all([FileSystem.getInfoAsync(shared), FileSystem.getInfoAsync(photo)]);
+  if (!current.exists || renamed.exists) return false;
+  if (!("size" in current) || typeof current.size !== "number" || current.size < GEMMA_PHOTO_MIN_BYTES) return false;
+  await FileSystem.moveAsync({ from: shared, to: photo });
+  console.log("[OfflineMate] Renamed the Gemma photo model's file:", current.size);
+  return true;
 }
 
 const REMOTE_SIZE_TIMEOUT_MS = 8000;
@@ -478,15 +681,33 @@ export async function getMissingDownloadBytes(
 export interface DownloadPreflight {
   bytesNeeded: number;
   freeBytes: number | null;
+  /** Free space the download needs, including the room to spare and less what is already saved. */
+  requiredFreeBytes: number;
   /** Download plus 10% and 200 MB headroom, so the phone isn't left completely full. */
   enoughSpace: boolean;
   onMobileData: boolean;
   offline: boolean;
 }
 
+export function requiredFreeSpace(bytesNeeded: number) {
+  return bytesNeeded * 1.1 + 200 * MB;
+}
+
 export function hasEnoughSpace(bytesNeeded: number, freeBytes: number | null) {
-  if (freeBytes === null) return true;
-  return freeBytes >= bytesNeeded * 1.1 + 200 * MB;
+  return freeBytes === null || freeBytes >= requiredFreeSpace(bytesNeeded);
+}
+
+/** What interrupted tries already saved of these files; a new try continues from it, so it needs no new space. */
+async function savedPartBytes(assets: readonly AssetToDownload[]): Promise<number> {
+  if (!resumePartialDownloads) return 0;
+  const sizes = await Promise.all(
+    assets.map(async (asset) => {
+      const part = await FileSystem.getInfoAsync(`${asset.destination}${PART_SUFFIX}`).catch(() => null);
+      const size = part?.exists && "size" in part && typeof part.size === "number" ? part.size : 0;
+      return Math.min(size, asset.estimatedBytes);
+    }),
+  );
+  return sizes.reduce((total, size) => total + size, 0);
 }
 
 /** Checked before a download starts: free storage, and whether the phone is offline or on mobile data. */
@@ -495,6 +716,9 @@ export async function checkDownloadPreflight(
   replacing: readonly AssetToDownload[] = [],
 ): Promise<DownloadPreflight> {
   const bytesNeeded = await getMissingDownloadBytes(assets, replacing);
+  // Partial files left by other downloads can be gigabytes, and would count against this one.
+  await cleanupStalePartFiles(assets.map((a) => a.destination)).catch(() => 0);
+  const spaceNeeded = Math.max(0, bytesNeeded - (await savedPartBytes(assets)));
   let freeBytes: number | null = null;
   try {
     freeBytes = await FileSystem.getFreeDiskStorageAsync();
@@ -510,7 +734,14 @@ export async function checkDownloadPreflight(
   } catch {
     // Unknown network: don't block the download.
   }
-  return { bytesNeeded, freeBytes, enoughSpace: hasEnoughSpace(bytesNeeded, freeBytes), onMobileData, offline };
+  return {
+    bytesNeeded,
+    freeBytes,
+    requiredFreeBytes: requiredFreeSpace(spaceNeeded),
+    enoughSpace: hasEnoughSpace(spaceNeeded, freeBytes),
+    onMobileData,
+    offline,
+  };
 }
 
 /**
@@ -525,20 +756,62 @@ async function downloadAssetList(
   optionalFailures: unknown[] = [],
 ) {
   const results: Record<string, string> = {};
-  const toFetch = await missingAssetsOf(assets);
+  const missing = new Set(await missingAssetsOf(assets));
+  const toFetch = assets.filter((asset) => asset.replace || missing.has(asset));
   for (const asset of assets) if (!toFetch.includes(asset)) results[asset.id] = asset.destination;
   if (toFetch.length === 0) {
     onProgress?.(1, undefined, { bytesWritten: 0, bytesTotal: 0 });
     return results;
   }
+  assertAiModelsSupported();
   const totals = toFetch.map((a) => a.estimatedBytes);
   let doneBytes = 0;
+  const keepAliveId = `list-${++downloadListCount}`;
+  // Also covers the moments between files, when there is no running file to stop.
+  let cancelled = false;
+  const screen = beginDownload(downloadKindOf(toFetch), async () => {
+    cancelled = true;
+    await cancelActiveDownloads(toFetch.map((asset) => asset.destination));
+  });
   const report = (index: number, written: number) => {
     const bytesTotal = Math.max(1, totals.reduce((n, t) => n + t, 0));
     const bytesWritten = Math.min(bytesTotal, doneBytes + written);
+    downloadKeepAlive.progress(keepAliveId, bytesWritten, bytesTotal);
+    screen.update(bytesWritten / bytesTotal, { written: bytesWritten, total: bytesTotal }, toFetch[index]?.label);
     onProgress?.(bytesWritten / bytesTotal, toFetch[index]?.label, { bytesWritten, bytesTotal });
   };
+  // Android: keeps the app running if the user switches apps mid-download (`src/ai/download-keepalive.ts`).
+  downloadKeepAlive.begin(keepAliveId);
+  try {
+    return await fetchAssetList(toFetch, results, totals, report, optionalIds, optionalFailures, (n) => {
+      doneBytes += n;
+    }, () => cancelled);
+  } finally {
+    screen.end();
+    downloadKeepAlive.end(keepAliveId);
+  }
+}
+
+let downloadListCount = 0;
+
+function downloadKindOf(assets: readonly AssetToDownload[]): DownloadKind {
+  if (assets.every((a) => a.id.startsWith("whisper-"))) return "voice";
+  if (assets.every((a) => a.id.startsWith("embedding-"))) return "notes";
+  return "assistant";
+}
+
+async function fetchAssetList(
+  toFetch: AssetToDownload[],
+  results: Record<string, string>,
+  totals: number[],
+  report: (index: number, written: number) => void,
+  optionalIds: ReadonlySet<string>,
+  optionalFailures: unknown[],
+  addDone: (bytes: number) => void,
+  isCancelled: () => boolean,
+) {
   for (let i = 0; i < toFetch.length; i++) {
+    if (isCancelled()) throw new DownloadCancelledError();
     const asset = toFetch[i]!;
     report(i, 0);
     try {
@@ -551,7 +824,7 @@ async function downloadAssetList(
       if (!optionalIds.has(asset.id) || err instanceof DownloadCancelledError) throw err;
       optionalFailures.push(err);
     }
-    doneBytes += totals[i]!;
+    addDone(totals[i]!);
     report(i, 0);
   }
   return results;
@@ -573,10 +846,9 @@ export async function downloadTierChatAndVoice(
   options?: { redownload?: boolean },
 ): Promise<{ voiceFailed: boolean }> {
   await ensureModelsDirectory();
-  const chatAssets = getTierChatAssets(tier, modelId);
-  if (options?.redownload) {
-    await Promise.all(chatAssets.map((asset) => FileSystem.deleteAsync(asset.destination, { idempotent: true })));
-  }
+  const chatAssets = getTierChatAssets(tier, modelId).map((asset) =>
+    options?.redownload ? { ...asset, replace: true } : asset,
+  );
   const voiceAssets = getTierVoiceAssets(tier);
   const failures: unknown[] = [];
   await downloadAssetList([...chatAssets, ...voiceAssets], onProgress, new Set(voiceAssets.map((a) => a.id)), failures);
@@ -620,7 +892,7 @@ export async function downloadTierVoiceModel(
 }
 
 /**
- * Deletes and re-fetches the chat files for a model. Repairs a damaged copy (e.g. a truncated file
+ * Fetches the chat files for a model again; each old file stays until its new copy is complete. Repairs a damaged copy (e.g. a truncated file
  * left by builds before 0.7.0, which wrote downloads in place) that still passes the exists check.
  */
 export async function redownloadTierChatModel(
@@ -628,9 +900,9 @@ export async function redownloadTierChatModel(
   modelId?: string | null,
   onProgress?: DownloadProgressCallback,
 ) {
-  const assets = getTierChatAssets(tier, modelId);
-  await Promise.all(assets.map((asset) => FileSystem.deleteAsync(asset.destination, { idempotent: true })));
-  return downloadTierChatModel(tier, modelId, onProgress);
+  await ensureModelsDirectory();
+  const assets = getTierChatAssets(tier, modelId).map((asset) => ({ ...asset, replace: true }));
+  return downloadAssetList(assets, onProgress);
 }
 
 export async function modelExists(modelId: string) {

@@ -78,8 +78,14 @@ jobs:
       - name: Security audit
         run: npm run audit:ci
 
+      # An older Expo package only warns (some are pinned on purpose); every other check still fails.
       - name: Expo Doctor
+        env:
+          EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK: "1"
         run: npx expo-doctor
+
+      - name: Expo package versions (warning only)
+        run: npx expo install --check || echo "::warning title=Expo packages::Some Expo packages don't match this SDK's versions. See this step's log."
 
       - name: EAS build (non-interactive, wait)
         env:

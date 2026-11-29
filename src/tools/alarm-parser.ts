@@ -68,12 +68,13 @@ export function parseAlarmTime(text: string): AlarmTime | null {
   const minutes = clock.getMinutes();
 
   const lower = text.toLowerCase();
-  const everyWeekday = /\b(?:every\s+)?(?:weekday|week\s*day|mon|tue|wed|thu|fri)\b/i.test(lower);
+  // Not "fri" or "mon": "wake me on Fri at 7" is one Friday, not Monday to Friday.
+  const everyWeekday = /\bweek\s*days?\b/i.test(lower);
   const recurring = /\b(?:every|daily|each\s+day)\b/i.test(lower) || everyWeekday;
 
   let days: number[] | undefined;
   if (recurring) {
-    if (everyWeekday || /\bweekday\b/i.test(lower)) {
+    if (everyWeekday) {
       days = [2, 3, 4, 5, 6]; // Mon–Fri
     } else {
       const day = toAlarmDay(d.getDay());

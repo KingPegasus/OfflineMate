@@ -1,29 +1,15 @@
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
-import {
-  cancelActiveDownloads,
-  checkDownloadPreflight,
-  DownloadCancelledError,
-  type AssetToDownload,
-  type DownloadProgressCallback,
-} from "@/ai/model-manager";
-import { createRateTracker, describeDownload, formatBytes } from "@/utils/download-format";
+import { aiModelsSupported, UNSUPPORTED_PHONE_MESSAGE, UNSUPPORTED_PHONE_TITLE } from "@/ai/ai-support";
+import { getDownloadedModels } from "@/ai/downloaded-models";
+import { checkDownloadPreflight, DownloadCancelledError, type AssetToDownload } from "@/ai/model-manager";
+import { currentAssistantChoice } from "@/hooks/useDeleteModel";
+import { downloadFailureMessage, formatBytes, notEnoughSpaceMessage } from "@/utils/download-format";
 
 /** Above this, a download on mobile data asks first (model files are hundreds of MB to several GB). */
 const MOBILE_DATA_CONFIRM_BYTES = 50 * 1024 * 1024;
 
 export type DownloadOutcome = "done" | "cancelled" | "declined" | "failed";
-
-export interface ModelDownloadState {
-  active: boolean;
-  progress: number;
-  /** Which file is downloading: "Chat model", "Voice model"… */
-  label: string;
-  /** "1.2 GB of 2.3 GB · 4.1 MB/s · about 4 min left" */
-  detail: string;
-}
-
-const IDLE: ModelDownloadState = { active: false, progress: 0, label: "", detail: "" };
 
 function confirm(title: string, message: string, okLabel: string, cancelLabel: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -39,49 +25,66 @@ function confirm(title: string, message: string, okLabel: string, cancelLabel: s
   });
 }
 
-export function downloadFailureHint(message: string): string {
-  const m = message.toLowerCase();
-  if (m.includes("resolve") || m.includes("hostname") || m.includes("enotfound")) {
-    return "Your phone couldn't reach the download server. Try Wi-Fi instead of mobile data, or turn off Private DNS (Settings → Network → Private DNS → Off), then try again.";
-  }
-  if (m.includes("space") || m.includes("enospc") || m.includes("storage")) {
-    return "Your phone ran out of storage. Free up some space, then try again.";
-  }
-  return "Check your connection and try again. Downloads start over if they're interrupted, so Wi-Fi works best.";
-}
-
 /**
  * One model download at a time, with the checks a multi-GB download needs: offline, free storage,
- * and a confirmation on mobile data. Progress is reported in bytes with speed and time left.
+ * and a confirmation on mobile data. `DownloadOverlay` shows its progress and Cancel.
  */
 export function useModelDownload() {
-  const [state, setState] = useState<ModelDownloadState>(IDLE);
+  const [active, setActive] = useState(false);
   const busy = useRef(false);
-  /** Files this screen is downloading, so Cancel stops only them. */
-  const destinations = useRef<string[]>([]);
 
   const start = useCallback(
     async (
       assets: AssetToDownload[],
-      run: (onProgress: DownloadProgressCallback) => Promise<unknown>,
-      /** Files a re-download deletes and fetches again; they count toward the size checks. */
-      options?: { replacing?: AssetToDownload[] },
+      run: () => Promise<unknown>,
+      options?: {
+        /** Files a re-download fetches again; they count toward the size checks. */
+        replacing?: AssetToDownload[];
+        /** Opens the downloaded models; offered when there isn't enough space and some can be deleted. */
+        onFreeUpSpace?: () => void;
+      },
     ): Promise<DownloadOutcome> => {
       if (busy.current) return "declined";
+      if (!aiModelsSupported()) {
+        Alert.alert(UNSUPPORTED_PHONE_TITLE, UNSUPPORTED_PHONE_MESSAGE);
+        return "declined";
+      }
       busy.current = true;
-      destinations.current = assets.map((a) => a.destination);
+      try {
+        // Each pass is one try; offline and failed downloads offer Try again, which loops.
+        for (;;) {
+          const outcome = await attempt();
+          if (outcome !== "retry") return outcome;
+        }
+      } finally {
+        busy.current = false;
+        setActive(false);
+      }
+
+      async function attempt(): Promise<DownloadOutcome | "retry"> {
       try {
         const preflight = await checkDownloadPreflight(assets, options?.replacing);
         if (preflight.offline) {
-          Alert.alert("You're offline", "Connect to Wi-Fi or mobile data to download the model. After that, OfflineMate works without internet.");
-          return "declined";
+          const retry = await confirm(
+            "No internet connection",
+            "Connect to Wi-Fi or mobile data, then try again. You only need internet for this download.",
+            "Try again",
+            "Not now",
+          );
+          return retry ? "retry" : "declined";
         }
         if (!preflight.enoughSpace) {
-          const free = preflight.freeBytes === null ? "" : ` Your phone has ${formatBytes(preflight.freeBytes)} free.`;
-          Alert.alert(
-            "Not enough storage",
-            `This download needs about ${formatBytes(preflight.bytesNeeded)}, plus some room to spare.${free} Free up space or pick a smaller model.`,
+          const deletable = (await getDownloadedModels(currentAssistantChoice()).catch(() => [])).filter((m) => !m.inUse);
+          const { title, message } = notEnoughSpaceMessage(
+            preflight.requiredFreeBytes,
+            preflight.freeBytes ?? 0,
+            options?.onFreeUpSpace ? deletable.reduce((total, m) => total + m.bytes, 0) : 0,
           );
+          if (options?.onFreeUpSpace && deletable.length > 0) {
+            if (await confirm(title, message, "Delete models", "Not now")) options.onFreeUpSpace();
+          } else {
+            Alert.alert(title, message);
+          }
           return "declined";
         }
         if (preflight.onMobileData && preflight.bytesNeeded > MOBILE_DATA_CONFIRM_BYTES) {
@@ -94,36 +97,22 @@ export function useModelDownload() {
           if (!ok) return "declined";
         }
 
-        const rate = createRateTracker();
-        setState({ active: true, progress: 0, label: "", detail: "Starting…" });
-        await run((progress, label, detail) => {
-          const bytesPerSecond = detail ? rate.update(detail.bytesWritten, Date.now()) : 0;
-          setState({
-            active: true,
-            progress,
-            label: label ?? "",
-            detail: detail && detail.bytesTotal > 0 ? describeDownload(detail.bytesWritten, detail.bytesTotal, bytesPerSecond) : "",
-          });
-        });
+        setActive(true);
+        await run();
         return "done";
       } catch (err) {
         if (err instanceof DownloadCancelledError) return "cancelled";
         const raw = err instanceof Error ? err.message : String(err);
         console.warn("[OfflineMate] Model download failed:", raw);
-        Alert.alert("Download didn't finish", downloadFailureHint(raw));
-        return "failed";
-      } finally {
-        busy.current = false;
-        destinations.current = [];
-        setState(IDLE);
+        setActive(false);
+        const { title, message } = downloadFailureMessage(raw);
+        const retry = await confirm(title, message, "Try again", "Not now");
+        return retry ? "retry" : "failed";
+      }
       }
     },
     [],
   );
 
-  const cancel = useCallback(() => {
-    if (destinations.current.length > 0) void cancelActiveDownloads(destinations.current);
-  }, []);
-
-  return { state, start, cancel };
+  return { active, start };
 }

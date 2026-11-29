@@ -57,7 +57,7 @@ FREE AND OPEN SOURCE
 OfflineMate is free and MIT licensed. Source code: github.com/KingPegasus/OfflineMate
 Website: offlinemate.com
 
-Requires Android 7.0 or later. Model downloads range from about 430 MB (Lite) to 4.2 GB, so use Wi-Fi for the first download.
+Requires a 64-bit version of Android 7.0 or later. Model downloads range from about 430 MB (Lite) to 4.2 GB, so use Wi-Fi for the first download.
 <!-- /listing:full -->
 
 ## What's new (500 max)

@@ -1,7 +1,7 @@
 import * as Contacts from "expo-contacts/legacy";
 import { wantsContactLookupIntent } from "@/ai/intent-router";
 import type { Tool } from "@/tools/tool-registry";
-import { contactSearchNames, extractContactName } from "@/tools/contact-query";
+import { contactSearches, extractContactName, hasWholeWords } from "@/tools/contact-query";
 import { permissionOffMessage } from "@/tools/permission-message";
 import { waitingForUser } from "@/utils/user-wait";
 
@@ -46,14 +46,20 @@ export const searchContactsTool: Tool = {
       };
     }
     let found: Contacts.ExistingContact[] = [];
-    for (const candidate of contactSearchNames(name)) {
+    let foundAs = name;
+    for (const search of contactSearches(name)) {
       const response = await Contacts.getContactsAsync({
-        name: candidate,
+        name: search.name,
         fields: [Contacts.Fields.PhoneNumbers],
-        pageSize: MAX_CONTACTS,
+        // Partial matches are dropped below, so look past the first few for a whole-word one.
+        pageSize: search.wholeWords ? MAX_CONTACTS * 10 : MAX_CONTACTS,
       });
-      found = response.data.slice(0, MAX_CONTACTS);
-      if (found.length > 0) break;
+      const matches = search.wholeWords ? response.data.filter((c) => hasWholeWords(c.name, search.name)) : response.data;
+      found = matches.slice(0, MAX_CONTACTS);
+      if (found.length > 0) {
+        if (search.wholeWords) foundAs = search.name; // "Sarah", not the "Sarahs" that was typed.
+        break;
+      }
     }
     if (found.length === 0) {
       return { ok: false, message: `No contact named "${name}" found.`, payload: { contacts: [] } };
@@ -61,7 +67,7 @@ export const searchContactsTool: Tool = {
     const contacts = found.map((c) => ({ id: c.id, name: c.name, phones: phonesOf(c) }));
     return {
       ok: true,
-      message: `Found ${contacts.length} ${contacts.length === 1 ? "contact" : "contacts"} for "${name}".`,
+      message: `Found ${contacts.length} ${contacts.length === 1 ? "contact" : "contacts"} for "${foundAs}".`,
       payload: { contacts },
     };
   },

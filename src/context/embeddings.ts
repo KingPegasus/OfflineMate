@@ -1,3 +1,6 @@
+import { assertAiModelsSupported } from "@/ai/ai-support";
+import { deleteExecutorchCopy, trackExecutorchDownload } from "@/ai/executorch-download";
+import { getLocalEmbeddingSources } from "@/ai/model-manager";
 import { ALL_MINILM_L6_V2, TextEmbeddingsModule } from "react-native-executorch/legacy";
 
 const EMBEDDING_DIMENSIONS = 384;
@@ -42,11 +45,29 @@ function fallbackEmbedding(text: string): number[] {
   return Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) => ((seed + i * 17) % 1000) / 1000);
 }
 
+const EMBEDDING_DOWNLOAD_BYTES = 91 * 1024 * 1024;
+
 async function ensureEmbeddingsModule() {
   if (embeddingsModule) return embeddingsModule;
+  // Without setup's files, ExecuTorch would download the model (91 MB) before failing to load it.
+  assertAiModelsSupported();
   if (!loadPromise) {
     loadPromise = (async () => {
-      embeddingsModule = await TextEmbeddingsModule.fromModelName(ALL_MINILM_L6_V2);
+      const local = await getLocalEmbeddingSources().catch(() => null);
+      // Only shows when ExecuTorch really downloads the model (setup was skipped and it has no copy).
+      const download = trackExecutorchDownload("notes", ALL_MINILM_L6_V2.modelSource, EMBEDDING_DOWNLOAD_BYTES, "Notes search");
+      try {
+        embeddingsModule = await TextEmbeddingsModule.fromModelName(
+          local ? { ...ALL_MINILM_L6_V2, ...local } : ALL_MINILM_L6_V2,
+          download.onProgress,
+        );
+      } finally {
+        download.end();
+      }
+      // Earlier versions made ExecuTorch download its own copy (91 MB). Setup's files just loaded, so it's not needed.
+      if (local && typeof ALL_MINILM_L6_V2.modelSource === "string") {
+        await deleteExecutorchCopy(ALL_MINILM_L6_V2.modelSource);
+      }
     })();
   }
   await loadPromise;

@@ -1,0 +1,255 @@
+# Platform, store and library issues
+
+Limits from Android, iOS, Google Play, Expo and other libraries that affect OfflineMate: what we do about each one, and what to check next. Crashes and ANRs are in [CRASHES.md](./CRASHES.md).
+
+## Keeping this up to date
+
+- Read this before changing permissions, reminders, alarms, downloads or contacts, before updating Expo, React Native, native libraries or the target SDK, and before a release.
+- Policies and libraries change. **Open the official links again before relying on an entry**, then update its "Checked" date.
+- For each entry, include the status, what we do, the source links, the date checked and what to check next. Say what was measured, what a source says and what's only a guess.
+- Keep solved entries and mark them **Solved**, so the same problem isn't investigated twice.
+- Don't include links to Play Console (they contain the developer account ID).
+
+## Before each release
+
+| Check | Why |
+|---|---|
+| **Foreground service:** complete or check the declaration before sending the release for review | [Steps and answers](#how-to-complete-the-foreground-service-declaration) |
+| **Exact alarms:** after uploading, see whether App content asks for a declaration | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
+| **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
+| **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-stays-at-58014) |
+| **Target SDK:** read the Contacts policy before moving to API 37 | [Contacts](#contacts-policy-from-api-37) |
+| **32-bit phones:** 0.14.0 includes 32-bit on purpose, so those phones can get its message. **Make the release after it 64-bit only.** Check which phone types (ABIs) the app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
+| **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
+| **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
+
+## Exact alarms (`SCHEDULE_EXACT_ALARM`)
+
+**Status:** used from 0.14.0. A Play declaration may be needed. **Checked:** 2026-11-29.
+
+**The problem:** from Android 12, apps need a permission to show reminders at an exact time. Without it, Android picks a time within a window.
+
+Measured on the foldable emulator (Android 16):
+
+| | Without the permission | With it |
+|---|---|---|
+| One-minute reminder | Arrived after 105 seconds (45 seconds late) | Arrived 32 ms late |
+| Reminder 3 hours away | 1-hour window | Exact |
+
+**What Google says:**
+- An inexact alarm arrives within an hour of its time, unless Battery Saver, Doze or another battery limit applies. It can then be later ([alarms guide](https://developer.android.com/develop/background-work/services/alarms), updated 2026-10-28). That's why the app says "sometimes by an hour or more".
+- On Android 14 and later, the permission is off by default for new installs of apps that target API 33 or later. It's also off after restoring a backup to a new phone ([Android 14 change](https://developer.android.com/about/versions/14/changes/schedule-exact-alarms)).
+- Turning it off stops the app and cancels its future exact alarms. Android tells the app only when the permission is turned **on** ([alarms guide](https://developer.android.com/develop/background-work/services/alarms)).
+- It's a special access permission: the user turns it on in the phone's settings, not in a pop-up. Explain why first, and keep working without it ([permission reference](https://developer.android.com/reference/android/Manifest.permission#SCHEDULE_EXACT_ALARM), [special permissions](https://developer.android.com/training/permissions/requesting-special)).
+
+**What Google Play says** ([sensitive permissions policy](https://support.google.com/googleplay/android-developer/answer/16558241?hl=en)):
+- **Don't add `USE_EXACT_ALARM`.** It's only for apps whose core function needs exact timing. Google's examples are alarm and timer apps, and calendar apps that show event notifications. Google reviews it and can block the app from being published. OfflineMate is an assistant, so it doesn't clearly fit.
+- `SCHEDULE_EXACT_ALARM` counts as a restricted permission. **Google doesn't clearly say whether it needs a declaration.** Don't assume either way: check App content in Play Console after uploading.
+- No exact-alarm change was found in the [April](https://support.google.com/googleplay/android-developer/answer/16926792?hl=en), [July](https://support.google.com/googleplay/android-developer/answer/17134731?hl=en) or [October](https://support.google.com/googleplay/android-developer/answer/18100766?hl=en) 2026 announcements, the [deadlines](https://support.google.com/googleplay/android-developer/table/12921780?hl=en) or the [policy preview](https://support.google.com/googleplay/android-developer/answer/16909972?hl=en).
+- The Android 16 change pages ([all apps](https://developer.android.com/about/versions/16/behavior-changes-all), [apps targeting 16](https://developer.android.com/about/versions/16/behavior-changes-16)) don't mention alarms. The Android 17 pages ([all apps](https://developer.android.com/about/versions/17/behavior-changes-all), [apps targeting 17](https://developer.android.com/about/versions/17/behavior-changes-17)) mention this permission only for alarm audio.
+
+**What `expo-notifications` does** (from its source, and the [Expo docs](https://docs.expo.dev/versions/v58.0.0/sdk/notifications/)):
+- It uses an exact alarm when the permission is on, and an inexact one when it's off. It decides this when each alarm is set, so turning the permission on doesn't change existing alarms.
+- It saves reminders with their original times, but sets their alarms again only after a restart or an app update. It doesn't do so when the permission changes, after a force stop or when the app opens.
+- **After a restart or an app update, it deletes reminders whose time has passed without showing them.** A one-time reminder missed while the phone is off is lost. This isn't fixed.
+
+**What OfflineMate does:**
+- `modules/reminder-alarms` sets the alarms again at their original times:
+  - when the permission is turned on, even if the app is closed
+  - when the app starts or comes to the front, which also covers a force stop and turning the permission off
+- It reuses each alarm, so there are no duplicates. It must stay native: setting an old "in 20 minutes" reminder again from JavaScript would restart its 20 minutes.
+- It doesn't run Expo's own setup, because that deletes overdue reminders. A reminder that's at least a minute overdue is shown once as "Late reminder", and only then removed (`src/utils/reminder-alarms.ts`).
+- After the first reminder is saved, the app explains the permission and offers **Open settings** or **Not now**. It asks only once. When reminders may be late, each reply says so. **Settings → On-time reminders** opens the switch later.
+- It uses Expo's classes, so check that it still builds, and repeat the device checks below, after every `expo-notifications` update.
+
+**Device checks:** results are in the 0.14.0 section of `CHANGELOG.md`. Repeat these after any reminder change:
+1. Set a reminder with the permission off, then turn it on with the app open and with it closed. The alarm should become exact, at the same time, with no duplicate.
+2. Turn the permission off. Android closes the app and removes its exact alarms. Opening the app should restore them.
+3. Force stop the app, then open it. Its reminders should come back.
+4. Let a reminder pass while its alarm is cancelled, then open the app twice. It should appear only once.
+5. Restart the phone. Reminders should still be set before the app is opened.
+
+`adb shell dumpsys alarm` shows each alarm's time and window (0 means exact). `adb shell cmd appops set --uid com.offlinemate.app SCHEDULE_EXACT_ALARM allow` (or `deny`) switches the permission.
+
+**Still limited:**
+- Reminders can't go off while the permission has been turned off or the app has been force stopped, until the app is opened again.
+- Some phones limit background apps, so even exact alarms could be minutes late. This hasn't been tested on real phones.
+
+## 32-bit Android can't run the AI models
+
+**Status:** 0.14.0 explains the problem and doesn't download or load any models on these phones. **The next release should be 64-bit only.** **Checked:** 2026-11-29.
+
+**The problem:** 0.13.0 was installed as a 32-bit app on at least two phone models, where its AI models can't run. Some phones use 32-bit Android even if their processor is 64-bit, so check the type of install, not the processor.
+
+**Proof:**
+- **Crash reports from 0.13.0:** the Samsung Galaxy J7 Prime2 (Android 9) used `split_config.armeabi_v7a.apk`, and the Stylo AURORA (Android 14) ran a 32-bit process ([crashes 6 and 7](./CRASHES.md#6-crash-while-loading-the-voice-typing-model)). Newer Android versions can be 32-bit too.
+- **ExecuTorch, which runs the AI models, is 64-bit only:** `react-native-executorch` 0.11.1 (used in 0.13.0 and 0.14.0) has files only for `arm64-v8a` and `x86_64`. Its `android/build.gradle.kts` says it supports only those two. Its `ETInstallerUnavailable.kt` is a fallback for "32-bit Android devices".
+- **Our builds include 32-bit:** `app.json` doesn't choose phone types (ABIs), so Expo uses its default: `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` ([`buildArchs`](https://docs.expo.dev/versions/latest/sdk/build-properties/)). Expo, React Native and Whisper include 32-bit files, so Play can offer a 32-bit version even though ExecuTorch is missing from it.
+
+**What 0.14.0 does on Android when ExecuTorch's `isAvailable` is false** (`src/ai/ai-support.ts`, set in `app/_layout.tsx`):
+- Setup, Chat, Settings and Help explain that the assistant can't run and point to the Notes tab (`UnsupportedPhoneNotice`). The message says this is "usually" because of 32-bit Android, because ExecuTorch can also fail to load for other reasons.
+- Chat has no message box, so voice typing isn't loaded either. Earlier chats can still be read.
+- Settings can delete every downloaded chat model, including the selected one. The shared voice typing and notes search files (about 170 MB) stay until the app's storage is cleared or it's uninstalled.
+- The code also blocks model downloads (`model-manager.ts`), loading a chat model (`llm-engine.ts`) and notes search's own 91 MB download (`embeddings.ts`), even if a screen misses the check. Notes use simpler search data instead. **Keep these checks even after going 64-bit only.** If you add another way to download or load a model, check there too.
+- iPhones are never blocked. `tests/unit/unsupported-phone.test.ts` covers this, and its tests fail if one of the three code blocks is removed.
+
+**Emulator tests of this fix (2026-11-29, Android 7.0, 0.14.0 release build with all four phone types):**
+- **32-bit, updated from the old build with the model downloaded:** all four screens showed the explanation and no downloads, Whisper didn't load, and the selected model (623 MB) could be deleted.
+- **32-bit, new user:** setup went to Notes. After a restart and saving a note, nothing had been downloaded and neither ExecuTorch nor Whisper had tried to load a model.
+- **64-bit:** chat, model choices and Whisper still worked. There were no crashes on either emulator.
+- **32-bit ARM, on a real phone (Galaxy S23 Ultra, Android 17):** the same 0.14.0 release build was installed as 32-bit (`armeabi-v7a`), then as 64-bit again. On 32-bit, Chat and Settings showed the explanation. Chat had no message box or mic, and Settings offered to delete the models but not to download any. Neither ExecuTorch nor Whisper loaded in any of 4 starts. Before and after, the 64-bit version had no notice, and both libraries loaded. There were no crashes or fatal errors. Help, Setup, Notes and deleting a model weren't tested on this phone.
+- The delete message changed after the emulator tests, so on 32-bit it no longer talks about downloading the model again. Only unit tests cover that change.
+
+**What happened before the fix** (tested on a 32-bit x86 emulator, not on a 32-bit phone; photos weren't tested):
+- The app opens. ExecuTorch's `isAvailable` value is false there (from its code), but **OfflineMate never checks it**.
+- Setup shows "Recommended for your phone: Light · 795 MB". It downloads everything and says "Downloaded and ready to use", but the model can't run.
+- **Nothing sent in Chat works, including reminders and notes**, because Chat loads the model before it does anything else. ExecuTorch fails with `TypeError: undefined is not a function`. The app catches this and suggests downloading the model again or choosing a smaller size. **Neither can work**, and downloading it again wastes hundreds of MB.
+- Saving a note in the Notes tab works, but its AI model can't load. The code uses a simpler backup for its search data.
+- Whisper still loads for voice typing. Crash 6 happened while it was loading on an ARM phone.
+
+**Emulator tests before the fix (2026-11-29):** Android 7.0 (API 24), 0.14.0 release build from commit `8f335a4` with all four phone types, Light (LFM 2.5 VL 450M). Both emulators had 3 GB RAM and used the same APK. In that APK, ExecuTorch was only in the `arm64-v8a` and `x86_64` folders, while Whisper and React Native were in all four.
+
+| | 32-bit (`x86`) | 64-bit (`x86_64`) |
+|---|---|---|
+| Opens and downloads the model | Yes | Yes |
+| "What is the capital of France?" | "The Light assistant couldn't start" | "The capital of France is Paris." |
+| Add a note in Chat | Same error | Saved, with search data from the AI model |
+| Search notes in Chat | Same error | Found the note |
+| Set a reminder in Chat | Same error | Set (we didn't wait for it to go off) |
+| Whisper loads | Yes (`librnwhisper.so`) | Yes (`librnwhisper_x86_64.so`) |
+| 10 pairs of quick mic presses (no sound input) | No crash | No crash |
+| Crashes | None | None |
+
+The 32-bit emulator also got through saving a note in the Notes tab, leaving and returning to the app, and five restarts. **This reproduces the missing AI library, not crash 6:** x86 uses a different Whisper library from 32-bit ARM phones (`librnwhisper_vfpv4.so`).
+
+**Options:**
+1. **Build only for 64-bit (planned for the release after 0.14.0).** Add `"android": { "buildArchs": ["arm64-v8a", "x86_64"] }` to `expo-build-properties` in `app.json`. Keep `x86_64` for emulators and Intel Chromebooks. Then check the `.aab`: every folder under `base/lib/` should be `arm64-v8a` or `x86_64`.
+   - Google requires a 64-bit version for each 32-bit type an app includes, but doesn't require 32-bit files ([64-bit requirement](https://developer.android.com/google/play/requirements/64-bit)). Our reading is that a 64-bit-only app meets this rule. The page doesn't say so directly.
+   - We expect Play not to offer the new version to phones that only support 32-bit. **The Google pages we checked don't say this, or what happens to people who already have the app.** They may keep the old version and its bugs. After uploading, and before publishing, compare the supported devices in Play Console with the previous release.
+2. **Check in the app as well (done in 0.14.0).** See above. This helps if an unsupported version gets installed, but **people on 0.13.0 only get it if they can update**. With option 1, Play may not offer them the update.
+3. **Exclude phone models in Play Console.** This isn't enough. Exclusions are by model, or by rules for RAM or chip, and apply to the whole app. Excluded phones can't find or install it ([device catalog](https://support.google.com/googleplay/android-developer/answer/7353455?hl=en)). The page doesn't mention excluding 32-bit phones, and some models might have both 32-bit and 64-bit versions.
+
+**Order:** 0.14.0 has option 2 and still includes 32-bit, so people on those phones can get the message when they update. Option 1 comes in the next release. The website, README and Play listing text now say that 64-bit Android is needed. **The listing in Play Console has to be updated by hand** from `assets/play-store-listing/listing.md`.
+
+**Check next:**
+- **32-bit ARM:** the fix was tested on an S23 Ultra running the 32-bit version (see above), but not on a phone with only 32-bit Android, such as the J7 Prime2. Crash 6 itself wasn't reproduced on ARM. To repeat the test on a 64-bit phone that also runs 32-bit apps (`ro.product.cpu.abilist32` isn't empty), use an APK with all four phone types and run `adb install -r --abi armeabi-v7a <apk>`. Check `primaryCpuAbi` in `adb shell dumpsys package com.offlinemate.app`. **Always switch back afterwards** with `--abi arm64-v8a`. An x86 image that can run ARM apps isn't the same as a phone, so no crash there wouldn't prove that crash 6 is fixed. Google's Android 9 (API 28) `google_apis` x86 image needs `android-sdk-arm-dbt-license`, which a person has to read and accept. The Android 11 (API 30) one uses the standard `android-sdk-license`, and Google says [Android 11 images can run ARM apps](https://android-developers.googleblog.com/2020/03/run-arm-apps-on-android-emulator.html). That page doesn't say whether this includes 32-bit ARM. We haven't tried either image.
+- **Android 7 (API 24 and 25):** ExecuTorch's `android/build.gradle.kts` says its native files are built for **API 26 (Android 8)**, and that older versions aren't "guaranteed" to load them. On the 64-bit Android 7.0 emulator, they loaded and the tests in the table worked. That's one x86 emulator and one model, and it doesn't cover Android 7 phones, which use ARM. Building only for 64-bit doesn't change this. **Decide whether to keep supporting Android 7 or raise the minimum to API 26.**
+- **Android versions:** ExecuTorch's [getting started page](https://docs.swmansion.com/react-native-executorch/docs/fundamentals/getting-started) says "Android 13+" and `minSdkVersion` 26 or higher. These don't match: API 26 is Android 8, and Android 13 is API 33. OfflineMate's minimum is API 24, which is lower than both. Check what the library really needs before changing our minimum. This is a separate question from 32-bit.
+- In Play Console, check how many installs are 32-bit, and whether other crash reports are too. Look for `armeabi-v7a`, `/system/lib/` or `dalvik-cache/arm`.
+- Repeat this check after every `react-native-executorch` or Whisper update. Our usual local builds use only 64-bit, so they can't show this problem. To test 32-bit, build with `-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64` and use an x86 (not x86_64) emulator. Check it with `adb shell getprop ro.product.cpu.abilist`.
+
+## Contacts policy from API 37
+
+**Status:** doesn't apply yet. OfflineMate targets API 36. **Checked:** 2026-11-29.
+
+- From 2027-01-27, apps that **target API 37 or later** can use `READ_CONTACTS` only if the Android Contact Picker isn't enough for a core feature. They also need a declaration ([policy preview](https://support.google.com/googleplay/android-developer/answer/16909972?hl=en), [contacts policy](https://support.google.com/googleplay/android-developer/answer/16935362?hl=en)).
+- Play has required API 36 since 2026-08-31 ([target SDK rules](https://developer.android.com/google/play/requirements/target-sdk)).
+- **Before moving to API 37:** decide whether "What's Sarah's number?" can use the picker, or whether looking up a name needs `READ_CONTACTS`. If it does, prepare the declaration. Check the target SDK deadlines before every release.
+
+## Model downloads in the background
+
+**Status:** working. **The Play declaration still has to be done** ([steps](#how-to-complete-the-foreground-service-declaration)). **Checked:** 2026-11-29.
+
+- Android can stop a download soon after the user leaves the app. `modules/download-keepalive` keeps it going with a foreground service (`FOREGROUND_SERVICE_DATA_SYNC`), a notification and a wake lock (`WAKE_LOCK`). It stops when the download finishes, fails or is cancelled.
+- **What starts it:** model and voice typing downloads start when the user taps **Download** (or **Try again** or **Re-download**). There's one exception: if an older install is missing its small tokenizer files, sending a chat message downloads them. They show the same progress screen, with Cancel. Downloads ExecuTorch runs itself don't use the service. If this changes, update the answers below.
+- Android can still stop a download, so the app says it "may" stop.
+- **Time limit:** Android 15 and later allow `dataSync` services 6 hours in 24 hours, and the app then has to stop the service. Ours does, in `onTimeout` ([time limits](https://developer.android.com/develop/background-work/services/fgs/timeout)). Bringing the app to the front resets the limit.
+- **Google recommends something else for this:** a user-initiated data transfer (UIDT) job instead of `dataSync`, when the user starts a network transfer ([Play requirements](https://support.google.com/googleplay/android-developer/answer/13392821?hl=en)). The pages we checked don't say `dataSync` is banned or being removed for this, but a reviewer could ask why we use it. UIDT jobs need Android 14 or later, so older versions would still need another way ([UIDT guide](https://developer.android.com/develop/background-work/background-tasks/uidt)). We haven't switched. If Google rejects the declaration, start there.
+- The [policy preview](https://support.google.com/googleplay/android-developer/answer/16965181?hl=en) removes geofencing as a foreground service use from 2027-01-27. It lists no change for `dataSync`.
+
+### How to complete the foreground service declaration
+
+Google requires a declaration for each foreground service type used by apps that target Android 14 or later ([requirements](https://support.google.com/googleplay/android-developer/answer/13392821?hl=en), [policy](https://support.google.com/googleplay/android-developer/answer/13315670?hl=en)). Only someone with access to the Play Console account can do this.
+
+**The video:** [foreground-service-download.mp4](./deployment/media/foreground-service-download.mp4) is a real download on the Pixel emulator (0.14.0, 85 seconds, no sound). It shows the user starting it, switching apps, the notification's progress, returning to the app and cancelling. Record it again if these screens change.
+
+1. **Upload the video and copy its link.** The form asks for a link. Google's foreground service page doesn't say where to host it. For its other permission form, Google prefers YouTube and also accepts a cloud storage link to an mp4 ([that form](https://support.google.com/googleplay/android-developer/answer/9214102?hl=en)). We suggest YouTube, set to **Unlisted**, not Private. Open the link in a private browser window to check that it plays without signing in.
+2. **Upload the app bundle (`.aab`) to a release, but don't send it for review yet.** Google doesn't say whether the declaration appears before a bundle with the permission is uploaded. If it isn't in App content yet, uploading the bundle should make it appear. Internal testing is a good place to start. Use the release `.aab`, not the local test APK.
+3. **Open OfflineMate in Play Console and go to App content.** Google's pages give two paths: **Monitor and improve → App content**, and **Monitor and improve → Policy and programs → App content** ([App content help](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en)). If you can't see either, search Play Console for "App content".
+4. **Find the foreground service declaration.** Look under **Needs attention** and choose **Start declaration**. If it was done before, look under **Actioned** and choose **Manage**. Play Console may also show a link to it on the release page. The exact names may be different.
+5. **Find the data sync type** (`FOREGROUND_SERVICE_DATA_SYNC`). Choose **Network transfer: Upload or download**, or the closest wording. Don't choose backup and restore, or local processing. If another foreground service type is listed, stop and find out which library added it.
+6. **Paste the answers below** and add the video link.
+7. **Read everything once more, save, and submit it** if there's a button for that. Check that **Needs attention** no longer lists it, then finish the release. Check **Publishing overview** too, in case the changes still have to be sent for review.
+8. **Write down the result** (the date, version and Google's reply) under **Declaration history**.
+
+Google's foreground service page doesn't say how long the video can be, how long the review takes or whether each update needs a new declaration. Check App content again before every release, and update the declaration if the way the service is used changes.
+
+#### Answers to paste
+
+If a field has a character limit, keep the first sentences.
+
+**What does the app use it for?**
+
+> OfflineMate is an AI assistant that runs on the user's phone, so it needs to download AI model files before it can answer. These files can be several hundred MB to several GB. The user chooses a model and taps Download. Voice typing files also download after the user taps Download. The service keeps the download going if the user switches apps or turns off the screen. A notification shows its progress, and tapping it opens the app. The user can stop it at any time with Cancel download in the app. The service stops when the download finishes, fails or is cancelled. In one case, if small support files are missing from an older installation, they download when the user sends a chat message, with the same progress screen and Cancel button. The service isn't used for ads, analytics or regular background syncing, and doesn't start when the phone starts.
+
+**What happens if the task doesn't start right away?**
+
+> The user has just asked for the download and is waiting for it. A new user can't use the AI assistant until its model is downloaded. If the download is delayed, the assistant isn't ready and it looks as if the Download button didn't work.
+
+**What happens if the task is interrupted?**
+
+> These downloads are large and can take many minutes. If the system interrupts one, it stops and the assistant isn't ready when the user expects it. They may have to return to the app and start the download again, which can take more time and may use more data.
+
+**Video link**
+
+> The YouTube link from step 1.
+
+**If Google asks for a description of the video**
+
+> The user opens OfflineMate, goes to Settings, chooses a model, taps Download now and confirms with Download. The user then opens another app. The download continues, and its notification shows the progress. The user taps the notification to return to OfflineMate, then taps Cancel download. The download stops and its notification disappears.
+
+**Before you submit, know this:** the progress screen in the video says "The download may stop if you switch to another app". That's true, because Android can still stop it, but a reviewer may ask about it. If they do, say the service makes this less likely but can't prevent it on every phone.
+
+#### Declaration history
+
+| Date | Version | Result |
+|---|---|---|
+| Not submitted yet | 0.14.0 | |
+
+## `expo-file-system` stays at 58.0.14
+
+**Status:** waiting for a fixed version.
+
+- 58.0.15 closes the iOS app as soon as a model download starts (see [the crash log](./CRASHES.md#found-in-testing)). Opening the app or chatting doesn't show the problem.
+- The pin is in three places in `package.json`: the dependency, `overrides` (so `expo` doesn't install its own copy) and `expo.install.exclude`.
+- 58.0.14 doesn't have 58.0.15's other fixes, including the one that tells iOS when background downloads finish.
+- **Before removing the pin:** start a real model download on iOS, send the app to the background and let the download finish. Then remove the pin from all three places.
+
+## Expo version checks in CI
+
+**Status:** set up on purpose.
+
+- Expo releases updates often, which made CI fail without any code change. CI and the Android release workflow set `EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK=1`. Other Expo Doctor problems still fail the run.
+- A separate `expo install --check` step only warns. Read its warnings before a release.
+
+## Android's Clock has no date
+
+**Status:** handled in 0.14.0.
+
+- Apps can give Android's Clock only a time, so a one-time alarm rings the next time it comes round. At 4 AM, "wake me at 6:30 tomorrow" was set for that same morning.
+- If the alarm would ring on the wrong day, the app doesn't set it and explains what to do instead. Replies always say the day (`src/tools/alarm-tool.ts`, `src/tools/alarm-parser.ts`).
+
+## Two Gemma 4 E2B models share a file name
+
+**Status:** handled in 0.14.0.
+
+- The text and photo versions are published with the same file name, so one could replace the other. The photo version is now stored separately (`separateGemmaPhotoModel` in `src/ai/model-manager.ts`).
+- When adding a model, check that its file names aren't already used.
+
+## Patched and adjusted libraries
+
+| Library | What we change | When updating |
+|---|---|---|
+| `@fugood/react-native-audio-pcm-stream` 1.1.4 | A patch gives each recording its own recorder ([crash 2](./CRASHES.md#2-voice-recorder-released-twice)) | Check that the new version has the fix, or update the patch |
+| `react-native-keyboard-controller` 1.22.7 | A patch removes the old `package` name from its Android manifest and renames two method parameters to match Android's | Check whether the patch is still needed |
+| OpenMP in `react-native-executorch` | `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` ([crash 3](./CRASHES.md#3-openmp-stopped-the-app-on-a-chromebook)) | Keep it until a Chromebook works without it. Emulators don't have this crash |
+
+## Google Play warnings
+
+These come from the 0.8.1 changelog and **weren't checked again** on 2026-11-29. Check them after the next upload.
+
+| Warning | Status |
+|---|---|
+| Edge-to-edge uses old Android calls | Open in 0.8.1. The calls come from React Native, Expo and other libraries, not from OfflineMate's code |
+| Resizing and rotation limits | Solved in 0.8.1: the manifest no longer locks the app to portrait |
+| 16 KB memory pages | Solved in 0.8.1 by removing `vec.so`, the only library that wasn't ready. Check native libraries again after updates |

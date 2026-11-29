@@ -34,6 +34,25 @@ If intent is ambiguous, ask one direct question before building:
 - Use the next version after the latest released one (patch for dependency/tooling-only changes, minor for features), and keep it in sync with `version` in `app.json`.
 - Record unresolved limitations (blocked upgrades, allowlisted advisories, toolchain requirements) under a `### Known issues` subsection of that version.
 
+## Known Problems Rule
+
+Two documents record problems that have come up before:
+
+- `docs/CRASHES.md`: every known crash and ANR, with its trace, cause, fix and status.
+- `docs/PLATFORM_ISSUES.md`: Android, iOS, Google Play, Expo and library limits (such as `SCHEDULE_EXACT_ALARM`), with links, and checks to do before each release.
+
+**Read both** before working on crashes or ANRs, permissions, reminders or alarms, downloads, contacts, model loading, voice input, native modules or patches. Also read them before updating packages, Expo, the target SDK or the Android/iOS version, and before a release.
+
+**Keep them up to date in the same change:**
+
+- When the user reports a crash or ANR, add it to `docs/CRASHES.md`, even if the cause isn't known or it has been reported before.
+- When a platform, store or library limit affects the app, add it to `docs/PLATFORM_ISSUES.md` with its links, the date checked and what to check next.
+- Policies change. Open the official links again before relying on an entry.
+- Don't call a crash fix confirmed until a released version with the fix is in use and the crash hasn't come back there. Check which version a fix is in before saying so.
+- Never add Play Console links, developer account IDs or personal details.
+
+**Privacy:** when permissions or the way the app handles data change, check `docs/legal/privacy-policy.md`, `website/privacy.html`, `website/settings.html`, the text in the app's Settings and Play's Data safety answers together. If the privacy policy changes, update its effective date and app version.
+
 ## Response Rule After Build
 
 After build completion, always state:
