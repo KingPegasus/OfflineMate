@@ -15,6 +15,7 @@ import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { aiModelsSupported } from "@/ai/ai-support";
 import { StreamingText } from "@/components/StreamingText";
 import { useBreakpoint, useHingeSplit } from "@/hooks/useBreakpoint";
+import { useChatScroll } from "@/hooks/useChatScroll";
 import { useLLMChat } from "@/hooks/useLLMChat";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -30,6 +31,9 @@ import { CHAT_MAX_WIDTH, LIST_PANE_WIDTH } from "@/utils/layout";
 
 /** In tabletop posture the bottom half only needs room for the composer. */
 const TABLETOP_MIN_PANE = 120;
+
+/** Space below the last message. */
+const MESSAGES_PADDING = 12;
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -73,6 +77,7 @@ export default function ChatScreen() {
     isLoading,
     error,
   } = useLLMChat();
+  const activeConversationId = useChatStore((s) => s.activeConversationId);
   const errorTier = useChatStore((s) => s.errorTier);
   const errorKind = useChatStore((s) => s.errorKind);
   const selectedTier = useSettingsStore((s) => s.selectedTier);
@@ -181,6 +186,12 @@ export default function ChatScreen() {
   const canChat = aiModelsSupported();
   const showSuggestions = canChat && messages.length === 0 && !isLoading && !streamingResponse && !error;
 
+  const { scrollRef, scrollProps, keyboardHeight, goToEnd } = useChatScroll(
+    activeConversationId,
+    [messages.length, streamingResponse.length, streamingThinking.length, isLoading, error ?? ""].join("|"),
+    messages.length === 0 && !isLoading && !error,
+  );
+
   return (
     // The header already covers the status bar; padding the top again left an empty band above the chat.
     <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
@@ -196,12 +207,19 @@ export default function ChatScreen() {
           onLayout={onTabletopLayout}
         >
           <ScrollView
+            ref={scrollRef}
+            {...scrollProps}
             style={styles.messages}
             keyboardShouldPersistTaps="handled"
             // Swiping the conversation down hides the keyboard. On iPhone there's no back button, and the open
             // keyboard covers the tab bar; tapping empty space was the only way to close it.
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            contentContainerStyle={[styles.messagesContent, column]}
+            contentContainerStyle={[
+              styles.messagesContent,
+              column,
+              // Otherwise the message box and keyboard cover the newest messages.
+              { paddingBottom: MESSAGES_PADDING + keyboardHeight },
+            ]}
           >
             {canChat ? (
               <ChatModelBadge
@@ -281,6 +299,7 @@ export default function ChatScreen() {
               onSend={() => {
                 if (!canSubmit) return;
                 resetLiveThinkingOverride();
+                goToEnd();
                 void sendMessage(prompt.trim(), pendingImageUri ? { imageUri: pendingImageUri } : undefined);
                 setPrompt("");
                 setPendingImageUri(null);
@@ -352,5 +371,5 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   headerBtnText: { color: "#111827", fontWeight: "700", fontSize: 13 },
-  messagesContent: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  messagesContent: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 12 },
 });
