@@ -14,7 +14,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 
 | Check | Why |
 |---|---|
-| **Foreground service:** declare `FOREGROUND_SERVICE_DATA_SYNC` in Play Console before uploading | [Model downloads](#model-downloads-in-the-background) |
+| **Foreground service:** complete or check the declaration before sending the release for review | [Steps and answers](#how-to-complete-the-foreground-service-declaration) |
 | **Exact alarms:** after uploading, see whether App content asks for a declaration | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-stays-at-58014) |
@@ -84,11 +84,63 @@ Measured on the foldable emulator (Android 16):
 
 ## Model downloads in the background
 
-**Status:** working. **The Play declaration still has to be done.**
+**Status:** working. **The Play declaration still has to be done** ([steps](#how-to-complete-the-foreground-service-declaration)). **Checked:** 2026-11-29.
 
-- Android can stop a download soon after the user leaves the app. `modules/download-keepalive` keeps it going with a foreground service (`FOREGROUND_SERVICE_DATA_SYNC`), a notification and a wake lock (`WAKE_LOCK`). It runs only during downloads the user starts.
-- In Play Console, go to **App content → Foreground service permissions** and declare it before uploading. Play asks for a short video of starting a download and switching apps.
+- Android can stop a download soon after the user leaves the app. `modules/download-keepalive` keeps it going with a foreground service (`FOREGROUND_SERVICE_DATA_SYNC`), a notification and a wake lock (`WAKE_LOCK`). It stops when the download finishes, fails or is cancelled.
+- **What starts it:** model and voice typing downloads start when the user taps **Download** (or **Try again** or **Re-download**). There's one exception: if an older install is missing its small tokenizer files, sending a chat message downloads them. They show the same progress screen, with Cancel. Downloads ExecuTorch runs itself don't use the service. If this changes, update the answers below.
 - Android can still stop a download, so the app says it "may" stop.
+- **Time limit:** Android 15 and later allow `dataSync` services 6 hours in 24 hours, and the app then has to stop the service. Ours does, in `onTimeout` ([time limits](https://developer.android.com/develop/background-work/services/fgs/timeout)). Bringing the app to the front resets the limit.
+- **Google recommends something else for this:** a user-initiated data transfer (UIDT) job instead of `dataSync`, when the user starts a network transfer ([Play requirements](https://support.google.com/googleplay/android-developer/answer/13392821?hl=en)). The pages we checked don't say `dataSync` is banned or being removed for this, but a reviewer could ask why we use it. UIDT jobs need Android 14 or later, so older versions would still need another way ([UIDT guide](https://developer.android.com/develop/background-work/background-tasks/uidt)). We haven't switched. If Google rejects the declaration, start there.
+- The [policy preview](https://support.google.com/googleplay/android-developer/answer/16965181?hl=en) removes geofencing as a foreground service use from 2027-01-27. It lists no change for `dataSync`.
+
+### How to complete the foreground service declaration
+
+Google requires a declaration for each foreground service type used by apps that target Android 14 or later ([requirements](https://support.google.com/googleplay/android-developer/answer/13392821?hl=en), [policy](https://support.google.com/googleplay/android-developer/answer/13315670?hl=en)). Only someone with access to the Play Console account can do this.
+
+**The video:** [foreground-service-download.mp4](./deployment/media/foreground-service-download.mp4) is a real download on the Pixel emulator (0.14.0, 85 seconds, no sound). It shows the user starting it, switching apps, the notification's progress, returning to the app and cancelling. Record it again if these screens change.
+
+1. **Upload the video and copy its link.** The form asks for a link. Google's foreground service page doesn't say where to host it. For its other permission form, Google prefers YouTube and also accepts a cloud storage link to an mp4 ([that form](https://support.google.com/googleplay/android-developer/answer/9214102?hl=en)). We suggest YouTube, set to **Unlisted**, not Private. Open the link in a private browser window to check that it plays without signing in.
+2. **Upload the app bundle (`.aab`) to a release, but don't send it for review yet.** Google doesn't say whether the declaration appears before a bundle with the permission is uploaded. If it isn't in App content yet, uploading the bundle should make it appear. Internal testing is a good place to start. Use the release `.aab`, not the local test APK.
+3. **Open OfflineMate in Play Console and go to App content.** Google's pages give two paths: **Monitor and improve → App content**, and **Monitor and improve → Policy and programs → App content** ([App content help](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en)). If you can't see either, search Play Console for "App content".
+4. **Find the foreground service declaration.** Look under **Needs attention** and choose **Start declaration**. If it was done before, look under **Actioned** and choose **Manage**. Play Console may also show a link to it on the release page. The exact names may be different.
+5. **Find the data sync type** (`FOREGROUND_SERVICE_DATA_SYNC`). Choose **Network transfer: Upload or download**, or the closest wording. Don't choose backup and restore, or local processing. If another foreground service type is listed, stop and find out which library added it.
+6. **Paste the answers below** and add the video link.
+7. **Read everything once more, save, and submit it** if there's a button for that. Check that **Needs attention** no longer lists it, then finish the release. Check **Publishing overview** too, in case the changes still have to be sent for review.
+8. **Write down the result** (the date, version and Google's reply) under **Declaration history**.
+
+Google's foreground service page doesn't say how long the video can be, how long the review takes or whether each update needs a new declaration. Check App content again before every release, and update the declaration if the way the service is used changes.
+
+#### Answers to paste
+
+If a field has a character limit, keep the first sentences.
+
+**What does the app use it for?**
+
+> OfflineMate is an AI assistant that runs on the user's phone, so it needs to download AI model files before it can answer. These files can be several hundred MB to several GB. The user chooses a model and taps Download. Voice typing files also download after the user taps Download. The service keeps the download going if the user switches apps or turns off the screen. A notification shows its progress, and tapping it opens the app. The user can stop it at any time with Cancel download in the app. The service stops when the download finishes, fails or is cancelled. In one case, if small support files are missing from an older installation, they download when the user sends a chat message, with the same progress screen and Cancel button. The service isn't used for ads, analytics or regular background syncing, and doesn't start when the phone starts.
+
+**What happens if the task doesn't start right away?**
+
+> The user has just asked for the download and is waiting for it. A new user can't use the AI assistant until its model is downloaded. If the download is delayed, the assistant isn't ready and it looks as if the Download button didn't work.
+
+**What happens if the task is interrupted?**
+
+> These downloads are large and can take many minutes. If the system interrupts one, it stops and the assistant isn't ready when the user expects it. They may have to return to the app and start the download again, which can take more time and may use more data.
+
+**Video link**
+
+> The YouTube link from step 1.
+
+**If Google asks for a description of the video**
+
+> The user opens OfflineMate, goes to Settings, chooses a model, taps Download now and confirms with Download. The user then opens another app. The download continues, and its notification shows the progress. The user taps the notification to return to OfflineMate, then taps Cancel download. The download stops and its notification disappears.
+
+**Before you submit, know this:** the progress screen in the video says "The download may stop if you switch to another app". That's true, because Android can still stop it, but a reviewer may ask about it. If they do, say the service makes this less likely but can't prevent it on every phone.
+
+#### Declaration history
+
+| Date | Version | Result |
+|---|---|---|
+| Not submitted yet | 0.14.0 | |
 
 ## `expo-file-system` stays at 58.0.14
 
