@@ -19,7 +19,7 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 | # | What happened | Device | App | Status |
 |---|---|---|---|---|
 | 1 | Model freed while a reply was being written | Kyocera URBANO V04, Samsung Galaxy A50 | 0.12.0 | Fixed in 0.14.0, not confirmed |
-| 2 | Voice recorder released twice | Xiaomi Mi A3 | 0.12.0 | Fixed in 0.14.0, not confirmed |
+| 2 | Voice recorder released twice | Xiaomi Mi A3, LGE K51 | 0.12.0, 0.13.0 | Fixed in 0.14.0, not confirmed |
 | 3 | OpenMP stopped the app on a Chromebook (2 crashes) | Google Intel Jasper Lake Chromebook | 0.12.0 | Fixed in **0.13.0**, not confirmed |
 | 4 | App closed while switching tabs | Redmi Note 14 Pro+ | 0.11.0 | Cause not known |
 | 5 | JavaScript error closed the app; the error message is missing | Samsung Galaxy J7 Prime2 | 0.13.0 | Open, cause not known |
@@ -50,13 +50,14 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 | Device | Android | App | Reported | Happened |
 |---|---|---|---|---|
 | Xiaomi Mi A3 | 11 (SDK 30) | 0.12.0 | 2026-11-27 | About 3 days earlier |
+| LGE K51 | 12 (SDK 31) | 0.13.0 (version code 18) | 2026-11-29 | About 7 hours earlier |
 
-- **Trace:** `NullPointerException` on `AudioRecord.release()` at `RNLiveAudioStreamModule.java:115`.
+- **Trace:** `NullPointerException` on `AudioRecord.release()` at `RNLiveAudioStreamModule.java:115`. Both reports have the same error on the same line. The LGE K51 report doesn't show whether the app was 32-bit or 64-bit.
 - **Cause:** recordings shared one recorder. Holding the mic again right after letting go started a second recording on it. When the first one ended, it released and cleared the recorder, and the second one crashed.
 - **Fix (0.14.0):** each recording has its own recorder (`patches/@fugood+react-native-audio-pcm-stream+1.1.4.patch`).
 - **Tests:** two quick holds on the mic on the phone, tablet and foldable emulators, with no crash. Emulators have no microphone input, so this wasn't tested with real speech.
 - **See also:** [crash 7](#7-crash-while-reading-from-the-microphone), which is likely caused by the same shared recorder.
-- **Status:** fixed, not confirmed. When updating that library, check that the new version has the fix or update the patch.
+- **Status:** fixed, not confirmed. **0.13.0 doesn't have the patch** (checked in commit `4f74cc7`), so the LGE K51 crash doesn't mean the fix failed. More reports from 0.13.0 and earlier are possible. If it happens in 0.14.0 or later, the fix didn't work. When updating that library, check that the new version has the fix or update the patch.
 
 ### 3. OpenMP stopped the app on a Chromebook
 
