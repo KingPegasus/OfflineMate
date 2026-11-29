@@ -19,6 +19,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-stays-at-58014) |
 | **Target SDK:** read the Contacts policy before moving to API 37 | [Contacts](#contacts-policy-from-api-37) |
+| **32-bit phones:** decide how to handle them, and check which phone types (ABIs) the app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
 | **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
 | **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
 
@@ -73,6 +74,36 @@ Measured on the foldable emulator (Android 16):
 **Still limited:**
 - Reminders can't go off while the permission has been turned off or the app has been force stopped, until the app is opened again.
 - Some phones limit background apps, so even exact alarms could be minutes late. This hasn't been tested on real phones.
+
+## 32-bit Android can't run the AI models
+
+**Status:** open, **not fixed in 0.14.0**. Needs a decision. **Checked:** 2026-11-29.
+
+**The problem:** 0.13.0 was installed as a 32-bit app on at least two phone models, where its AI models can't run. Some phones use 32-bit Android even if their processor is 64-bit, so check the type of install, not the processor.
+
+**Proof:**
+- **Crash reports from 0.13.0:** the Samsung Galaxy J7 Prime2 (Android 9) used `split_config.armeabi_v7a.apk`, and the Stylo AURORA (Android 14) ran a 32-bit process ([crashes 6 and 7](./CRASHES.md#6-crash-while-loading-the-voice-typing-model)). Newer Android versions can be 32-bit too.
+- **ExecuTorch, which runs the AI models, is 64-bit only:** `react-native-executorch` 0.11.1 (used in 0.13.0 and 0.14.0) has files only for `arm64-v8a` and `x86_64`. Its `android/build.gradle.kts` says it supports only those two. Its `ETInstallerUnavailable.kt` is a fallback for "32-bit Android devices".
+- **Our builds include 32-bit:** `app.json` doesn't choose phone types (ABIs), so Expo uses its default: `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` ([`buildArchs`](https://docs.expo.dev/versions/latest/sdk/build-properties/)). Expo, React Native and Whisper include 32-bit files, so Play can offer a 32-bit version even though ExecuTorch is missing from it.
+
+**What happens on these phones** (from the code; not tested on a 32-bit phone):
+- ExecuTorch's fallback lets the app open, but its `isAvailable` value is false. **OfflineMate never checks it**, so someone can still download a model of several hundred MB or more that can't run.
+- AI replies, photo questions and the part of notes search that uses an AI model can't work. Tools that don't need a model might still work.
+- Voice typing uses Whisper, which does support 32-bit. It can still load, and crash 6 happened while it was loading.
+
+**Options** (nothing has been changed yet):
+1. **Build only for 64-bit (recommended).** Add `"android": { "buildArchs": ["arm64-v8a", "x86_64"] }` to `expo-build-properties` in `app.json`. Keep `x86_64` for emulators and Intel Chromebooks. Then check the `.aab`: every folder under `base/lib/` should be `arm64-v8a` or `x86_64`.
+   - Google requires a 64-bit version for each 32-bit type an app includes, but doesn't require 32-bit files ([64-bit requirement](https://developer.android.com/google/play/requirements/64-bit)). Our reading is that a 64-bit-only app meets this rule. The page doesn't say so directly.
+   - We expect Play not to offer the new version to phones that only support 32-bit. **The Google pages we checked don't say this, or what happens to people who already have the app.** They may keep the old version and its bugs. After uploading, and before publishing, compare the supported devices in Play Console with the previous release.
+2. **Check in the app as well (recommended).** If `isAvailable` is false, explain that this phone can't run the AI models, before offering a download. Don't load Whisper early either. This helps if an unsupported version gets installed, but **people on 0.13.0 only get it if they can update**. With option 1, Play may not offer them the update.
+3. **Exclude phone models in Play Console.** This isn't enough. Exclusions are by model, or by rules for RAM or chip, and apply to the whole app. Excluded phones can't find or install it ([device catalog](https://support.google.com/googleplay/android-developer/answer/7353455?hl=en)). The page doesn't mention excluding 32-bit phones, and some models might have both 32-bit and 64-bit versions.
+
+**If people on 32-bit need to see the message:** they need a 32-bit release with option 2 first. Use option 1 in a later release.
+
+**Check next:**
+- **Android versions:** ExecuTorch's [getting started page](https://docs.swmansion.com/react-native-executorch/docs/fundamentals/getting-started) says "Android 13+" and `minSdkVersion` 26 or higher. These don't match: API 26 is Android 8, and Android 13 is API 33. OfflineMate's minimum is API 24, which is lower than both. Check what the library really needs before changing our minimum. This is a separate question from 32-bit.
+- In Play Console, check how many installs are 32-bit, and whether other crash reports are too. Look for `armeabi-v7a`, `/system/lib/` or `dalvik-cache/arm`.
+- Repeat this check after every `react-native-executorch` or Whisper update. Our local builds use only 64-bit, so they can't show this problem.
 
 ## Contacts policy from API 37
 

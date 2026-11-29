@@ -23,6 +23,10 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 | 3 | OpenMP stopped the app on a Chromebook (2 crashes) | Google Intel Jasper Lake Chromebook | 0.12.0 | Fixed in **0.13.0**, not confirmed |
 | 4 | App closed while switching tabs | Redmi Note 14 Pro+ | 0.11.0 | Cause not known |
 | 5 | JavaScript error closed the app; the error message is missing | Samsung Galaxy J7 Prime2 | 0.13.0 | Open, cause not known |
+| 6 | Crash while loading the voice typing model (32-bit app) | Samsung Galaxy J7 Prime2 | 0.13.0 | Open, cause not known |
+| 7 | Crash while reading from the microphone (32-bit app) | Stylo AURORA | 0.13.0 | Likely fixed in 0.14.0, not confirmed |
+
+**Crashes 6 and 7 came from 32-bit installs.** The AI models can't run there, which isn't fixed. See [32-bit Android](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models).
 
 **ANRs:** none reported as of 2026-11-29. Only reports passed on by the maintainer are listed. Play Console wasn't checked directly, so check it before each release.
 
@@ -51,6 +55,7 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 - **Cause:** recordings shared one recorder. Holding the mic again right after letting go started a second recording on it. When the first one ended, it released and cleared the recorder, and the second one crashed.
 - **Fix (0.14.0):** each recording has its own recorder (`patches/@fugood+react-native-audio-pcm-stream+1.1.4.patch`).
 - **Tests:** two quick holds on the mic on the phone, tablet and foldable emulators, with no crash. Emulators have no microphone input, so this wasn't tested with real speech.
+- **See also:** [crash 7](#7-crash-while-reading-from-the-microphone), which is likely caused by the same shared recorder.
 - **Status:** fixed, not confirmed. When updating that library, check that the new version has the fix or update the patch.
 
 ### 3. OpenMP stopped the app on a Chromebook
@@ -87,6 +92,7 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 - **What it means:** React Native throws this for a fatal JavaScript error, to close the app. The lines above only show how the error was reported, not where it happened. React Native puts the real error in the exception's message, which is the part that's missing.
 - **Don't group by this trace alone:** different JavaScript errors can have this same trace, so Play may show unrelated bugs as one crash. Compare the messages before calling one a repeat or fixed.
 - **Cause:** not known. Nothing shows that it only affects this phone, Android 9 or phones with little memory.
+- **Possibly related:** [crash 6](#6-crash-while-loading-the-voice-typing-model) came from the same phone model, Android version and app version, and was a 32-bit install. It happened about 5 hours earlier. The reports don't show whether it was the same phone, or whether crash 5 was also a 32-bit install. ExecuTorch is missing in 32-bit installs ([details](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models)), so **check this first**. No code has been found that turns the missing library into this fatal error, so the link isn't confirmed.
 - **Checked:** the 0.13.0 code (commit `4f74cc7`) was searched for native modules it requires at start-up, date formatting, newer JavaScript features and direct database calls. This didn't identify a cause, but it was a search, not a full review. The app has no error boundary (a screen shown instead of closing when part of the app fails) or JavaScript error handler of its own. It wasn't reproduced, and 0.13.0 wasn't run on Android 9.
 - **Fix:** none. Don't assume 0.14.0 fixes it.
 - **Status:** open. To find the cause, we need one of these:
@@ -94,6 +100,34 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
   2. What the user was doing, such as opening the app, chatting, using voice typing or downloading a model.
   3. A bug report taken soon after the crash (`adb bugreport`, or Developer options → Take bug report). It can contain personal data, so don't add the file to the repo.
   4. A crash on Android 9 that we can reproduce with the 0.13.0 release build. If we get a JavaScript stack, use that exact build's source map, if it was kept, to find the line of code.
+
+### 6. Crash while loading the voice typing model
+
+| Device | Android | App | Reported | Happened |
+|---|---|---|---|---|
+| Samsung Galaxy J7 Prime2 | 9 (SDK 28) | 0.13.0 (version code 18), **32-bit** (`armeabi-v7a`) | 2026-11-29 | About 26 hours earlier |
+
+- **Trace:** native crash in `wsp_ggml_gallocr_alloc_graph`, called from `wsp_ggml_backend_sched_alloc_graph`, `whisper_sched_graph_init`, `whisper_init_state`, `whisper_init_from_file_with_params` and `rnwhisper_jsi::hostInitWhisperContext` (`librnwhisper_vfpv4.so`, build ID `6a5d6ca28f7c40af2c008eb9950f47dfe183ec23`), on thread 11267. The report doesn't include the signal (such as SIGSEGV), fault address or abort message. The trace shows `split_config.armeabi_v7a.apk`, so this was a 32-bit install.
+- **What it means:** Whisper, the voice typing library, crashed while setting up memory for its model. It wasn't recording. This also means a voice typing model was already on the phone.
+- **When it can happen:** 0.13.0 loads this model when the voice button appears, when the button is pressed, and again after each recording. So it can happen **without pressing the microphone button**. The trace doesn't show which of these it was. This branch still loads the model early.
+- **Cause:** not known. Possible causes include too little memory, a problem in Whisper's 32-bit code and a damaged model file. None is confirmed. The trace doesn't show how much memory was free.
+- **Tests:** not reproduced. Our local builds and emulators use 64-bit (`arm64-v8a` and `x86_64`), so they don't run this 32-bit library.
+- **Fix:** none. JavaScript can't catch a native crash like this. Whisper supports 32-bit, but the AI models don't, so the app needs a 32-bit fix anyway ([options](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models)).
+- **Status:** open. Look for `wsp_ggml_gallocr_alloc_graph` in any version, and note whether each report is 32-bit or 64-bit. **A 64-bit report would mean the 32-bit fix isn't enough.** Also note the signal, abort message and memory details if Play shows them.
+
+### 7. Crash while reading from the microphone
+
+| Device | Android | App | Reported | Happened |
+|---|---|---|---|---|
+| Stylo AURORA | 14 (SDK 34) | 0.13.0 (version code 18), **32-bit** | 2026-11-29 | About 25 hours earlier |
+
+- **Trace:** Android stopped the app with `abort`, from `__android_log_assert` in `ClientProxy::releaseBuffer` (`libaudioclient.so`). It was called from `AudioRecord::releaseBuffer`, `AudioRecord::read`, `android.media.AudioRecord.read` and `me3.run` (renamed app code), on thread 9257. The report doesn't include the abort message. `/system/lib/` (not `lib64`) and `dalvik-cache/arm` show that it was a 32-bit process.
+- **Likely cause:** the shared recorder from [crash 2](#2-voice-recorder-released-twice). In 0.13.0, stopping and quickly starting a recording could leave two threads reading from the same `AudioRecord`. This can break its buffer tracking, which is what `releaseBuffer` checks. In a search of the installed packages' Android code and our own modules, the audio library was the only code using `AudioRecord`.
+- **Not confirmed:** the trace shows one thread, not the second reader, and has no abort message. To confirm that `me3` is the recording thread, we need the 0.13.0 release's mapping file. In a local 0.14.0 build that thread is called `oe3`, but these names change between builds, so that doesn't prove it.
+- **Fix (likely, 0.14.0):** the crash 2 patch gives each recording thread its own recorder, so two threads can't read from the same one. 0.13.0 doesn't have this patch.
+- **Tests:** the two quick holds tested for crash 2 didn't reproduce this crash. They ran on 64-bit emulators without microphone input. This wasn't tested on a 32-bit phone or with real speech.
+- **32-bit:** this bug doesn't depend on 32-bit. The AI models still can't run on this install, and 0.14.0 doesn't change that ([details](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models)).
+- **Status:** likely fixed, not confirmed. If `ClientProxy::releaseBuffer` appears in 0.14.0 or later, the shared recorder wasn't the only cause.
 
 ## Found in testing
 
