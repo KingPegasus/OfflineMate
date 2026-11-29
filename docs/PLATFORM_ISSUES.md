@@ -86,10 +86,27 @@ Measured on the foldable emulator (Android 16):
 - **ExecuTorch, which runs the AI models, is 64-bit only:** `react-native-executorch` 0.11.1 (used in 0.13.0 and 0.14.0) has files only for `arm64-v8a` and `x86_64`. Its `android/build.gradle.kts` says it supports only those two. Its `ETInstallerUnavailable.kt` is a fallback for "32-bit Android devices".
 - **Our builds include 32-bit:** `app.json` doesn't choose phone types (ABIs), so Expo uses its default: `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` ([`buildArchs`](https://docs.expo.dev/versions/latest/sdk/build-properties/)). Expo, React Native and Whisper include 32-bit files, so Play can offer a 32-bit version even though ExecuTorch is missing from it.
 
-**What happens on these phones** (from the code; not tested on a 32-bit phone):
-- ExecuTorch's fallback lets the app open, but its `isAvailable` value is false. **OfflineMate never checks it**, so someone can still download a model of several hundred MB or more that can't run.
-- AI replies, photo questions and the part of notes search that uses an AI model can't work. Tools that don't need a model might still work.
-- Voice typing uses Whisper, which does support 32-bit. It can still load, and crash 6 happened while it was loading.
+**What happens on these phones** (tested on a 32-bit x86 emulator, not on a 32-bit phone; photos weren't tested):
+- The app opens. ExecuTorch's `isAvailable` value is false there (from its code), but **OfflineMate never checks it**.
+- Setup shows "Recommended for your phone: Light · 795 MB". It downloads everything and says "Downloaded and ready to use", but the model can't run.
+- **Nothing sent in Chat works, including reminders and notes**, because Chat loads the model before it does anything else. ExecuTorch fails with `TypeError: undefined is not a function`. The app catches this and suggests downloading the model again or choosing a smaller size. **Neither can work**, and downloading it again wastes hundreds of MB.
+- Saving a note in the Notes tab works, but its AI model can't load. The code uses a simpler backup for its search data.
+- Whisper still loads for voice typing. Crash 6 happened while it was loading on an ARM phone.
+
+**Emulator tests (2026-11-29):** Android 7.0 (API 24), 0.14.0 release build from commit `8f335a4` with all four phone types, Light (LFM 2.5 VL 450M). Both emulators had 3 GB RAM and used the same APK. In that APK, ExecuTorch was only in the `arm64-v8a` and `x86_64` folders, while Whisper and React Native were in all four.
+
+| | 32-bit (`x86`) | 64-bit (`x86_64`) |
+|---|---|---|
+| Opens and downloads the model | Yes | Yes |
+| "What is the capital of France?" | "The Light assistant couldn't start" | "The capital of France is Paris." |
+| Add a note in Chat | Same error | Saved, with search data from the AI model |
+| Search notes in Chat | Same error | Found the note |
+| Set a reminder in Chat | Same error | Set (we didn't wait for it to go off) |
+| Whisper loads | Yes (`librnwhisper.so`) | Yes (`librnwhisper_x86_64.so`) |
+| 10 pairs of quick mic presses (no sound input) | No crash | No crash |
+| Crashes | None | None |
+
+The 32-bit emulator also got through saving a note in the Notes tab, leaving and returning to the app, and five restarts. **This reproduces the missing AI library, not crash 6:** x86 uses a different Whisper library from 32-bit ARM phones (`librnwhisper_vfpv4.so`).
 
 **Options** (nothing has been changed yet):
 1. **Build only for 64-bit (recommended).** Add `"android": { "buildArchs": ["arm64-v8a", "x86_64"] }` to `expo-build-properties` in `app.json`. Keep `x86_64` for emulators and Intel Chromebooks. Then check the `.aab`: every folder under `base/lib/` should be `arm64-v8a` or `x86_64`.
@@ -101,9 +118,11 @@ Measured on the foldable emulator (Android 16):
 **If people on 32-bit need to see the message:** they need a 32-bit release with option 2 first. Use option 1 in a later release.
 
 **Check next:**
+- **32-bit ARM:** this hasn't been tested. A real 32-bit ARM phone is the best test. An x86 image that can run ARM apps isn't the same as a phone, so no crash there wouldn't prove that crash 6 is fixed. Google's Android 9 (API 28) `google_apis` x86 image needs `android-sdk-arm-dbt-license`, which a person has to read and accept. The Android 11 (API 30) one uses the standard `android-sdk-license`, and Google says [Android 11 images can run ARM apps](https://android-developers.googleblog.com/2020/03/run-arm-apps-on-android-emulator.html). That page doesn't say whether this includes 32-bit ARM. We haven't tried either image.
+- **Android 7 (API 24 and 25):** ExecuTorch's `android/build.gradle.kts` says its native files are built for **API 26 (Android 8)**, and that older versions aren't "guaranteed" to load them. On the 64-bit Android 7.0 emulator, they loaded and the tests in the table worked. That's one x86 emulator and one model, and it doesn't cover Android 7 phones, which use ARM. Building only for 64-bit doesn't change this. **Decide whether to keep supporting Android 7 or raise the minimum to API 26.**
 - **Android versions:** ExecuTorch's [getting started page](https://docs.swmansion.com/react-native-executorch/docs/fundamentals/getting-started) says "Android 13+" and `minSdkVersion` 26 or higher. These don't match: API 26 is Android 8, and Android 13 is API 33. OfflineMate's minimum is API 24, which is lower than both. Check what the library really needs before changing our minimum. This is a separate question from 32-bit.
 - In Play Console, check how many installs are 32-bit, and whether other crash reports are too. Look for `armeabi-v7a`, `/system/lib/` or `dalvik-cache/arm`.
-- Repeat this check after every `react-native-executorch` or Whisper update. Our local builds use only 64-bit, so they can't show this problem.
+- Repeat this check after every `react-native-executorch` or Whisper update. Our usual local builds use only 64-bit, so they can't show this problem. To test 32-bit, build with `-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64` and use an x86 (not x86_64) emulator. Check it with `adb shell getprop ro.product.cpu.abilist`.
 
 ## Contacts policy from API 37
 
