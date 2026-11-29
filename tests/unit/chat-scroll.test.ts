@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatScrollFollower, isNearEnd, NEAR_END_DP } from "@/utils/chat-scroll";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChatScrollFollower, isNearEnd, NEAR_END_DP, SETTLE_DELAYS_MS } from "@/utils/chat-scroll";
 
 const scrollToEnd = vi.fn();
 let chat: ChatScrollFollower;
@@ -18,10 +18,72 @@ const scrollTo = (fromEnd: number) => {
 };
 
 beforeEach(() => {
+  vi.useFakeTimers();
   scrollToEnd.mockClear();
   chat = new ChatScrollFollower();
   chat.attach(scrollToEnd);
   chat.setEmpty(false);
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe("after Android runs a scroll before the new layout", () => {
+  const SETTLED = SETTLE_DELAYS_MS.length;
+
+  it("scrolls again until the layout has had time to change", () => {
+    newContent();
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1 + SETTLED);
+    expect(SETTLE_DELAYS_MS.at(-1)).toBeGreaterThanOrEqual(500);
+  });
+
+  it("keeps the end in view when the finished reply gets taller just after the last scroll", () => {
+    // The layout changes 60 ms after the scroll; a scroll before that stops at the old end.
+    let contentEnd = 1000;
+    let position = 0;
+    scrollToEnd.mockImplementation(() => {
+      position = contentEnd;
+    });
+    newContent();
+    setTimeout(() => {
+      contentEnd = 1165;
+    }, 60);
+    vi.advanceTimersByTime(59);
+    expect(position).toBe(1000);
+    vi.advanceTimersByTime(1000);
+    expect(position).toBe(1165);
+    scrollToEnd.mockReset();
+  });
+
+  it.each([
+    ["touching the chat, such as opening thinking steps", () => chat.touched()],
+    ["dragging", () => chat.dragStarted()],
+    ["a fling", () => chat.flingStarted()],
+    ["the screen closing", () => chat.attach(null)],
+  ])("stops at once on %s, so it never pulls you back", (_name, interrupt) => {
+    newContent();
+    vi.advanceTimersByTime(SETTLE_DELAYS_MS[0]);
+    scrollToEnd.mockClear();
+    interrupt();
+    vi.advanceTimersByTime(2000);
+    expect(scrollToEnd).not.toHaveBeenCalled();
+  });
+
+  it("doesn't pile up while a reply is being written", () => {
+    for (let i = 0; i < 50; i++) newContent();
+    scrollToEnd.mockClear();
+    vi.advanceTimersByTime(2000);
+    expect(scrollToEnd).toHaveBeenCalledTimes(SETTLED);
+  });
+
+  it("doesn't scroll again once you've scrolled up", () => {
+    newContent();
+    scrollTo(700);
+    scrollToEnd.mockClear();
+    vi.advanceTimersByTime(2000);
+    expect(scrollToEnd).not.toHaveBeenCalled();
+  });
 });
 
 describe("following new messages", () => {

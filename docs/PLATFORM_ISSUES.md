@@ -14,6 +14,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 
 | Check | Why |
 |---|---|
+| **Real phone, before starting the production build:** open the keyboard in Chat and check the replies, with the steps below | [Keyboard and Chat replies](#keyboard-and-chat-replies) |
 | **Foreground service:** complete or check the declaration before sending the release for review | [Steps and answers](#how-to-complete-the-foreground-service-declaration) |
 | **Exact alarms:** after uploading, see whether App content asks for a declaration | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
@@ -22,6 +23,39 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | **32-bit phones:** 0.14.0 includes 32-bit on purpose, so those phones can get its message. **Make the release after it 64-bit only.** Check which phone types (ABIs) the app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
 | **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
 | **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
+
+## Keyboard and Chat replies
+
+**Status:** fixed after version code 19, which has both bugs. **Don't release version code 19.** **Checked:** 2026-11-30.
+
+**The keyboard:** in version code 19, opening the keyboard could push Chat's header off the screen and leave a big gap above the keyboard. The app started in Android's `pan` mode. `react-native-keyboard-controller` switches to `resize` while Chat's message box is open, and restores the starting mode when it closes.
+- **How to reproduce it:** open Chat, press Back, reopen the app **right away**, then tap the message box. On the Pixel emulator, reopening within 0.1 seconds left the keyboard in `pan` 12 of 12 times. With the keyboard open, Chat was broken every time it was in `pan`, and never in `resize`.
+- **Likely cause:** the old screen restores `pan` after the new one has chosen `resize`. Android then moves the whole screen up, and the app also moves the message box up. This order of events hasn't been proven.
+- **Fix:** `softwareKeyboardLayoutMode` is `resize` in `app.json`, so the starting mode is the right one. Changing only this fixed it: 0 of 11 checks broke with the keyboard open, compared with 3 of 5 before. `tests/unit/keyboard-mode.test.ts` checks the setting.
+- **On the Galaxy S23 Ultra** (Android 17, Samsung Keyboard, 3-button navigation), the message box was 686–698 px above the keyboard before the fix, and 52 px above it after. Its earlier `pan` readings came from a script that could read another app's window, so they're **not confirmed**.
+- **Which 0.14.0 change caused it isn't known.** The user reports that 0.13.0 works, but 0.13.0 wasn't tested.
+- **Renaming a chat:** the keyboard also covered the title of a chat low on the screen. The list on the Chats screen now scrolls it into view (`KeyboardAwareScrollView`).
+
+**The newest reply:** Chat could stop too soon, with the end of the newest reply behind the message box. On the S23 Ultra, this happened to 2 of 7 replies, about 165 px short. On the Pixel emulator, 1 of 14 replies in a long chat stopped about 90 px short, though it was still visible.
+- **Likely cause:** React Native on Android runs scroll commands before that update's layout changes ("execute all ViewCommands first" in `MountItemDispatcher.kt`). A finished reply also gets taller when its Copy button appears. One scroll can therefore stop at the old end.
+- **Fix:** Chat scrolls again 32, 100, 250 and 500 ms after a change (`SETTLE_DELAYS_MS` in `src/utils/chat-scroll.ts`). It stops as soon as you touch, drag or fling the chat. After the fix, 0 of 21 new replies on the S23 Ultra and 0 of 17 in a long chat on the Pixel emulator stopped too soon.
+
+**Do these on a real phone before every production build, with the exact build you plan to release:**
+1. Open Chat and **tap the message box**. The header must stay on screen, and the message box must be just above the keyboard.
+2. Press Back, **reopen the app right away** and tap the message box. Do this 10 times. Also try going to the Home Screen and coming back.
+3. With the keyboard open, ask enough questions to **fill the screen, and then at least 10 more**. The **end** of every new reply, including its Copy button, must be visible above the message box.
+4. Open and close the keyboard several times. The newest reply must stay visible. Scroll up and repeat: Chat mustn't move.
+5. Scroll up and send a message: Chat must go to the new reply. Scroll up while a long reply is being written: Chat must stay there.
+6. Open the keyboard in both Notes boxes, and when renaming the first and lowest chats on screen.
+
+**How to test this properly:**
+- **Tap the message box and check that the keyboard is open.** If it isn't, that check is invalid, not a pass. Checking only the keyboard mode isn't enough.
+- **To test scrolling up during a reply, use a slow enough model and a new chat.** Text must be visible before you scroll, and **Stop** must still be showing at the end. Otherwise, the check is invalid. The Pixel emulator passed 3 of 3 valid tries. The S23 Ultra's reply finished too soon, so this hasn't been checked on a real phone.
+- **Check where a reply ends, not where it starts.** In a long chat, every reply should stop in the same place. Our first emulator tests checked only where the text started, and missed this bug.
+- **An emulator isn't enough.** Also test a real phone with its usual keyboard and navigation. Test tablets with a normal on-screen keyboard (the tablet emulator's Gboard is usually turned off), in portrait and landscape.
+- In `dumpsys window`, read only OfflineMate's own window. Other apps' windows have their own keyboard mode.
+- Type only when the keyboard is open and the message box is selected and empty. Check the text before sending. Otherwise, the typing can press other buttons; one test script set a real reminder that way.
+- Before updating React Native, Expo or `react-native-keyboard-controller`, read this section, then repeat all of these checks.
 
 ## Exact alarms (`SCHEDULE_EXACT_ALARM`)
 
