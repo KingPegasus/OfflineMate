@@ -53,6 +53,7 @@ describe("settings store", () => {
       hasCompletedOnboarding: false,
       persistChatHistory: false,
       showTechnicalDetails: false,
+      askedForOnTimeReminders: false,
     });
   });
 
@@ -87,6 +88,7 @@ describe("migrateSettingsState", () => {
       hasCompletedOnboarding: false,
       persistChatHistory: false,
       showTechnicalDetails: false,
+      askedForOnTimeReminders: false,
     });
   });
 
@@ -100,6 +102,7 @@ describe("migrateSettingsState", () => {
       hasCompletedOnboarding: false,
       persistChatHistory: false,
       showTechnicalDetails: false,
+      askedForOnTimeReminders: false,
     });
   });
 
@@ -145,6 +148,7 @@ describe("migrateSettingsState", () => {
       hasCompletedOnboarding: true,
       persistChatHistory: true,
       showTechnicalDetails: false,
+      askedForOnTimeReminders: false,
     });
   });
 

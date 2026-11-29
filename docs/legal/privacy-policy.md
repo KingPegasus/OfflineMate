@@ -1,6 +1,6 @@
 # OfflineMate Privacy Policy
 
-**Effective date:** November 17, 2026 (app version 0.12.0)  
+**Effective date:** November 29, 2026 (app version 0.14.0)  
 
 **Applies to:** the OfflineMate mobile application for **Android** (package identifier `com.offlinemate.app`), distributed by the project maintainers (“we”, “us”). The source code also builds for iOS, but **no iOS version is distributed yet**; if one is released, this policy covers it in the same way.
 
@@ -29,7 +29,7 @@ Depending on how you use OfflineMate, the app may process:
 - **Notes or documents** you choose to index for retrieval (RAG) features, and **derived data** such as embeddings or index entries stored locally.
 - **Files and model weights** downloaded for on-device models (stored in app storage).
 
-This processing is performed **on the device** to provide the assistant. Voice is turned into text on the device; recordings are not sent anywhere. Contacts, calendar entries and notes are read and stored only on the device. A photo you attach is copied into the app's private storage as a smaller JPEG without its metadata (such as GPS location), read by the model on the device and never uploaded; deleting the chat, or **Clear chats and memories**, deletes the copy. **Chat history** is not kept after you close the app unless you turn on “Keep chat history” in Settings (off by default); when on, it is stored only on the device. A message that starts with **“remember”** (for example “remember my locker code is 42”) is saved as a **memory** on the device and used in later answers, whether or not chat history is kept.
+This processing is performed **on the device** to provide the assistant. Voice is turned into text on the device; recordings are not sent anywhere. Contacts, calendar entries and notes are read and stored only on the device. A photo you attach is copied into the app's private storage as a smaller JPEG without its metadata (such as GPS location), read by the model on the device and never uploaded; deleting the chat, or **Clear chats and memories**, deletes the copy. **Chat history** is not kept after you close the app unless you turn on “Keep chats after closing the app” in Settings (off by default); when on, it is stored only on the device. A message that starts with **“remember”** (for example “remember my locker code is 42”) is saved as a **memory** on the device and used in later answers, whether or not chat history is kept.
 
 **Uninstalling the app** removes app-specific data subject to your operating system’s rules (some residual data may remain until the OS reclaims storage).
 
@@ -60,7 +60,10 @@ The app requests OS permissions only for stated features (see `app.json` and in-
 - **Microphone** — voice input.
 - **Calendar / reminders** — scheduling assistance.
 - **Contacts** — contact lookup when you use related commands.
-- **Notifications** — local reminders and alerts.
+- **Notifications** — local reminders, and on Android a notification while a model downloads.
+- **Alarms & reminders** (Android 12 and newer, `SCHEDULE_EXACT_ALARM`) — optional, so the reminders you set arrive on time. Without it, reminders still work but Android may show them late. The app uses it only for reminders, and no reminder is sent anywhere. Turn it on from **Settings → On-time reminders**, and off in your phone's settings. Turning it off makes Android close the app and cancel its reminders; opening the app sets them again.
+
+On Android, a model download can continue while you use other apps. The app runs a **foreground service** and keeps the phone's processor awake while it downloads, with a notification. Android doesn't ask you to allow the service itself. It is used only for these downloads and sends nothing beyond the model download described above.
 
 Attaching a photo uses the system photo picker (Android Photo Picker, iOS photo picker), which needs no photo, media or storage permission; on Android the app declares none. The app does not use the camera.
 
@@ -98,7 +101,8 @@ We do not keep any of your data: there is no account and no OfflineMate server. 
 
 - **One chat:** in the Chat tab, open **Open chats** and swipe left on the chat or tap **Delete**, then confirm. Deleted chats are removed permanently.
 - **A note:** in the **Notes** tab, tap **Delete** on the note. Its search index on the device is removed with it.
-- **All chats and memories:** **Settings → Clear chats and memories** deletes every chat and every memory saved from “remember…” messages, after you confirm. (Deleting a single chat does not delete memories saved from it.) Turning off “Keep chat history” also deletes all saved chats.
+- **A downloaded model:** in **Settings**, choose a size to open its models and tap **Delete** next to one Chat isn't using, then confirm.
+- **All chats and memories:** **Settings → Clear chats and memories** deletes every chat and every memory saved from “remember…” messages, after you confirm. (Deleting a single chat does not delete memories saved from it.) Turning off “Keep chats after closing the app” also deletes all saved chats.
 - **Everything** (chats, memories, notes, settings, downloaded models): clear OfflineMate’s storage in your phone’s settings (Apps → OfflineMate → Storage → Clear storage), or uninstall the app.
 
 Because nothing is stored by us, there is nothing for us to delete on request. Data sent to DuckDuckGo, Open-Meteo or Hugging Face is handled under their policies, linked above.

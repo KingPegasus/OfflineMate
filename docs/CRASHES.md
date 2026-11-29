@@ -1,0 +1,84 @@
+# Crash and ANR log
+
+Every crash and ANR ("App isn't responding") we know about, with its cause, fix and current status. Platform and store limits are in [PLATFORM_ISSUES.md](./PLATFORM_ISSUES.md). `CHANGELOG.md` has the full details of each fix.
+
+## Keeping this up to date
+
+- Read this before changing model loading or unloading, voice input, downloads, native modules or `patches/`, and before a release.
+- Add an entry for every new report, even when the cause isn't known. If it's a repeat, add it to the existing entry.
+- Include the device, Android or iOS version, app version, when it happened, the main lines of the trace, the cause, the fix, the tests and the status. Write "not known" for anything that's missing.
+- A fix is **confirmed** only when the release with the fix is in use and the crash hasn't come back there. Until then it's **fixed, not confirmed**.
+- Reports on versions older than the fix don't mean it failed. Always check the app version.
+- Don't include links to Play Console (they contain the developer account ID), names or other personal details.
+- Keep crashes users had separate from crashes found in testing.
+
+"Reported" is when the report was passed on. The crash times are approximate, worked out from Play's "hours ago" or "days ago".
+
+## Summary
+
+| # | What happened | Device | App | Status |
+|---|---|---|---|---|
+| 1 | Model freed while a reply was being written | Kyocera URBANO V04, Samsung Galaxy A50 | 0.12.0 | Fixed in 0.14.0, not confirmed |
+| 2 | Voice recorder released twice | Xiaomi Mi A3 | 0.12.0 | Fixed in 0.14.0, not confirmed |
+| 3 | OpenMP stopped the app on a Chromebook (2 crashes) | Google Intel Jasper Lake Chromebook | 0.12.0 | Fixed in **0.13.0**, not confirmed |
+| 4 | App closed while switching tabs | Redmi Note 14 Pro+ | 0.11.0 | Cause not known |
+
+**ANRs:** none reported as of 2026-11-29. Only reports passed on by the maintainer are listed. Play Console wasn't checked directly, so check it before each release.
+
+## Reported by users
+
+### 1. Model freed while a reply was being written
+
+| Device | Android | App | Reported | Happened |
+|---|---|---|---|---|
+| Kyocera URBANO V04 | 10 (SDK 29) | 0.12.0 (version code 17) | 2026-11-21 | About 25 hours earlier |
+| Samsung Galaxy A50 | 11 (SDK 30) | 0.12.0 | 2026-11-27 | About 3 hours earlier |
+
+- **Trace:** native crash in `executorch::extension::module::Module::~Module()` (`libexecutorch_jni.so`), called from `MultimodalRunner::~MultimodalRunner` and `LLM::unload`.
+- **Cause:** switching models, downloading one again or leaving the app freed the model while its reply was still running. Stopping a reply only takes effect once the native code notices. The native code can also still be finishing for a moment after a reply returns.
+- **Fix (0.14.0):** freeing the model waits for the reply to return, then until 1.5 seconds have passed since it returned (`waitUntilSettled`, `DISPOSE_SETTLE_MS` in `src/ai/llm-engine.ts`).
+- **Tests:** `tests/unit/llm-engine-unload.test.ts`. Switching models while a reply was being written was also checked on an emulator. The crash itself wasn't reproduced.
+- **Status:** fixed, not confirmed. Look for `Module::~Module` or `LLM::unload` in 0.14.0 and later.
+
+### 2. Voice recorder released twice
+
+| Device | Android | App | Reported | Happened |
+|---|---|---|---|---|
+| Xiaomi Mi A3 | 11 (SDK 30) | 0.12.0 | 2026-11-27 | About 3 days earlier |
+
+- **Trace:** `NullPointerException` on `AudioRecord.release()` at `RNLiveAudioStreamModule.java:115`.
+- **Cause:** recordings shared one recorder. Holding the mic again right after letting go started a second recording on it. When the first one ended, it released and cleared the recorder, and the second one crashed.
+- **Fix (0.14.0):** each recording has its own recorder (`patches/@fugood+react-native-audio-pcm-stream+1.1.4.patch`).
+- **Tests:** two quick holds on the mic on the phone, tablet and foldable emulators, with no crash. Emulators have no microphone input, so this wasn't tested with real speech.
+- **Status:** fixed, not confirmed. When updating that library, check that the new version has the fix or update the patch.
+
+### 3. OpenMP stopped the app on a Chromebook
+
+| Device | Android | App | Crash (thread) | Reported | Happened |
+|---|---|---|---|---|---|
+| Google Intel Jasper Lake Chromebook | 13 (SDK 33) | 0.12.0 | First (21641) | 2026-11-20, again on 2026-11-21 | About 7 and 31 hours earlier |
+| Same model | 13 (SDK 33) | 0.12.0 | Second (19384) | 2026-11-27 | About 3 days earlier |
+
+- **Trace:** the app stopped itself in `__kmp_abort_process`, from `kmp_topology_t::_set_globals` (`libRnExecutorch.so`).
+- **Cause:** Android apps run in a virtual machine on Chromebooks. The OpenMP library inside ExecuTorch failed its own check while reading the CPU layout.
+- **Fix (0.13.0):** `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` before the library loads. **The fix is in 0.13.0, not 0.14.0.** Both crashes were on 0.12.0, which doesn't have it.
+- **Tests:** `tests/unit/openmp-env-module.test.ts`. On an emulator, the setting was in place at start-up, and chat and photo questions worked. Emulators don't have this crash, so the fix needs a real Chromebook.
+- **Status:** fixed, not confirmed. Look for `__kmp_abort_process` in 0.13.0 and later.
+
+### 4. App closed while switching tabs
+
+| Device | Android | App | Reported | Happened |
+|---|---|---|---|---|
+| Redmi Note 14 Pro+ (12 GB RAM) | 16 | 0.11.0 | 2026-11-20, by a tester | Video from 2026-11-18 |
+
+- **Trace:** none. The tester's video shows the app closing after about a minute of switching tabs. Play has no crash report for that phone.
+- **Cause:** not known. It could be related to the microphone permission loop fixed in 0.13.0, but that isn't confirmed. It's also not known whether it was a crash, an ANR or Android closing the app.
+- **Tests:** it didn't happen in about 1,100 tab switches on a similar emulator, on 0.11.0 and 0.13.0, and memory use stayed flat. Those tests had the microphone permission undecided, not denied.
+- **Status:** open. If it happens on 0.13.0 or later, ask for a bug report (`adb bugreport`, or Developer options → Take bug report) soon afterwards.
+
+## Found in testing
+
+| What happened | Where | Cause and fix | Status |
+|---|---|---|---|
+| iOS closed as soon as a model download started | iPhone simulator, while preparing 0.14.0; never released | `expo-file-system` 58.0.15 uses something iOS allows only on the main thread from its download queue (`FileSystemLegacyModule.backgroundSession`). Pinned to 58.0.14. | Avoided, not fixed in the library. See [the pin](./PLATFORM_ISSUES.md#expo-file-system-stays-at-58014). |
+| iOS closed when Chat opened: `Cannot find native module 'ExpoAlarm'` | iOS testing | `expo-alarm` is only for Android, but the app loaded it on iOS too. It now loads only when an alarm is set on Android (`src/tools/alarm-tool.ts`). | Fixed in 0.9.0. No iOS version has been released. |

@@ -8,9 +8,10 @@ import {
   resolveReminderSeconds,
   resolveReminderText,
 } from "@/tools/reminder-parser";
+import { useSettingsStore } from "@/stores/settings-store";
+import { askForOnTimeReminders, remindersAreOnTime, REMINDER_CHANNEL_ID } from "@/utils/reminder-alarms";
 import { waitingForUser } from "@/utils/user-wait";
 
-const REMINDER_CHANNEL_ID = "offlinemate-reminders-v2";
 const REMINDER_CHANNEL_LEGACY = "offlinemate-reminders";
 
 async function ensureReminderChannel(): Promise<void> {
@@ -32,6 +33,18 @@ async function ensureReminderChannel(): Promise<void> {
   } catch (e) {
     console.warn("[OfflineMate] Could not create reminder channel:", e);
   }
+}
+
+/** The reply's warning when Android may show the reminder late; "" when it will be on time. */
+async function lateWarning(): Promise<string> {
+  if (await remindersAreOnTime()) return "";
+  const { askedForOnTimeReminders, setAskedForOnTimeReminders } = useSettingsStore.getState();
+  if (!askedForOnTimeReminders) {
+    // Before the dialog, so leaving it open or closing the app doesn't show it every time.
+    setAskedForOnTimeReminders(true);
+    if (await askForOnTimeReminders()) return "";
+  }
+  return " Android may show it late. For on-time reminders, turn on On-time reminders in OfflineMate's Settings tab.";
 }
 
 export const setReminderTool: Tool = {
@@ -75,22 +88,29 @@ export const setReminderTool: Tool = {
     // after a minute on the prompt) and "in 10 minutes" means 10 minutes from asking.
     const waitedSeconds = Math.round((Date.now() - requestedAt) / 1000);
     const remaining = Math.max(1, seconds - waitedSeconds);
-    const content: Notifications.NotificationContentInput = {
-      title: "OfflineMate Reminder",
-      body: text,
-      ...(Platform.OS === "android" && { channelId: REMINDER_CHANNEL_ID }),
-    };
     await Notifications.scheduleNotificationAsync({
-      content,
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: remaining },
+      content: { title: "OfflineMate Reminder", body: text },
+      trigger:
+        Platform.OS === "android"
+          ? {
+              // A date, not an interval: the saved reminder then says when it's due, which
+              // `modules/reminder-alarms` needs to tell a late one from one going off right now.
+              type: Notifications.SchedulableTriggerInputTypes.DATE,
+              date: new Date(Date.now() + remaining * 1000),
+              channelId: REMINDER_CHANNEL_ID,
+            }
+          : { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: remaining },
     });
     console.log("[OfflineMate] Reminder scheduled in", remaining, "seconds:", text);
     // A full sentence, because chat shows it as-is when the model can't phrase a confirmation.
     // "in 20 minutes" needs "to go off", not "for": "Reminder set for in 20 minutes" read wrong.
     const when = describeReminderTime(remaining);
+    // After the reminder is set, so it exists whatever they choose. If they turn the permission on,
+    // `modules/reminder-alarms` makes this reminder exact too.
+    const warning = await lateWarning();
     const lead = when.startsWith("in ") ? `Reminder set to go off ${when}` : `Reminder set for ${when}`;
     // "Remind me … to stretch." keeps the user's full stop in the text; don't add a second one.
-    return { ok: true, message: `${lead}: ${text}${/[.!?]$/.test(text) ? "" : "."}` };
+    return { ok: true, message: `${lead}: ${text}${/[.!?]$/.test(text) ? "" : "."}${warning}` };
   },
 };
 

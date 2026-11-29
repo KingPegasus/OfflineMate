@@ -1,3 +1,4 @@
+import { askForOnTimeReminders, needsExactAlarmPermission, remindersAreOnTime } from "@/utils/reminder-alarms";
 import { getDownloadedModels, type DownloadedModel } from "@/ai/downloaded-models";
 import { DownloadedModelsSheet } from "@/components/DownloadedModelsSheet";
 import { useDeleteModel } from "@/hooks/useDeleteModel";
@@ -6,7 +7,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { VisionBadge } from "@/components/VisionBadge";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from "react-native";
+import { Alert, AppState, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import Constants from "expo-constants";
 import { useSettingsStore } from "@/stores/settings-store";
 import {
@@ -67,6 +68,10 @@ const SETTING_INFO = {
   clear: {
     title: "Clear chats and memories",
     body: "Deletes all chats and every saved memory on this device. Memories are messages that start with \"remember\" (for example \"remember my locker code is 42\"); OfflineMate keeps them for later answers even when chat history is off. Notes aren't affected. To delete one chat, use Open chats in the Chat tab.",
+  },
+  onTimeReminders: {
+    title: "On-time reminders",
+    body: "Android can show reminders late, sometimes by an hour or more, unless you allow OfflineMate to set alarms and reminders. This opens the switch for that in your phone's settings. OfflineMate uses it only for reminders you set, and nothing is sent anywhere. If you turn it off, Android closes OfflineMate and cancels your reminders. Open OfflineMate again and it sets them again, but they may be late.",
   },
   rate: {
     title: "Rate OfflineMate",
@@ -278,6 +283,39 @@ export default function SettingsScreen() {
       console.warn("[OfflineMate] Settings: listing downloaded models failed", err);
     }
   }, [selectedTier, tierModelIds]);
+
+  /** Null until checked, and where the permission doesn't exist (iOS, Android 11 and older). */
+  const [onTimeReminders, setOnTimeReminders] = useState<boolean | null>(null);
+  const refreshOnTimeReminders = useCallback(async () => {
+    if (needsExactAlarmPermission()) setOnTimeReminders(await remindersAreOnTime());
+  }, []);
+
+  // It's changed in the phone's settings, so check again whenever the app comes back.
+  useFocusEffect(
+    useCallback(() => {
+      const timeoutId = setTimeout(() => void refreshOnTimeReminders(), 0);
+      const sub = AppState.addEventListener("change", (state) => {
+        if (state === "active") void refreshOnTimeReminders();
+      });
+      return () => {
+        clearTimeout(timeoutId);
+        sub.remove();
+      };
+    }, [refreshOnTimeReminders]),
+  );
+
+  const handleOnTimeReminders = async () => {
+    if (onTimeReminders) {
+      // Android's request returns at once when it's already on, so explain where to change it.
+      Alert.alert(
+        "On-time reminders are on",
+        "To turn them off, open your phone's Settings app, search for “alarms and reminders” and turn off the switch for OfflineMate. Android then closes OfflineMate and cancels your reminders until you open it again.",
+      );
+      return;
+    }
+    await askForOnTimeReminders();
+    await refreshOnTimeReminders();
+  };
 
   // Setup and Chat can download models too, so check each time Settings opens.
   useFocusEffect(
@@ -532,6 +570,13 @@ export default function SettingsScreen() {
             info={SETTING_INFO.history}
             onValueChange={() => handleTogglePersistHistory()}
           />
+          {onTimeReminders === null ? null : (
+            <SettingRow
+              label={`On-time reminders: ${onTimeReminders ? "on" : "off"}`}
+              info={SETTING_INFO.onTimeReminders}
+              onPress={() => void handleOnTimeReminders()}
+            />
+          )}
           <SettingRow
             label={memoryCount > 0 ? `Clear chats and memories (${memoryCount} saved)` : "Clear chats and memories"}
             info={SETTING_INFO.clear}

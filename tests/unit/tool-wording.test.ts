@@ -9,7 +9,7 @@ const notifications = vi.hoisted(() => ({ granted: true, promptMs: 0 }));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-notifications", () => ({
   AndroidImportance: { HIGH: 4 },
-  SchedulableTriggerInputTypes: { TIME_INTERVAL: "timeInterval" },
+  SchedulableTriggerInputTypes: { TIME_INTERVAL: "timeInterval", DATE: "date" },
   setNotificationChannelAsync: vi.fn(async () => undefined),
   requestPermissionsAsync: async () => {
     // Time spent answering the permission prompt.
@@ -44,8 +44,8 @@ describe("reminder confirmation", () => {
     const result = await setReminderTool.execute({ text: "Remind me in 10 minutes to call the bank" });
     vi.useRealTimers();
     expect(result.ok).toBe(true);
-    const trigger = schedule.mock.calls[0]![0].trigger as { seconds: number };
-    expect(trigger.seconds).toBe(600 - 75);
+    const trigger = schedule.mock.calls[0]![0].trigger as unknown as { date: Date };
+    expect(trigger.date).toEqual(new Date(2026, 10, 21, 9, 0, 0));
   });
 
   it("explains where to turn notifications on", async () => {

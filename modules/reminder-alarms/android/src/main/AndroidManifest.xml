@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Also in app.json. Not USE_EXACT_ALARM: Google Play limits that to apps whose core function
+       needs exact timing, such as alarm, timer and calendar apps. See docs/PLATFORM_ISSUES.md. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <application>
+    <!-- Not exported: only the system sends this, when the user turns the permission on. -->
+    <receiver
+      android:name="com.offlinemate.reminderalarms.ExactAlarmPermissionReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

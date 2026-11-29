@@ -36,6 +36,8 @@ Use `- [ ]` items in your editor or copy into an issue/PR. Nothing here replaces
 ### Permissions and in-app experience
 
 - [ ] Each declared permission in `app.json` is used; rationale strings match what users see (microphone, calendar, contacts, notifications).
+- [ ] The checks in [PLATFORM_ISSUES.md](../PLATFORM_ISSUES.md#before-each-release) are done, including the foreground service and exact-alarm declarations.
+- [ ] Play Console's crashes and ANRs are in [CRASHES.md](../CRASHES.md).
 - [ ] Permission denial paths are handled without crashes.
 - [ ] Notification channel / custom sound works on Android 8+ (resource names: no hyphens in raw sound filenames).
 - [ ] Model download, storage, tier fallback, and low-storage / OOM behavior tested on real devices.

@@ -1,0 +1,33 @@
+import groovy.json.JsonSlurper
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.offlinemate'
+version = '1.0.0'
+
+android {
+  namespace "com.offlinemate.reminderalarms"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+// Compiles against the installed expo-notifications; the app itself includes it. It's a project when
+// Expo is built from source, and otherwise a prebuilt library in the package's own Maven folder.
+def notificationsJson = new File(["node", "--print", "require.resolve('expo-notifications/package.json')"].execute(null, rootDir).text.trim())
+
+repositories {
+  maven { url = new File(notificationsJson.parentFile, 'local-maven-repo').toURI() }
+}
+
+dependencies {
+  if (findProject(':expo-notifications') != null) {
+    compileOnly project(':expo-notifications')
+  } else {
+    compileOnly "host.exp.exponent:expo.modules.notifications:${new JsonSlurper().parse(notificationsJson).version}"
+  }
+}

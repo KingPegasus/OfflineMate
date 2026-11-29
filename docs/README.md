@@ -3,6 +3,11 @@
 This directory contains implementation-ready documentation for architecture, deployment, and
 technical decisions.
 
+## Known problems (read first)
+
+- **`CRASHES.md`**: every known crash and ANR, with its cause, fix and status
+- **`PLATFORM_ISSUES.md`**: Android, iOS, Google Play, Expo and library limits, with links and checks before each release
+
 ## Architecture
 
 - `architecture/overview.md` — System topology and goals

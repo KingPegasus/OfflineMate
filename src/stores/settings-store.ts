@@ -18,6 +18,7 @@ const MIGRATE_DEFAULTS = {
   hasCompletedOnboarding: false,
   persistChatHistory: false,
   showTechnicalDetails: false,
+  askedForOnTimeReminders: false,
 };
 
 const SETTINGS_KEYS = [
@@ -28,6 +29,7 @@ const SETTINGS_KEYS = [
   "hasCompletedOnboarding",
   "persistChatHistory",
   "showTechnicalDetails",
+  "askedForOnTimeReminders",
 ] as const;
 
 function normalizeModelIdForTier(tier: ModelTier, value: unknown): string | null {
@@ -90,6 +92,7 @@ export function migrateSettingsState(
   }
   out.persistChatHistory = Boolean(out.persistChatHistory);
   out.showTechnicalDetails = Boolean(out.showTechnicalDetails);
+  out.askedForOnTimeReminders = Boolean(out.askedForOnTimeReminders);
   return out;
 }
 
@@ -150,12 +153,15 @@ interface SettingsState {
   persistChatHistory: boolean;
   /** Reply speed, model ids and tool ids in the UI. Off by default. */
   showTechnicalDetails: boolean;
+  /** Android: the exact-alarm explanation was shown. It's shown once; after that, replies and Settings point to it. */
+  askedForOnTimeReminders: boolean;
   setSelectedTier: (tier: ModelTier) => void;
   setTierModelId: (tier: ModelTier, modelId: string | null) => void;
   setVoiceEnabled: (enabled: boolean) => void;
   setWebSearchEnabled: (enabled: boolean) => void;
   setPersistChatHistory: (enabled: boolean) => void;
   setShowTechnicalDetails: (enabled: boolean) => void;
+  setAskedForOnTimeReminders: (asked: boolean) => void;
   completeOnboarding: () => void;
   resetOnboarding: () => void;
 }
@@ -170,6 +176,7 @@ export const useSettingsStore = create<SettingsState>()(
       hasCompletedOnboarding: false,
       persistChatHistory: false,
       showTechnicalDetails: false,
+      askedForOnTimeReminders: false,
       setSelectedTier: (tier: ModelTier) => set({ selectedTier: tier }),
       setTierModelId: (tier: ModelTier, modelId: string | null) => set((state) => ({
         tierModelIds: {
@@ -181,6 +188,7 @@ export const useSettingsStore = create<SettingsState>()(
       setWebSearchEnabled: (webSearchEnabled: boolean) => set({ webSearchEnabled }),
       setPersistChatHistory: (persistChatHistory: boolean) => set({ persistChatHistory }),
       setShowTechnicalDetails: (showTechnicalDetails: boolean) => set({ showTechnicalDetails }),
+      setAskedForOnTimeReminders: (askedForOnTimeReminders: boolean) => set({ askedForOnTimeReminders }),
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
       resetOnboarding: () => set({ hasCompletedOnboarding: false }),
     }),
@@ -197,6 +205,7 @@ export const useSettingsStore = create<SettingsState>()(
         hasCompletedOnboarding: s.hasCompletedOnboarding,
         persistChatHistory: s.persistChatHistory,
         showTechnicalDetails: s.showTechnicalDetails,
+        askedForOnTimeReminders: s.askedForOnTimeReminders,
       }),
     },
   ),
