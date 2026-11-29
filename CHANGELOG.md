@@ -95,6 +95,7 @@ Easier for people who aren't technical: every size now defaults to a model that 
 - App version updated to `0.14.0` in `app.json`. This is a minor release: new onboarding and a new setting.
 
 ### Known issues
+- A JavaScript error closed the app on a Samsung Galaxy J7 Prime2 (Android 9, 0.13.0; Play crash report). The report we have doesn't include the error message, so the cause isn't known. It hasn't been reproduced, and nothing in this release is known to fix it (`docs/CRASHES.md`, crash 5).
 - Reminders can still be late on Android 12 and newer until the exact-alarm permission is turned on. On Android 14 and newer, it's off by default for new installs. While it has just been turned off, or after a force stop, reminders can't go off until the app is opened. Some phones limit background apps, so even exact reminders could be late. The permission changes weren't tested on a real phone or on Android 12 or 13.
 - One-time reminders missed while the phone is off are lost. After a restart or app update, `expo-notifications` deletes reminders whose time has passed without showing them. This isn't new in 0.14.0 (`docs/PLATFORM_ISSUES.md`).
 - It isn't clear whether Google Play needs a declaration for `SCHEDULE_EXACT_ALARM`. After uploading, check App content in Play Console.

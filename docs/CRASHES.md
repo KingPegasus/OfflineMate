@@ -22,6 +22,7 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 | 2 | Voice recorder released twice | Xiaomi Mi A3 | 0.12.0 | Fixed in 0.14.0, not confirmed |
 | 3 | OpenMP stopped the app on a Chromebook (2 crashes) | Google Intel Jasper Lake Chromebook | 0.12.0 | Fixed in **0.13.0**, not confirmed |
 | 4 | App closed while switching tabs | Redmi Note 14 Pro+ | 0.11.0 | Cause not known |
+| 5 | JavaScript error closed the app; the error message is missing | Samsung Galaxy J7 Prime2 | 0.13.0 | Open, cause not known |
 
 **ANRs:** none reported as of 2026-11-29. Only reports passed on by the maintainer are listed. Play Console wasn't checked directly, so check it before each release.
 
@@ -63,7 +64,7 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 - **Cause:** Android apps run in a virtual machine on Chromebooks. The OpenMP library inside ExecuTorch failed its own check while reading the CPU layout.
 - **Fix (0.13.0):** `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` before the library loads. **The fix is in 0.13.0, not 0.14.0.** Both crashes were on 0.12.0, which doesn't have it.
 - **Tests:** `tests/unit/openmp-env-module.test.ts`. On an emulator, the setting was in place at start-up, and chat and photo questions worked. Emulators don't have this crash, so the fix needs a real Chromebook.
-- **Status:** fixed, not confirmed. Look for `__kmp_abort_process` in 0.13.0 and later.
+- **Status:** fixed, not confirmed. Look for `__kmp_abort_process` in 0.13.0 and later. 0.13.0 (version code 18) is in use: crash 5 came from it. No repeat on 0.13.0 has been passed on as of 2026-11-29, but that doesn't confirm the fix. We don't know whether any Chromebooks have 0.13.0 yet.
 
 ### 4. App closed while switching tabs
 
@@ -75,6 +76,24 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 - **Cause:** not known. It could be related to the microphone permission loop fixed in 0.13.0, but that isn't confirmed. It's also not known whether it was a crash, an ANR or Android closing the app.
 - **Tests:** it didn't happen in about 1,100 tab switches on a similar emulator, on 0.11.0 and 0.13.0, and memory use stayed flat. Those tests had the microphone permission undecided, not denied.
 - **Status:** open. If it happens on 0.13.0 or later, ask for a bug report (`adb bugreport`, or Developer options → Take bug report) soon afterwards.
+
+### 5. JavaScript error closed the app (message missing)
+
+| Device | Android | App | Reported | Happened |
+|---|---|---|---|---|
+| Samsung Galaxy J7 Prime2 | 9 (SDK 28) | 0.13.0 (version code 18) | 2026-11-29 | About 21 hours earlier |
+
+- **Trace:** `com.facebook.react.common.JavascriptException`, from `ExceptionsManagerModule.reportException` (`ExceptionsManagerModule.kt:52`), through `NativeRunnable.run` and `MessageQueueThreadHandler.dispatchMessage`. **The trace we have doesn't include the JavaScript error message or the JavaScript stack.** What the user was doing isn't known.
+- **What it means:** React Native throws this for a fatal JavaScript error, to close the app. The lines above only show how the error was reported, not where it happened. React Native puts the real error in the exception's message, which is the part that's missing.
+- **Don't group by this trace alone:** different JavaScript errors can have this same trace, so Play may show unrelated bugs as one crash. Compare the messages before calling one a repeat or fixed.
+- **Cause:** not known. Nothing shows that it only affects this phone, Android 9 or phones with little memory.
+- **Checked:** the 0.13.0 code (commit `4f74cc7`) was searched for native modules it requires at start-up, date formatting, newer JavaScript features and direct database calls. This didn't identify a cause, but it was a search, not a full review. The app has no error boundary (a screen shown instead of closing when part of the app fails) or JavaScript error handler of its own. It wasn't reproduced, and 0.13.0 wasn't run on Android 9.
+- **Fix:** none. Don't assume 0.14.0 fixes it.
+- **Status:** open. To find the cause, we need one of these:
+  1. The text after `JavascriptException:` in Play Console, if it's there. Check the full trace and the crash's other reports, and note whether each one has the same message. Remove any personal text before adding it here, because error messages can include it.
+  2. What the user was doing, such as opening the app, chatting, using voice typing or downloading a model.
+  3. A bug report taken soon after the crash (`adb bugreport`, or Developer options → Take bug report). It can contain personal data, so don't add the file to the repo.
+  4. A crash on Android 9 that we can reproduce with the 0.13.0 release build. If we get a JavaScript stack, use that exact build's source map, if it was kept, to find the line of code.
 
 ## Found in testing
 
