@@ -1,3 +1,4 @@
+import { assertAiModelsSupported } from "@/ai/ai-support";
 import { resolvePrimaryRuntimeForLoad } from "@/ai/model-manager";
 import { resolveModelForTier, type ModelSpec } from "@/ai/model-registry";
 import { parseToolActionDecision } from "@/ai/tool-action-schema";
@@ -277,6 +278,7 @@ export class LLMEngine {
   }
 
   async initialize(tier: ModelTier, options?: LLMInitializeOptions) {
+    assertAiModelsSupported();
     const spec = resolveModelForTier(tier, options?.modelId);
     if (
       this.llm &&

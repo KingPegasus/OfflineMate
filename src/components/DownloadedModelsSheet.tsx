@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { aiModelsSupported } from "@/ai/ai-support";
 import { getDownloadedModels, type DownloadedModel } from "@/ai/downloaded-models";
 import { VisionBadge } from "@/components/VisionBadge";
 import { currentAssistantChoice, useDeleteModel } from "@/hooks/useDeleteModel";
@@ -15,7 +16,8 @@ interface Props {
 /**
  * Every size's downloaded models, with Delete for each one that isn't in use. Opened by the "Not enough
  * space" warning: the models to delete are often in another size than the one being downloaded, and
- * setup has no model picker with Delete. Otherwise, models are deleted in Settings' model picker.
+ * setup has no model picker with Delete. Also opened from Settings on phones that can't run any model.
+ * Otherwise, models are deleted in Settings' model picker.
  */
 export function DownloadedModelsSheet({ visible, onClose, onDeleted }: Props) {
   const [models, setModels] = useState<DownloadedModel[] | null>(null);
@@ -56,7 +58,9 @@ export function DownloadedModelsSheet({ visible, onClose, onDeleted }: Props) {
               ? "Checking your phone…"
               : models.length === 0
                 ? "No models on this phone."
-                : `Using ${formatBytes(total)}. Delete the ones you don't need to free up space. The one in use stays.`}
+                : aiModelsSupported()
+                  ? `Using ${formatBytes(total)}. Delete the ones you don't need to free up space. The one in use stays.`
+                  : `Using ${formatBytes(total)}. They can't run on this phone, so you can delete them all.`}
           </Text>
           <ScrollView style={styles.scroll} contentContainerStyle={styles.list}>
             {(models ?? []).map((model) => (

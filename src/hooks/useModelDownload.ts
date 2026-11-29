@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
+import { aiModelsSupported, UNSUPPORTED_PHONE_MESSAGE, UNSUPPORTED_PHONE_TITLE } from "@/ai/ai-support";
 import { getDownloadedModels } from "@/ai/downloaded-models";
 import { checkDownloadPreflight, DownloadCancelledError, type AssetToDownload } from "@/ai/model-manager";
 import { currentAssistantChoice } from "@/hooks/useDeleteModel";
@@ -44,6 +45,10 @@ export function useModelDownload() {
       },
     ): Promise<DownloadOutcome> => {
       if (busy.current) return "declined";
+      if (!aiModelsSupported()) {
+        Alert.alert(UNSUPPORTED_PHONE_TITLE, UNSUPPORTED_PHONE_MESSAGE);
+        return "declined";
+      }
       busy.current = true;
       try {
         // Each pass is one try; offline and failed downloads offer Try again, which loops.

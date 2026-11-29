@@ -1,4 +1,5 @@
 import * as FileSystem from "expo-file-system/legacy";
+import { aiModelsSupported } from "@/ai/ai-support";
 import { deleteExecutorchCopy } from "@/ai/executorch-download";
 import {
   getTierChatAssetReadiness,
@@ -58,9 +59,11 @@ function allModels(): Entry[] {
 
 /**
  * The model chat answers with: the chosen one, or the nearest size's when that isn't downloaded (the
- * same rule as chat, `pickDownloadedTier`). Null when none is complete, so nothing needs protecting.
+ * same rule as chat, `pickDownloadedTier`). Null when none is complete, or when this phone can't run
+ * any, so nothing needs protecting.
  */
 async function modelInUse({ selectedTier, tierModelIds }: AssistantChoice): Promise<string | null> {
+  if (!aiModelsSupported()) return null;
   const isReady = async (tier: ModelTier) => {
     const { ready, presentAssets } = await getTierChatAssetReadiness(tier, tierModelIds[tier] ?? null);
     return ready && presentAssets.length > 0;

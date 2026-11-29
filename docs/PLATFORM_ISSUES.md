@@ -19,7 +19,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-stays-at-58014) |
 | **Target SDK:** read the Contacts policy before moving to API 37 | [Contacts](#contacts-policy-from-api-37) |
-| **32-bit phones:** decide how to handle them, and check which phone types (ABIs) the app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
+| **32-bit phones:** 0.14.0 includes 32-bit on purpose, so those phones can get its message. **Make the release after it 64-bit only.** Check which phone types (ABIs) the app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
 | **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
 | **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
 
@@ -77,7 +77,7 @@ Measured on the foldable emulator (Android 16):
 
 ## 32-bit Android can't run the AI models
 
-**Status:** open, **not fixed in 0.14.0**. Needs a decision. **Checked:** 2026-11-29.
+**Status:** 0.14.0 explains the problem and doesn't download or load any models on these phones. **The next release should be 64-bit only.** **Checked:** 2026-11-29.
 
 **The problem:** 0.13.0 was installed as a 32-bit app on at least two phone models, where its AI models can't run. Some phones use 32-bit Android even if their processor is 64-bit, so check the type of install, not the processor.
 
@@ -86,14 +86,27 @@ Measured on the foldable emulator (Android 16):
 - **ExecuTorch, which runs the AI models, is 64-bit only:** `react-native-executorch` 0.11.1 (used in 0.13.0 and 0.14.0) has files only for `arm64-v8a` and `x86_64`. Its `android/build.gradle.kts` says it supports only those two. Its `ETInstallerUnavailable.kt` is a fallback for "32-bit Android devices".
 - **Our builds include 32-bit:** `app.json` doesn't choose phone types (ABIs), so Expo uses its default: `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` ([`buildArchs`](https://docs.expo.dev/versions/latest/sdk/build-properties/)). Expo, React Native and Whisper include 32-bit files, so Play can offer a 32-bit version even though ExecuTorch is missing from it.
 
-**What happens on these phones** (tested on a 32-bit x86 emulator, not on a 32-bit phone; photos weren't tested):
+**What 0.14.0 does on Android when ExecuTorch's `isAvailable` is false** (`src/ai/ai-support.ts`, set in `app/_layout.tsx`):
+- Setup, Chat, Settings and Help explain that the assistant can't run and point to the Notes tab (`UnsupportedPhoneNotice`). The message says this is "usually" because of 32-bit Android, because ExecuTorch can also fail to load for other reasons.
+- Chat has no message box, so voice typing isn't loaded either. Earlier chats can still be read.
+- Settings can delete every downloaded chat model, including the selected one. The shared voice typing and notes search files (about 170 MB) stay until the app's storage is cleared or it's uninstalled.
+- The code also blocks model downloads (`model-manager.ts`), loading a chat model (`llm-engine.ts`) and notes search's own 91 MB download (`embeddings.ts`), even if a screen misses the check. Notes use simpler search data instead. **Keep these checks even after going 64-bit only.** If you add another way to download or load a model, check there too.
+- iPhones are never blocked. `tests/unit/unsupported-phone.test.ts` covers this, and its tests fail if one of the three code blocks is removed.
+
+**Emulator tests of this fix (2026-11-29, Android 7.0, 0.14.0 release build with all four phone types):**
+- **32-bit, updated from the old build with the model downloaded:** all four screens showed the explanation and no downloads, Whisper didn't load, and the selected model (623 MB) could be deleted.
+- **32-bit, new user:** setup went to Notes. After a restart and saving a note, nothing had been downloaded and neither ExecuTorch nor Whisper had tried to load a model.
+- **64-bit:** chat, model choices and Whisper still worked. There were no crashes on either emulator.
+- The delete message changed after these tests, so on 32-bit it no longer talks about downloading the model again. Only unit tests cover that change.
+
+**What happened before the fix** (tested on a 32-bit x86 emulator, not on a 32-bit phone; photos weren't tested):
 - The app opens. ExecuTorch's `isAvailable` value is false there (from its code), but **OfflineMate never checks it**.
 - Setup shows "Recommended for your phone: Light · 795 MB". It downloads everything and says "Downloaded and ready to use", but the model can't run.
 - **Nothing sent in Chat works, including reminders and notes**, because Chat loads the model before it does anything else. ExecuTorch fails with `TypeError: undefined is not a function`. The app catches this and suggests downloading the model again or choosing a smaller size. **Neither can work**, and downloading it again wastes hundreds of MB.
 - Saving a note in the Notes tab works, but its AI model can't load. The code uses a simpler backup for its search data.
 - Whisper still loads for voice typing. Crash 6 happened while it was loading on an ARM phone.
 
-**Emulator tests (2026-11-29):** Android 7.0 (API 24), 0.14.0 release build from commit `8f335a4` with all four phone types, Light (LFM 2.5 VL 450M). Both emulators had 3 GB RAM and used the same APK. In that APK, ExecuTorch was only in the `arm64-v8a` and `x86_64` folders, while Whisper and React Native were in all four.
+**Emulator tests before the fix (2026-11-29):** Android 7.0 (API 24), 0.14.0 release build from commit `8f335a4` with all four phone types, Light (LFM 2.5 VL 450M). Both emulators had 3 GB RAM and used the same APK. In that APK, ExecuTorch was only in the `arm64-v8a` and `x86_64` folders, while Whisper and React Native were in all four.
 
 | | 32-bit (`x86`) | 64-bit (`x86_64`) |
 |---|---|---|
@@ -108,14 +121,14 @@ Measured on the foldable emulator (Android 16):
 
 The 32-bit emulator also got through saving a note in the Notes tab, leaving and returning to the app, and five restarts. **This reproduces the missing AI library, not crash 6:** x86 uses a different Whisper library from 32-bit ARM phones (`librnwhisper_vfpv4.so`).
 
-**Options** (nothing has been changed yet):
-1. **Build only for 64-bit (recommended).** Add `"android": { "buildArchs": ["arm64-v8a", "x86_64"] }` to `expo-build-properties` in `app.json`. Keep `x86_64` for emulators and Intel Chromebooks. Then check the `.aab`: every folder under `base/lib/` should be `arm64-v8a` or `x86_64`.
+**Options:**
+1. **Build only for 64-bit (planned for the release after 0.14.0).** Add `"android": { "buildArchs": ["arm64-v8a", "x86_64"] }` to `expo-build-properties` in `app.json`. Keep `x86_64` for emulators and Intel Chromebooks. Then check the `.aab`: every folder under `base/lib/` should be `arm64-v8a` or `x86_64`.
    - Google requires a 64-bit version for each 32-bit type an app includes, but doesn't require 32-bit files ([64-bit requirement](https://developer.android.com/google/play/requirements/64-bit)). Our reading is that a 64-bit-only app meets this rule. The page doesn't say so directly.
    - We expect Play not to offer the new version to phones that only support 32-bit. **The Google pages we checked don't say this, or what happens to people who already have the app.** They may keep the old version and its bugs. After uploading, and before publishing, compare the supported devices in Play Console with the previous release.
-2. **Check in the app as well (recommended).** If `isAvailable` is false, explain that this phone can't run the AI models, before offering a download. Don't load Whisper early either. This helps if an unsupported version gets installed, but **people on 0.13.0 only get it if they can update**. With option 1, Play may not offer them the update.
+2. **Check in the app as well (done in 0.14.0).** See above. This helps if an unsupported version gets installed, but **people on 0.13.0 only get it if they can update**. With option 1, Play may not offer them the update.
 3. **Exclude phone models in Play Console.** This isn't enough. Exclusions are by model, or by rules for RAM or chip, and apply to the whole app. Excluded phones can't find or install it ([device catalog](https://support.google.com/googleplay/android-developer/answer/7353455?hl=en)). The page doesn't mention excluding 32-bit phones, and some models might have both 32-bit and 64-bit versions.
 
-**If people on 32-bit need to see the message:** they need a 32-bit release with option 2 first. Use option 1 in a later release.
+**Order:** 0.14.0 has option 2 and still includes 32-bit, so people on those phones can get the message when they update. Option 1 comes in the next release. The website, README and Play listing text now say that 64-bit Android is needed. **The listing in Play Console has to be updated by hand** from `assets/play-store-listing/listing.md`.
 
 **Check next:**
 - **32-bit ARM:** this hasn't been tested. A real 32-bit ARM phone is the best test. An x86 image that can run ARM apps isn't the same as a phone, so no crash there wouldn't prove that crash 6 is fixed. Google's Android 9 (API 28) `google_apis` x86 image needs `android-sdk-arm-dbt-license`, which a person has to read and accept. The Android 11 (API 30) one uses the standard `android-sdk-license`, and Google says [Android 11 images can run ARM apps](https://android-developers.googleblog.com/2020/03/run-arm-apps-on-android-emulator.html). That page doesn't say whether this includes 32-bit ARM. We haven't tried either image.

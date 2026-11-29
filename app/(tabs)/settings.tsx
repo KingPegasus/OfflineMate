@@ -27,6 +27,8 @@ import {
   getTierChatAssetReadiness,
   getTierVoiceDownloadMb,
 } from "@/ai/model-manager";
+import { aiModelsSupported } from "@/ai/ai-support";
+import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { useModelDownload } from "@/hooks/useModelDownload";
 import { formatBytes } from "@/utils/download-format";
 import { useChatStore } from "@/stores/chat-store";
@@ -212,6 +214,8 @@ export default function SettingsScreen() {
   const [showDownloadedModels, setShowDownloadedModels] = useState(false);
   const [downloadedModels, setDownloadedModels] = useState<DownloadedModel[]>([]);
   const isDownloadingSelected = modelDownload.active;
+  /** On phones that can't run any model, an explanation replaces choosing and downloading one. */
+  const canRunModels = aiModelsSupported();
   const [lastReadinessCheckByTier, setLastReadinessCheckByTier] = useState<Record<ModelTier, Date | null>>({
     lite: null,
     standard: null,
@@ -343,7 +347,7 @@ export default function SettingsScreen() {
   };
 
   const handleOpenTierPicker = (tier: ModelTier) => {
-    if (isDownloadingSelected) return;
+    if (isDownloadingSelected || !canRunModels) return;
     // Only opens the sheet: switching waits for "Use …" or a finished download.
     setPickedModelId(resolveModelForTier(tier, tierModelIds[tier]).id);
     setModelPickerTier(tier);
@@ -488,6 +492,7 @@ export default function SettingsScreen() {
     <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, isWide && styles.contentWide]} showsVerticalScrollIndicator={false}>
         <Text style={styles.title}>Your setup</Text>
+        {canRunModels ? (
         <View style={styles.summaryCard}>
           <View style={styles.summaryHead}>
             <Ionicons name="sparkles-outline" size={24} color="#93c5fd" />
@@ -524,8 +529,22 @@ export default function SettingsScreen() {
           />
           )}
         </View>
+        ) : (
+          <UnsupportedPhoneNotice
+            action={
+              downloadedModels.length > 0
+                ? {
+                    label: `Delete models (${formatBytes(downloadedModels.reduce((total, m) => total + m.bytes, 0))})`,
+                    onPress: () => setShowDownloadedModels(true),
+                  }
+                : undefined
+            }
+          />
+        )}
 
         <Text style={[styles.title, styles.titleGap]}>Change settings</Text>
+        {canRunModels ? (
+        <>
         <Text style={styles.groupTitle}>Assistant size</Text>
         <Text style={styles.hint}>
           Smaller is faster; bigger is smarter but needs more memory (RAM).
@@ -554,6 +573,8 @@ export default function SettingsScreen() {
           {tierSpec.summary} Uses {modelDisplayName(activeModel)}
           {activeModel.id === tierSpec.primary.id ? " (recommended)." : " (your choice)."}
         </Text>
+        </>
+        ) : null}
 
         <Text style={styles.groupTitle}>Options</Text>
         <View style={styles.group}>

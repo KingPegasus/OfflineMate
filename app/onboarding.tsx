@@ -13,6 +13,8 @@ import {
   resolveModelForTier,
 } from "@/ai/model-registry";
 import { getTierAssets, getTierChatAssetReadiness } from "@/ai/model-manager";
+import { aiModelsSupported } from "@/ai/ai-support";
+import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { VisionBadge } from "@/components/VisionBadge";
 import { useSettingsStore } from "@/stores/settings-store";
 import { DownloadedModelsSheet } from "@/components/DownloadedModelsSheet";
@@ -128,6 +130,25 @@ export default function OnboardingScreen() {
     // Same convention as Settings: the tier default is stored as null.
     setSelectedModelId(modelId === tierSpec.primary.id ? null : modelId);
   };
+
+  if (!aiModelsSupported()) {
+    return (
+      <SafeAreaView style={styles.root} edges={["left", "right", "bottom"]}>
+        <ScrollView contentContainerStyle={[styles.content, isWide && styles.contentWide]}>
+          <Text style={styles.h1}>Welcome to OfflineMate</Text>
+          <UnsupportedPhoneNotice
+            action={{
+              label: "Continue to Notes",
+              onPress: () => {
+                completeOnboarding();
+                router.replace("/notes");
+              },
+            }}
+          />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
 
   return (
     // The Setup header already sits below the status bar, so only pad the other edges.

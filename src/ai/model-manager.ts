@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
 import { resolveModelForTier } from "@/ai/model-registry";
+import { assertAiModelsSupported } from "@/ai/ai-support";
 import { downloadKeepAlive } from "@/ai/download-keepalive";
 import { beginDownload, useDownloadStore, type DownloadKind } from "@/stores/download-store";
 import type { ModelTier } from "@/types/assistant";
@@ -762,6 +763,7 @@ async function downloadAssetList(
     onProgress?.(1, undefined, { bytesWritten: 0, bytesTotal: 0 });
     return results;
   }
+  assertAiModelsSupported();
   const totals = toFetch.map((a) => a.estimatedBytes);
   let doneBytes = 0;
   const keepAliveId = `list-${++downloadListCount}`;

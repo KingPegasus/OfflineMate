@@ -3,6 +3,8 @@ import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { aiModelsSupported } from "@/ai/ai-support";
+import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { useTools } from "@/hooks/useTools";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -17,7 +19,9 @@ export default function HelpScreen() {
   const showTechnicalDetails = useSettingsStore((s) => s.showTechnicalDetails);
   const webSearchEnabled = useSettingsStore((s) => s.webSearchEnabled);
   const registered = new Set(registeredTools.map((t) => t.name));
-  const tools = TOOL_DISPLAY.filter((t) => registered.has(t.name));
+  /** The examples open Chat, which can't answer on phones that can't run a model. */
+  const canChat = aiModelsSupported();
+  const tools = canChat ? TOOL_DISPLAY.filter((t) => registered.has(t.name)) : [];
 
   const taps = useRef(0);
   const [openTopic, setOpenTopic] = useState<string | null>(null);
@@ -31,8 +35,14 @@ export default function HelpScreen() {
     // The header covers the top inset and the tab bar the bottom one; only the side rail layout needs the bottom.
     <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
       <ScrollView contentContainerStyle={[styles.content, isWide && styles.contentWide]}>
-        <Text style={styles.title}>What you can ask</Text>
-        <Text style={styles.intro}>Type or say it in your own words. Tap one to try it.</Text>
+        {canChat ? (
+          <>
+            <Text style={styles.title}>What you can ask</Text>
+            <Text style={styles.intro}>Type or say it in your own words. Tap one to try it.</Text>
+          </>
+        ) : (
+          <UnsupportedPhoneNotice action={{ label: "Open Notes", onPress: () => router.push("/notes") }} />
+        )}
         {tools.map((tool) => {
           const off = tool.online && !webSearchEnabled;
           return (

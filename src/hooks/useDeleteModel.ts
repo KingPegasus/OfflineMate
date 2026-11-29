@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert } from "react-native";
+import { aiModelsSupported } from "@/ai/ai-support";
 import { deleteDownloadedModel, type AssistantChoice, type DownloadedModel } from "@/ai/downloaded-models";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -45,7 +46,8 @@ export function useDeleteModel(onFinished: () => Promise<void>) {
     (model: DownloadedModel) => {
       Alert.alert(
         `Delete ${model.name}?`,
-        `This frees about ${formatBytes(model.bytes)}. Your chats and notes stay. To use this model again, you'll need to download it again.`,
+        `This frees about ${formatBytes(model.bytes)}. Your chats and notes stay.` +
+          (aiModelsSupported() ? " To use this model again, you'll need to download it again." : ""),
         [
           { text: "Cancel", style: "cancel" },
           { text: "Delete", style: "destructive", onPress: () => void remove(model) },

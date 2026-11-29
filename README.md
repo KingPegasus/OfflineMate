@@ -60,7 +60,7 @@ The app installs and opens on the device. Keep the suggested size or pick anothe
 | 🎙️ **Voice** | Hold to speak, with on-device speech-to-text, and have answers read aloud. |
 | 📝 **Notes with memory** | Save notes, then ask "what did I save about the dentist?" Semantic search (RAG) finds them by meaning. |
 | 🛠️ **Phone tools** | "Remind me in 10 minutes", "what's on my calendar tomorrow", "set an alarm for 7", "what's Mom's number". Only with the permissions you grant. |
-| 📱 **Any phone** | Three sizes, Light, Balanced and Smartest, fit phones from 3–4 GB to 10 GB+ of RAM. |
+| 📱 **Most phones** | Three sizes, Light, Balanced and Smartest, fit phones from 3–4 GB to 10 GB+ of RAM. Needs 64-bit Android 7.0 or later. |
 | 🗂️ **Tablets and foldables** | Side-by-side layouts on tablets, and on foldables when unfolded or half-open. |
 
 ### Tablets and foldables

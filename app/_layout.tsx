@@ -1,14 +1,15 @@
 import { Stack } from "expo-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
-import { initExecutorch } from "react-native-executorch/legacy";
+import { initExecutorch, isAvailable as executorchAvailable } from "react-native-executorch/legacy";
 import { ExpoResourceFetcher } from "react-native-executorch-expo-resource-fetcher/legacy";
+import { setAiModelsSupported } from "@/ai/ai-support";
 import { attachExecutorchCancel, attachExecutorchDelete } from "@/ai/executorch-download";
 import { DownloadOverlay } from "@/components/DownloadOverlay";
 import { runMigrations } from "@/db/migrations";
@@ -23,6 +24,8 @@ import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
 initExecutorch({
   resourceFetcher: ExpoResourceFetcher,
 });
+// Only Android has phones it can't run on (32-bit), so a wrong answer can't block iPhones.
+setAiModelsSupported(Platform.OS !== "android" || executorchAvailable);
 attachExecutorchCancel((source) => ExpoResourceFetcher.cancelFetching(source));
 attachExecutorchDelete((source) => ExpoResourceFetcher.deleteResources(source));
 

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { createNote, deleteNote, listNotes, type NoteRow } from "@/db/notes-repository";
@@ -30,6 +31,12 @@ export default function NotesScreen() {
     onLayout: onBookLayout,
     split: bookSplit,
   } = useHingeSplit(isTwoPane && hinge?.posture === "book" ? hinge : null);
+  // Chat can add notes while this tab stays open in the background, so read them again when it's shown.
+  useFocusEffect(
+    useCallback(() => {
+      setRefreshKey((k) => k + 1);
+    }, []),
+  );
   const notes = listNotes(20);
   // Two-pane: show the tapped note, or the newest one until the user picks another.
   const selectedNote = notes.find((n) => n.id === selectedId) ?? notes[0] ?? null;

@@ -11,6 +11,8 @@ import { ChatModelBadge } from "@/components/ChatModelBadge";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ChatSuggestions } from "@/components/ChatSuggestions";
 import { LiveThinkingPanel } from "@/components/LiveThinkingPanel";
+import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
+import { aiModelsSupported } from "@/ai/ai-support";
 import { StreamingText } from "@/components/StreamingText";
 import { useBreakpoint, useHingeSplit } from "@/hooks/useBreakpoint";
 import { useLLMChat } from "@/hooks/useLLMChat";
@@ -174,7 +176,10 @@ export default function ChatScreen() {
           ? { title: "The assistant couldn't start", tone: "error" as const, label: `Open ${getTierSpec(errorTier).label} in Settings` }
           : { title: "Something went wrong", tone: "error" as const, label: null }
     : null;
-  const showSuggestions = messages.length === 0 && !isLoading && !streamingResponse && !error;
+  // Every message needs a model, so phones that can't run one get an explanation instead of the message
+  // box. That also keeps the mic's speech model from loading. Earlier chats can still be read.
+  const canChat = aiModelsSupported();
+  const showSuggestions = canChat && messages.length === 0 && !isLoading && !streamingResponse && !error;
 
   return (
     // The header already covers the status bar; padding the top again left an empty band above the chat.
@@ -198,13 +203,17 @@ export default function ChatScreen() {
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={[styles.messagesContent, column]}
           >
-            <ChatModelBadge
-              tierLabel={tierSpec.label}
-              modelName={modelDisplayName(activeModel)}
-              modelId={activeModel.id}
-              canSeePhotos={modelSupportsVision(activeModel)}
-              showTechnicalDetails={showTechnicalDetails}
-            />
+            {canChat ? (
+              <ChatModelBadge
+                tierLabel={tierSpec.label}
+                modelName={modelDisplayName(activeModel)}
+                modelId={activeModel.id}
+                canSeePhotos={modelSupportsVision(activeModel)}
+                showTechnicalDetails={showTechnicalDetails}
+              />
+            ) : (
+              <UnsupportedPhoneNotice action={{ label: "Open Notes", onPress: () => router.push("/notes") }} />
+            )}
             {messages.map((m) => (
               <ChatBubble
                 key={m.id}
@@ -254,6 +263,7 @@ export default function ChatScreen() {
               />
             ) : null}
           </ScrollView>
+          {canChat ? (
           <KeyboardStickyView
             offset={{ closed: 0, opened: 0 }}
             style={[
@@ -289,6 +299,7 @@ export default function ChatScreen() {
               }}
             />
           </KeyboardStickyView>
+          ) : null}
         </View>
       </View>
     </SafeAreaView>

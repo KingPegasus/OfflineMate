@@ -1,3 +1,4 @@
+import { assertAiModelsSupported } from "@/ai/ai-support";
 import { deleteExecutorchCopy, trackExecutorchDownload } from "@/ai/executorch-download";
 import { getLocalEmbeddingSources } from "@/ai/model-manager";
 import { ALL_MINILM_L6_V2, TextEmbeddingsModule } from "react-native-executorch/legacy";
@@ -48,6 +49,8 @@ const EMBEDDING_DOWNLOAD_BYTES = 91 * 1024 * 1024;
 
 async function ensureEmbeddingsModule() {
   if (embeddingsModule) return embeddingsModule;
+  // Without setup's files, ExecuTorch would download the model (91 MB) before failing to load it.
+  assertAiModelsSupported();
   if (!loadPromise) {
     loadPromise = (async () => {
       const local = await getLocalEmbeddingSources().catch(() => null);
