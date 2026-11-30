@@ -15,6 +15,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | Check | Why |
 |---|---|
 | **Real phone, before starting the production build:** open the keyboard in Chat and check the replies, with the steps below | [Keyboard and Chat replies](#keyboard-and-chat-replies) |
+| **Play listing:** before starting the production build, check that the images and text match the final app, and give the user what to upload | "Play Listing Rule" in [AGENTS.md](../AGENTS.md) |
 | **Foreground service:** complete or check the declaration before sending the release for review | [Steps and answers](#how-to-complete-the-foreground-service-declaration) |
 | **Exact alarms:** after uploading, see whether App content asks for a declaration | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
@@ -201,8 +202,8 @@ Google requires a declaration for each foreground service type used by apps that
 2. **Upload the app bundle (`.aab`) to a release, but don't send it for review yet.** Google doesn't say whether the declaration appears before a bundle with the permission is uploaded. If it isn't in App content yet, uploading the bundle should make it appear. Internal testing is a good place to start. Use the release `.aab`, not the local test APK.
 3. **Open OfflineMate in Play Console and go to App content.** Google's pages give two paths: **Monitor and improve → App content**, and **Monitor and improve → Policy and programs → App content** ([App content help](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en)). If you can't see either, search Play Console for "App content".
 4. **Find the foreground service declaration.** Look under **Needs attention** and choose **Start declaration**. If it was done before, look under **Actioned** and choose **Manage**. Play Console may also show a link to it on the release page. The exact names may be different.
-5. **Find the data sync type** (`FOREGROUND_SERVICE_DATA_SYNC`). Choose **Network transfer: Upload or download**, or the closest wording. Don't choose backup and restore, or local processing. If another foreground service type is listed, stop and find out which library added it.
-6. **Paste the answers below** and add the video link.
+5. **Find the data sync type** (`FOREGROUND_SERVICE_DATA_SYNC`). Under **Network processing**, tick only **Other** (the form's wording on 2026-11-30). Don't tick **Backing up, restoring**, or anything under **Local processing** or **Other tasks**. After that, the form asked only for the video link. Keep the answers below in case Google asks for more. If another foreground service type is listed, stop and find out which library added it.
+6. **Add the video link,** and paste the answers below if the form asks for them.
 7. **Read everything once more, save, and submit it** if there's a button for that. Check that **Needs attention** no longer lists it, then finish the release. Check **Publishing overview** too, in case the changes still have to be sent for review.
 8. **Write down the result** (the date, version and Google's reply) under **Declaration history**.
 

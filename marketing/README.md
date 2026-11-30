@@ -26,6 +26,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 | `video/shots/chat.png`, `tools-chat.png`, `tablet-chat.png`, `tablet7-chat.png` | Retaken for 0.12.0 so the composer shows the image button. Phone chat: Standard, Gemma 4 E2B. Tools chat: Lite, SmolLM2 135M, density 360 (move the "Dentist appointment" event to tomorrow 3–4 PM first). Tablets: Lite, LFM 2.5 350M. Airplane mode on, demo status bar. |
 | `video/shots/tablet-photo-chat.png`, `tablet7-photo-chat.png` | Photo question on the tablet, Lite with LFM 2.5 VL 450M (0.12.0): "What drinks are on this menu, and how much is a latte?" The phone's "Which drink is cheapest…" got a wrong answer from the 450M model. The 7-inch shot is scrolled so the answer shows. |
 | `video/shots/*` (0.14.0) | Retaken on the 0.14.0 release build, airplane mode on, demo status bar. Phone (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B): `chat`, `chat-new` (Try asking), `photo-chat`, `notes`, `onboarding` (Choose a different model open), `picker` (Light: choose a model, Use Light), `help` (replaces `tools`), `settings`, `tools-chat` (density 360; needs an event tomorrow and the "Dentist" note). Tablet: `tablet-chat` (Light, LFM 2.5 350M), `tablet-photo-chat` and `tablet-picker` (LFM 2.5 VL 450M), `tablet-notes`, `tablet-settings`. Foldable (`ops_fold`, Light): `fold-open-photo` and `fold-half-notes` (inner screen, 2208×1840; half-open with `adb shell cmd device_state state 1`) and `fold-cover-photo` (cover screen, 1080×2092, `state 0`). The fold has two displays, so `screencap` needs `-d <id>` from `dumpsys SurfaceFlinger --display-id`. |
+| `video/shots/*` (final 0.14.0) | Retaken with the final 0.14.0 release build for the Play listing. The shots in the row above were taken before deleting models and On-time reminders were added. Replaced: `picker`, `tablet-picker` (file sizes and Delete), `tablet-settings` (On-time reminders), `tablet-onboarding` and every `tablet7-*` shot (`tablet7-picker` replaces `tablet7-picker-lite`). New: `settings-options` and `tablet-settings-options` (Settings scrolled to the options). Chat, photo, Notes, Help, phone Setup and the top of phone Settings look the same in the final build. The model list needs LFM 2.5 VL 450M downloaded but not in use: select it, take the screenshot, then Cancel. Tablet chat uses LFM 2.5 350M; photo, Setup and Settings use LFM 2.5 VL 450M. |
 | `raw/` | Recordings and intermediates (git-ignored). |
 
 ## Outputs
@@ -63,6 +64,7 @@ python tools/audio.py video/vo raw/soundtrack.wav
 tools/build-video.sh
 rm -rf out/store   # stale renders with old file names would otherwise be copied below
 cd tools && node stills.mjs stills-jobs.json && cd ..
+# If a file was renamed or removed, delete its old copy from ../assets/play-store-listing/screenshots/ too.
 cp out/store/feature-graphic-1024x500.png ../assets/play-store-listing/
 cp out/store/phone/*.png ../assets/play-store-listing/screenshots/phone/
 cp out/store/tablet7/*.png ../assets/play-store-listing/screenshots/tablet/tablet7/

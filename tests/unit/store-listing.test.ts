@@ -38,6 +38,31 @@ describe("Play store listing text", () => {
     expect(block("full")).toContain(`${(largestMb / 1000).toFixed(1)} GB`);
   });
 
+  it("uses the app's size names, not the old tier names", () => {
+    expect(`${block("full")}\n${block("whatsnew")}`).not.toMatch(/\b(Lite|Standard|Full) \(|\btiers?\b|On Standard and Full/i);
+  });
+
+  it("has exactly the listed screenshots, at the right sizes", () => {
+    const root = path.join(process.cwd(), "assets", "play-store-listing", "screenshots");
+    const pngSize = (file: string) => {
+      const header = fs.readFileSync(file);
+      return [header.readUInt32BE(16), header.readUInt32BE(20)];
+    };
+    const phone = [...listing.matchAll(/`(phone-\d\d-[a-z-]+\.png)`/g)].map((m) => m[1]!);
+    const tab7 = [...listing.matchAll(/`(tab7-\d\d-[a-z-]+)`/g)].map((m) => `${m[1]!}.png`);
+    const sets = [
+      ["phone", phone, [1080, 1920]],
+      ["tablet/tablet7", tab7, [1920, 1200]],
+      ["tablet/tablet10", tab7.map((f) => f.replace("tab7-", "tab10-")), [2560, 1600]],
+    ] as const;
+    expect(phone).toHaveLength(7);
+    expect(tab7).toHaveLength(6);
+    for (const [dir, files, size] of sets) {
+      expect(fs.readdirSync(path.join(root, dir)).sort(), dir).toEqual([...files].sort());
+      for (const file of files) expect(pngSize(path.join(root, dir, file)), file).toEqual([...size]);
+    }
+  });
+
   it("uses no competitor app names", () => {
     expect(listing.slice(0, listing.indexOf("## Keyword plan"))).not.toMatch(/ChatGPT|Gemini|Copilot|DeepSeek|Perplexity|Grok/);
   });
