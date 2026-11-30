@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/demo.gif" alt="OfflineMate demo: airplane mode is turned on, then the on-device model answers a question at real speed" width="320" />
+  <img src="docs/media/demo.gif" alt="OfflineMate demo: airplane mode is turned on, and the on-device model answers a question, then a question about a photo of a café menu. Waiting times are shortened." width="320" />
 </p>
 
 ---
@@ -50,7 +50,7 @@ The app installs and opens on the device. Keep the suggested size or pick anothe
 ## What it does
 
 <p align="center">
-  <img src="docs/media/phones.png" alt="Three OfflineMate screens with the Balanced assistant: an offline chat, a question about a café menu photo answered on the phone, and one chat using four tools" width="100%" />
+  <img src="docs/media/phones.png" alt="Three OfflineMate screens with the Balanced assistant: an offline chat, a question about a café menu photo answered on the phone, and one chat that finds a note, sets a reminder, checks the calendar and saves a note" width="100%" />
 </p>
 
 | | |
@@ -69,6 +69,10 @@ On a tablet, a side rail replaces the bottom tabs and your chats sit beside the 
 
 <p align="center">
   <img src="docs/media/tablet.png" alt="OfflineMate on a tablet: the side rail and chat list on the left, and on the right a café menu photo with the on-device answer listing the drinks and the price of a latte" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/media/foldable.png" alt="OfflineMate on a foldable: unfolded, with the side rail and chat list beside a café menu photo and its answer, and closed, with the same chat on the cover screen and the tabs at the bottom" width="100%" />
 </p>
 
 ### What goes online, and what doesn't

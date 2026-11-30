@@ -41,12 +41,8 @@
     <meta name="twitter:image" content="https://offlinemate.com/og-image.jpg" />
     <meta name="twitter:image:alt" content="OfflineMate logo and the text: Private AI that works offline, beside two phone screens showing the chat and notes screens" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/styles.css" />
 
     <script type="application/ld+json">
@@ -129,8 +125,8 @@
             "description": "Pick a photo of a café menu and ask which drink is cheapest. OfflineMate reads it on the phone, even in airplane mode.",
             "thumbnailUrl": "https://offlinemate.com/media/uses/photo-poster.webp",
             "contentUrl": "https://offlinemate.com/media/uses/photo.mp4",
-            "uploadDate": "2026-11-23T12:00:00+05:00",
-            "duration": "PT18S"
+            "uploadDate": "2026-12-01T12:00:00+05:00",
+            "duration": "PT17S"
           },
           {
             "@type": "VideoObject",
@@ -139,7 +135,7 @@
             "description": "Something you can’t forget? Tell OfflineMate. It’s saved in Notes, and it stays on your phone.",
             "thumbnailUrl": "https://offlinemate.com/media/uses/note-add-poster.webp",
             "contentUrl": "https://offlinemate.com/media/uses/note-add.mp4",
-            "uploadDate": "2026-11-23T12:00:00+05:00",
+            "uploadDate": "2026-12-01T12:00:00+05:00",
             "duration": "PT17S"
           },
           {
@@ -149,7 +145,7 @@
             "description": "Ask your notes and OfflineMate finds the right note, on the device.",
             "thumbnailUrl": "https://offlinemate.com/media/uses/note-recall-poster.webp",
             "contentUrl": "https://offlinemate.com/media/uses/note-recall.mp4",
-            "uploadDate": "2026-11-23T12:00:00+05:00",
+            "uploadDate": "2026-12-01T12:00:00+05:00",
             "duration": "PT15S"
           },
           {
@@ -159,7 +155,7 @@
             "description": "OfflineMate sets a real alarm in the Clock app from a spoken or typed request, with no internet.",
             "thumbnailUrl": "https://offlinemate.com/media/uses/alarm-poster.webp",
             "contentUrl": "https://offlinemate.com/media/uses/alarm.mp4",
-            "uploadDate": "2026-11-23T12:00:00+05:00",
+            "uploadDate": "2026-12-01T12:00:00+05:00",
             "duration": "PT17S"
           },
           {
@@ -169,8 +165,8 @@
             "description": "OfflineMate reads the phone’s calendar privately to answer what tomorrow looks like, even in airplane mode.",
             "thumbnailUrl": "https://offlinemate.com/media/uses/calendar-poster.webp",
             "contentUrl": "https://offlinemate.com/media/uses/calendar.mp4",
-            "uploadDate": "2026-11-23T12:00:00+05:00",
-            "duration": "PT15S"
+            "uploadDate": "2026-12-01T12:00:00+05:00",
+            "duration": "PT14S"
           },
           {
             "@type": "VideoObject",
@@ -179,7 +175,7 @@
             "description": "OfflineMate looks up a phone number in the phone’s contacts. Nothing is uploaded.",
             "thumbnailUrl": "https://offlinemate.com/media/uses/contact-poster.webp",
             "contentUrl": "https://offlinemate.com/media/uses/contact.mp4",
-            "uploadDate": "2026-11-23T12:00:00+05:00",
+            "uploadDate": "2026-12-01T12:00:00+05:00",
             "duration": "PT14S"
           },
           {
@@ -189,8 +185,8 @@
             "description": "Weather is the one OfflineMate feature that goes online. Only the city name is sent, and one switch in Settings turns it off.",
             "thumbnailUrl": "https://offlinemate.com/media/uses/weather-poster.webp",
             "contentUrl": "https://offlinemate.com/media/uses/weather.mp4",
-            "uploadDate": "2026-11-23T12:00:00+05:00",
-            "duration": "PT18S"
+            "uploadDate": "2026-12-01T12:00:00+05:00",
+            "duration": "PT17S"
           },
           {
             "@type": "FAQPage",
@@ -495,7 +491,7 @@
                   src="/screenshots/tools-chat.webp"
                   width="480"
                   height="990"
-                  alt="One OfflineMate chat with the Balanced assistant: a reminder set to go off in 20 minutes, a team lunch on tomorrow's calendar, a note saved to pick up bread, and the saved dentist note found when asked: You saved: dentist appointment is Friday at 3pm. Bring the insurance card."
+                  alt="One OfflineMate chat with the Balanced assistant: the saved dentist note found when asked (Dentist appointment is Friday at 3pm. Bring the insurance card.), a reminder set to go off in 20 minutes, a team lunch on tomorrow's calendar, and a note saved to pick up bread."
                   loading="lazy"
                   decoding="async"
                 />
@@ -504,13 +500,13 @@
                 <h3>One chat, four tools</h3>
                 <p>
                   A real conversation with the Balanced assistant (LFM 2.5 VL 1.6B), in airplane mode, with no account and no
-                  cloud. Each request goes to the right tool on the phone, and the reply comes back in seconds.
+                  cloud. Each request goes to the right tool on the phone.
                 </p>
                 <ul class="feature-showcase-list">
+                  <li><span>“What did I save about the dentist?”</span> searches your notes</li>
                   <li><span>“Remind me in 20 minutes to stretch”</span> sets a reminder</li>
                   <li><span>“What’s on my calendar tomorrow?”</span> reads your calendar</li>
                   <li><span>“Add a note to pick up bread”</span> saves a note</li>
-                  <li><span>“What did I save about the dentist?”</span> searches your notes</li>
                 </ul>
               </div>
             </div>
@@ -857,8 +853,8 @@
               <p class="section-kicker">Videos</p>
               <h2 id="media-heading">Watch what it can do</h2>
               <p class="section-intro">
-                Short clips recorded on the Android app (version 0.14), each about 15 seconds with sound and captions. Videos play from
-                this site, with no third-party player or tracking. New videos also go to
+                Short clips recorded on the Android app (version 0.14), each about 15 seconds with sound and captions. Waiting times
+                are shortened. Videos play from this site, with no third-party player or tracking. New videos also go to
                 <a href="https://youtube.com/@rhymesolutions">our YouTube channel</a>.
               </p>
             </div>

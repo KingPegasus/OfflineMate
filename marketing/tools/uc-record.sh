@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Record one use-case clip on the emulator: a fresh chat, the prompt typed word by word, the real reply,
 # then (optionally) the result in another app or tab.
-#   tools/uc-record.sh <name> "<prompt>" <reply_wait_s> [after]
+#   tools/uc-record.sh <name> "<prompt>" <longest_wait_s> [after]
 #     after: clock   - open the Clock app's alarm list
 #            notes   - open the Notes tab
 #            none    - stay on the chat (default)
@@ -48,14 +48,23 @@ mark typed
 sleep 0.7
 a shell input tap "$sx" "$sy"
 mark send
-sleep "$wait"
+# Wait for the reply's Copy button ("return" instead waits below for the Clock app to open).
+if [ "$after" != return ]; then
+  end=$((SECONDS + wait)); ok=
+  while [ $SECONDS -lt $end ]; do
+    a shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    a exec-out cat /sdcard/ui.xml | grep -q 'text="Copy"' && { ok=1; break; }
+    sleep 1
+  done
+  [ -n "$ok" ] || echo "NO REPLY after ${wait}s" >&2
+fi
 mark replied
 sleep 2
 case $after in
   clock)
     a shell am start -a android.intent.action.SHOW_ALARMS >/dev/null; mark clock; sleep 4.5 ;;
   return) # the alarm tool opens the Clock app itself: scroll its list to the top, then come back to the chat reply
-    for _ in $(seq 1 40); do a shell dumpsys window | grep -q "mCurrentFocus.*deskclock" && break; sleep 0.5; done
+    for _ in $(seq 1 120); do a shell dumpsys window | grep -q "mCurrentFocus.*deskclock" && break; sleep 0.5; done
     mark clock; sleep 0.8
     a shell input swipe 540 700 540 1900 250; sleep 2.6
     a shell monkey -p com.offlinemate.app -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; mark returned; sleep 3.5 ;;

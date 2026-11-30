@@ -58,6 +58,24 @@ describe("website content", () => {
     }
   });
 
+  it("serves its own fonts, with their licences, and preloads them", () => {
+    const site = path.join(process.cwd(), "website");
+    const css = readPage("styles.css");
+    const fonts = [...css.matchAll(/url\("(\/fonts\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
+    expect(fonts).toEqual(["/fonts/inter-latin.woff2", "/fonts/outfit-latin.woff2"]);
+    for (const file of [...fonts, "/fonts/Inter-OFL.txt", "/fonts/Outfit-OFL.txt"]) {
+      expect(fs.existsSync(path.join(site, file)), file).toBe(true);
+    }
+    expect(css).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+    for (const page of fs.readdirSync(site).filter((name) => name.endsWith(".html") && !name.startsWith("google"))) {
+      const html = readPage(page);
+      expect(html, page).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+      if (page === "404.html") continue;
+      const preloads = [...html.matchAll(/<link rel="preload" href="([^"]+\.woff2)" as="font" type="font\/woff2" crossorigin \/>/g)];
+      expect(preloads.map((m) => m[1]), page).toEqual(fonts);
+    }
+  });
+
   it("the home page links to Google Play and says iOS is coming soon", () => {
     const play = "https://play.google.com/store/apps/details?id=com.offlinemate.app";
     const getSection = home.match(/<section id="get"[\s\S]*?<\/section>/)?.[0] ?? "";

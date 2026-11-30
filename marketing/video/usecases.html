@@ -207,7 +207,7 @@ window.renderFrame = async t => {
     scale *= 1 + (zoom.scale - 1) * k; dy = (zoom.dy || 0) * k; dx = (zoom.dx || 0) * k;
   }
   const phoneIn = ph.in == null ? 0 : ph.in;
-  const po = ease((t - phoneIn) / 0.6);
+  const po = ease((t - phoneIn) / (ph.fade || 0.6));  // "fade": slower for a bright first screen
   css(phone, { opacity: String(po), transform: `translate(${dx}px, ${dy + (1 - po) * 60}px) scale(${scale})` });
 
   // Caption block for the current use case.

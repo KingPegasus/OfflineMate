@@ -21,7 +21,7 @@ center() {
     grep -oE '[0-9]+' | paste -sd' ' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}'
 }
 
-read -r nx ny < <(center "+ New chat"); a shell input tap "$nx" "$ny"; sleep 1.5
+read -r nx ny < <(center 'text="New"'); a shell input tap "$nx" "$ny"; sleep 1.5
 read -r px py < <(center 'Attach image from gallery') || true
 [ -z "${px:-}" ] && { px=84; py=2081; }
 read -r ix iy < <(center "Ask OfflineMate")
