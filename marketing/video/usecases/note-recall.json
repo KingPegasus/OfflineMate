@@ -1,7 +1,7 @@
 {
   "id": "note-recall",
   "style": "calm",
-  "duration": 14.62,
+  "duration": 15.27,
   "screen": "raw/uc/note-recall-screen.mp4",
   "screenStart": 0,
   "phone": {
@@ -16,47 +16,48 @@
       "hook": "What did I <em>save?</em>",
       "promptAt": 2.9,
       "prompt": "What did I save about the dentist?",
-      "cps": 14.8,
-      "answerAt": 8.38,
-      "answer": "Here's what your note says: Dentist appointment is Friday at 3pm. Bring the insurance card.",
+      "cps": 23.8,
+      "answerAt": 9.03,
+      "answer": "You saved: \"Dentist appointment is Friday at 3pm. Bring the insurance card.\"",
       "t": [
         0.0,
-        11.22
+        11.87
       ]
     }
   ],
-  "end": 11.22,
+  "end": 11.87,
   "vo": [
     {
       "at": 0.25,
       "text": "Can't remember the details? Ask your notes."
     },
     {
-      "at": 8.63,
+      "at": 9.28,
       "text": "It finds the right note, on your device."
     },
     {
-      "at": 11.67,
+      "at": 12.32,
       "text": "Get OfflineMate free on Google Play."
     }
   ],
+  "endNote": "Waiting times shortened",
   "clips": [
     {
       "src": "raw/uc/note-recall.mp4",
-      "from": 1.92,
-      "to": 6.05,
+      "from": 2.77,
+      "to": 6.1,
       "hold": 2.4
     },
     {
       "src": "raw/uc/note-recall.mp4",
-      "from": 6.0,
-      "to": 7.7
+      "from": 6.2,
+      "to": 7.9
     },
     {
       "src": "raw/uc/note-recall.mp4",
-      "from": 21.3,
-      "to": 24.2,
-      "holdEnd": 0.09
+      "from": 38.4,
+      "to": 42.6,
+      "holdEnd": 0.24
     }
   ],
   "music": {

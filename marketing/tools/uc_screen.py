@@ -3,7 +3,8 @@
 usage: python uc_screen.py <timeline.json>
 Reads timeline["clips"]: [{"src": "raw/uc/alarm.mp4", "from": 1.2, "to": 9.8, "hold": 2.5, "holdEnd": 0}],
 in playback order. "hold" freezes the clip's first frame for that many seconds before it plays (used under the
-hook line); "holdEnd" freezes the last frame. Clips play at real speed unless "speed" is set. Writes timeline["screen"] as all-intra
+hook line); "holdEnd" freezes the last frame. "fade" fades into the clip from the one before it, over that many
+seconds and without changing the length, for example so the photo picker doesn't flash when it closes. Clips play at real speed unless "speed" is set. Writes timeline["screen"] as all-intra
 H.264 so the page can seek any frame exactly. Env: FFMPEG.
 """
 import json, os, pathlib, subprocess, sys
@@ -22,6 +23,10 @@ def cfr(src):
     return out
 
 
+def duration(c):
+    return (c["to"] - c["from"]) / c.get("speed", 1) + c.get("hold", 0) + c.get("holdEnd", 0)
+
+
 def main(tl_path):
     tl = json.loads(pathlib.Path(tl_path).read_text(encoding="utf-8"))
     inputs, parts = [], []
@@ -29,13 +34,20 @@ def main(tl_path):
         inputs += ["-i", str(cfr(c["src"]))]
         # "speed" (optional, default 1) plays the clip faster, e.g. 2 for typing in a fast reel.
         f = f"[{i}:v]trim={c['from']}:{c['to']},setpts=(PTS-STARTPTS)/{c.get('speed', 1)}"
-        if c.get("hold"):
-            f += f",tpad=start_mode=clone:start_duration={c['hold']}"
-        if c.get("holdEnd"):
-            f += f",tpad=stop_mode=clone:stop_duration={c['holdEnd']}"
-        parts.append(f + f"[s{i}]")
-    n = len(tl["clips"])
-    graph = ";".join(parts) + ";" + "".join(f"[s{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0,fps=30,format=yuv420p[v]"
+        nxt = tl["clips"][i + 1].get("fade", 0) if i + 1 < len(tl["clips"]) else 0
+        start, stop = c.get("hold", 0), c.get("holdEnd", 0) + nxt  # nxt: the last frame, while it fades out
+        if start or stop:
+            # Constant frame rate first, and both ends in one tpad: otherwise ffmpeg drops the end one.
+            f += f",fps=30,tpad=start_mode=clone:start_duration={start}:stop_mode=clone:stop_duration={stop}"
+        parts.append(f + f",fps=30,settb=1/30,setpts=N[s{i}]")
+    joined, length = "s0", duration(tl["clips"][0])
+    for i, c in enumerate(tl["clips"][1:], 1):
+        if c.get("fade"):
+            parts.append(f"[{joined}][s{i}]xfade=transition=fade:duration={c['fade']}:offset={length:.3f},fps=30,settb=1/30,setpts=N[j{i}]")
+        else:
+            parts.append(f"[{joined}][s{i}]concat=n=2:v=1:a=0,fps=30,settb=1/30,setpts=N[j{i}]")
+        joined, length = f"j{i}", length + duration(c)
+    graph = ";".join(parts) + f";[{joined}]fps=30,format=yuv420p[v]"
     out = ROOT / tl["screen"]
     out.parent.mkdir(parents=True, exist_ok=True)
     # All-intra (-g 1) so the browser seeks straight to each frame.

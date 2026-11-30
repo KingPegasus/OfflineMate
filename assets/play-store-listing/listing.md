@@ -1,4 +1,4 @@
-# Google Play store listing text (0.12.0)
+# Google Play store listing text (0.14.0)
 
 Paste each block as plain text into **Play Console → Grow users → Store presence → Main store listing**. Character counts are checked by `tests/unit/store-listing.test.ts`, which reads this file.
 
@@ -22,7 +22,7 @@ OfflineMate is a private AI assistant that works offline. A local AI model runs 
 WHAT YOU CAN DO
 • Chat with an offline AI: ask questions, draft messages, brainstorm, summarize or translate. Every answer is written on your device.
 • Ask about a photo: pick a picture from your gallery and ask what's in it, what a sign says or what a chart shows. Vision models read the image on your phone, and the photo is never uploaded.
-• Private notes: save notes and ask about them later. On Standard and Full, OfflineMate searches your notes by meaning without sending them anywhere.
+• Private notes: save notes and ask about them later. On Balanced and Smartest, OfflineMate searches your notes by meaning without sending them anywhere.
 • Reminders, alarms and calendar: "Remind me tomorrow at 9 AM to call the bank", "Set an alarm for 6:30", "What's on my calendar tomorrow?", "Add dentist appointment Friday at 3pm".
 • Contacts: "What's Ali's number?" finds the contact on your phone (read only).
 • Voice input: hold the mic and talk. Speech is turned into text on your device.
@@ -34,10 +34,10 @@ GOOD FOR
 • Quick notes and reminders without signing up for anything
 
 ON-DEVICE AI MODELS FOR EVERY PHONE
-OfflineMate runs open AI models (LLMs) locally. Setup recommends a tier for your phone's memory, and you can switch models at any time. Models that can read photos are marked with an image icon.
-• Lite (3–4 GB RAM): SmolLM2, LFM 2.5 and LFM 2.5 VL 450M (reads photos).
-• Standard (6–8 GB RAM): Gemma 4, Qwen 3, Qwen 3.5, MiniCPM5, Llama 3.2, SmolLM2 and LFM 2.5 VL 1.6B (reads photos).
-• Full (10–12+ GB RAM): Qwen 3 4B, LFM 2.5 2.6B, Llama 3.2 3B, LFM 2.5 VL 1.6B and Gemma 4 E2B multimodal (reads photos).
+OfflineMate runs open AI models (LLMs) locally. Setup recommends a size for your phone's memory, and you can switch models or delete ones you don't use at any time. Models that can read photos are marked with an image icon.
+• Light (3–4 GB RAM): SmolLM2, LFM 2.5 and LFM 2.5 VL 450M (reads photos).
+• Balanced (6–8 GB RAM): Gemma 4, Qwen 3, Qwen 3.5, MiniCPM5, Llama 3.2, SmolLM2 and LFM 2.5 VL 1.6B (reads photos).
+• Smartest (10+ GB RAM): Qwen 3 4B, LFM 2.5 2.6B, Llama 3.2 3B, LFM 2.5 VL 1.6B and Gemma 4 E2B multimodal (reads photos).
 
 DOWNLOADS, DONE RIGHT
 Models are large, so OfflineMate checks your free storage first, asks before using mobile data, and shows the size, speed and time left, with a Cancel button.
@@ -57,17 +57,23 @@ FREE AND OPEN SOURCE
 OfflineMate is free and MIT licensed. Source code: github.com/KingPegasus/OfflineMate
 Website: offlinemate.com
 
-Requires a 64-bit version of Android 7.0 or later. Model downloads range from about 430 MB (Lite) to 4.2 GB, so use Wi-Fi for the first download.
+Requires a 64-bit version of Android 7.0 or later. The first download is about 795 MB (Light) or 2.6 GB (Balanced and Smartest), or up to 4.4 GB with other models, so use Wi-Fi.
 <!-- /listing:full -->
 
 ## What's new (500 max)
 
 <!-- listing:whatsnew -->
-New in 0.12.0:
-• Ask about a photo: pick an image from your gallery and ask what's in it. Runs on your phone with LFM 2.5 VL or Gemma 4 multimodal (look for the image icon in Settings). No photo permission needed.
-• Better downloads: size, speed and time left, a Cancel button, a free-space check and a warning before using mobile data.
-• "Find Sara in my contacts" and "Find my note about…" now search as expected.
-• Unused photo copies are cleaned up automatically.
+New in 0.14.0:
+• Simpler setup, Settings and Help in plain words
+• New setups use models that can look at photos
+• Downloads can continue while you use other apps, with progress and Cancel
+• Delete models you don't use
+• Join buttons for online meetings in your calendar
+• On-time reminders, if you allow them in Settings
+• Chat scrolls to new messages
+• Fixes for crashes, alarms and notes
+
+The assistant needs 64-bit Android. The app now tells you if your phone can't run it.
 <!-- /listing:whatsnew -->
 
 ## Keyword plan
@@ -84,17 +90,29 @@ Researched on Google Play (Pakistan store, English) on 2026-11-18.
 
 ## Screenshots (phone, upload in this order)
 
-The first three show in search results, so they carry the pitch: offline chat, the new photo feature, and the tools no other offline AI app has.
+The first three show in search results, so they carry the pitch: offline chat, photo questions, and the tools no other offline AI app has.
 
 1. `phone-01-offline-chat.png`: "Your AI assistant, no internet needed"
-2. `phone-02-ask-about-a-photo.png`: "Ask about any photo, offline" (new in 0.12.0)
+2. `phone-02-ask-about-a-photo.png`: "Ask about any photo, offline"
 3. `phone-03-built-in-tools.png`: "More than chat"
 4. `phone-04-private-notes.png`: "Notes stay on your device"
-5. `phone-05-pick-a-tier.png`: "A tier that fits your phone"
+5. `phone-05-pick-a-size.png`: "A size that fits your phone"
 6. `phone-06-choose-a-model.png`: "Choose your model" (models that read photos have an image icon)
-7. `phone-07-privacy.png`: "Clear privacy boundaries"
+7. `phone-07-privacy.png`: "You control your privacy"
 
-Tablets (7- and 10-inch, same order without the tools shot; the 10-inch files start with `tab10-` instead of `tab7-`): `tab7-01-offline-chat`, `tab7-02-ask-about-a-photo`, `tab7-03-private-notes`, `tab7-04-pick-a-tier`, `tab7-05-choose-a-model`, `tab7-06-privacy`. Delete the old tablet images first; the file names changed.
+Tablets (7- and 10-inch, same order without the tools shot; the 10-inch files start with `tab10-` instead of `tab7-`): `tab7-01-offline-chat`, `tab7-02-ask-about-a-photo`, `tab7-03-private-notes`, `tab7-04-pick-a-size`, `tab7-05-choose-a-model`, `tab7-06-privacy`. These are plain 16:9 screens, because Google asks for no extra text on tablet screenshots. Delete all the old screenshots in Play Console before uploading these, then replace the feature graphic too. The images show 0.14.0.
+
+## Screenshots (foldable, upload in this order)
+
+Use the **Foldable Screenshots** section, and delete the 7 old images first. The first three are the shapes Play requires: 1:1, 4:3 and 10:16.
+
+1. `fold-01-photo-1x1.png`
+2. `fold-02-photo-4x3.png`
+3. `fold-03-cover-10x16.png`
+4. `fold-04-notes-4x3.png`
+5. `fold-05-models-4x3.png`
+6. `fold-06-settings-4x3.png`
+7. `fold-07-photo-3x4.png`
 
 ## Also update in Play Console
 

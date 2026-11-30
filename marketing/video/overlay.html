@@ -43,6 +43,7 @@
   #end .play { font: 600 32px/1 Inter, sans-serif; padding: 18px 30px; border-radius: 999px; border: 1px solid var(--line); background: rgba(15,23,42,.7); }
   #end .by { font: 500 30px/1 Inter, sans-serif; color: var(--muted); margin-top: 20px; letter-spacing: .04em; }
   #end .by strong { color: var(--text); }
+  #end .note { font: 500 26px/1 Inter, sans-serif; color: var(--muted); }
   /* Format tweaks */
   body.landscape .head { font-size: 92px; } body.landscape .sub { font-size: 40px; }
   body.square .head { font-size: 66px; } body.square .sub { font-size: 32px; } body.square .kicker { font-size: 24px; }
@@ -65,6 +66,7 @@
     <div class="url">offlinemate.com</div>
     <div class="play">Get it on Google Play</div>
     <div class="by">by <strong>Rhyme Solutions</strong></div>
+    <div class="note">Waiting times shortened</div>
   </div>
 </div>
 <script>
@@ -87,14 +89,16 @@ const R = 50; // screen corner radius
 
 // Scenes: [start, end, kicker, headline, sub]. Keep in sync with tools/build-video.sh and captions.srt.
 const SCENES = [
-  [0.0, 4.6, 'OfflineMate', 'Your AI assistant, <em>on your phone</em>', 'No cloud service. No account.'],
-  [4.6, 9.0, '01', 'Works in <em>airplane mode</em>', 'Models run on the device after a one-time download.'],
-  [9.0, 17.5, '02', 'Ask <em>anything</em>', 'Answers are generated on your phone.'],
-  [17.5, 23.0, '03', 'Notes stay <em>private</em>', 'Saved in on-device storage.'],
-  [23.0, 29.0, '04', 'A model for <em>every phone</em>', 'Light, Balanced and Smartest.'],
+  [0.0, 5.0, 'OfflineMate', 'Your AI assistant, <em>on your phone</em>', 'No cloud service. No account.'],
+  [5.0, 9.6, '01', 'Works in <em>airplane mode</em>', 'Models run on the device after a one-time download.'],
+  [9.6, 17.2, '02', 'Ask <em>anything</em>', 'Answers are generated on your phone.'],
+  [17.2, 26.8, '03', 'Ask about <em>a photo</em>', 'Photos are read on your phone.'],
+  [26.8, 32.0, '04', 'Set a <em>reminder</em>', 'Just ask. It works offline too.'],
+  [32.0, 37.2, '05', 'Notes stay <em>private</em>', 'Saved in on-device storage.'],
+  [37.2, 42.8, '06', 'A size for <em>your phone</em>', "Light, Balanced or Smartest. Delete models you don't need."],
 ];
-const END = 29.0;
-window.DURATION = 35.0;
+const END = 42.8;
+window.DURATION = 48.6;
 window.SCREEN = SCREEN;
 
 const $ = s => document.querySelector(s);
@@ -136,7 +140,9 @@ window.renderFrame = t => {
   } else css(cap, { opacity: '0' });
   // End card
   const e = ease((t - END) / 0.6);
-  css(end, { opacity: String(e), transform: `scale(${0.96 + 0.04 * e})` });
+  // Never fully opaque: Chrome saves a fully opaque frame as RGB instead of RGBA, and when the format changes
+  // partway through, ffmpeg restarts its filters and outputs one black frame.
+  css(end, { opacity: String(Math.min(e, 0.996)), transform: `scale(${0.96 + 0.04 * e})` });
   [...end.children].forEach((c, j) => {
     const p = ease((t - END - 0.25 - j * 0.12) / 0.5);
     css(c, { opacity: String(p), transform: `translateY(${(1 - p) * 30}px)` });

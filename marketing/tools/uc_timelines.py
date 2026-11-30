@@ -21,19 +21,22 @@ ORDER = ["alarm", "note-add", "note-recall", "calendar", "contact", "tech"]
 #   kind: wait (idle, already trimmed), reply (starts when the reply appears), result (another app/tab),
 #   stream (model writing the answer).
 # P (optional): where the first clip starts, when something happens before typing (the photo being attached).
-# Re-recorded for 0.14.0 (events + 1.0 s, checked with frame differences); "tech" is still the 0.11.0 clip. The
+# pre (optional): [from, to] played before P, then a fade, so the photo picker doesn't flash when it closes.
+# skip (optional): [from, to] cut out between typing and sending, where nothing changes.
+# Re-recorded on the final 0.14.0 build (checked with frame differences); "tech" is still the 0.11.0 clip. The
 # model's wait on the emulator (15-60 s) is cut to the "wait" segment.
 CUTS = {
-    "alarm": dict(T=3.10, D=4.54, S=5.38, segs=[(6.0, 7.7, "wait"), (32.1, 35.6, "result"), (42.2, 45.2, "reply")]),
-    "note-add": dict(T=3.09, D=5.22, S=6.06, segs=[(6.7, 8.4, "wait"), (26.2, 29.5, "reply"), (40.6, 42.5, "result")]),
-    "note-recall": dict(T=2.42, D=4.71, S=5.45, segs=[(6.0, 7.7, "wait"), (21.3, 24.2, "reply")]),
-    "calendar": dict(T=3.09, D=4.24, S=5.08, segs=[(5.7, 7.4, "wait"), (25.3, 29.1, "reply")]),
-    "contact": dict(T=3.10, D=3.90, S=4.74, segs=[(5.4, 7.1, "wait"), (25.5, 29.2, "reply")]),
+    "alarm": dict(T=3.27, D=4.37, S=5.20, segs=[(5.9, 7.6, "wait"), (27.1, 30.2, "result"), (30.8, 33.8, "reply")]),
+    "note-add": dict(T=3.27, D=5.42, S=6.20, segs=[(6.9, 8.6, "wait"), (26.4, 29.7, "reply"), (33.1, 34.8, "result")]),
+    "note-recall": dict(T=3.27, D=4.70, S=5.50, segs=[(6.2, 7.9, "wait"), (38.4, 42.6, "stream")]),
+    "calendar": dict(T=3.27, D=4.28, S=5.07, segs=[(5.8, 7.5, "wait"), (25.35, 29.1, "reply")]),
+    "contact": dict(T=3.27, D=3.87, S=4.67, segs=[(5.4, 7.1, "wait"), (25.2, 28.9, "reply")]),
     "tech": dict(T=3.31, D=4.99, S=5.83, segs=[(6.43, 14.6, "stream")]),
     # Recorded online (weather needs the internet): a short only, not in the airplane-mode compilation.
-    "weather": dict(T=3.12, D=4.74, S=5.59, segs=[(6.2, 7.9, "wait"), (26.2, 30.2, "reply")]),
+    "weather": dict(T=3.27, D=4.52, S=5.33, segs=[(6.0, 7.7, "wait"), (27.3, 31.3, "reply")]),
     # The photo picked in the system picker, the question typed, then the answer streaming in.
-    "photo": dict(P=4.4, T=7.03, D=8.15, S=8.88, segs=[(9.5, 11.2, "wait"), (68.9, 74.0, "stream")]),
+    "photo": dict(pre=(3.6, 4.9), P=7.0, T=8.20, D=9.0, skip=(9.6, 11.3), S=11.83,
+                  segs=[(12.5, 14.2, "wait"), (62.1, 67.2, "stream")]),
 }
 REPLY_SHOWS = 0.15      # after a reply segment starts
 STREAM_ANSWER = 1.6     # into a stream: enough of the first sentence is on screen
@@ -49,13 +52,29 @@ def case_block(cid, t0, hold, num=None):
     c, k = CASES[cid], CUTS[cid]
     src = f"raw/uc/{cid}.mp4"
     start = k.get("P", k["T"] - 0.5)
-    clips = [{"src": src, "from": round(start, 2), "to": round(k["S"] + 0.6, 2), "hold": hold}]
-    t = t0 + hold + (k["S"] + 0.6 - start)
-    prompt_at = t0 + hold + (k["T"] - start)
+    clips = [{"src": src, "from": round(start, 2), "to": round(k["S"] + 0.6, 2)}]
+    skipped = 0
+    if k.get("skip"):
+        a, b = k["skip"]
+        clips = [{**clips[0], "to": a}, {**clips[0], "from": b}]
+        skipped = b - a
+    if k.get("pre"):
+        a, b = k["pre"]
+        clips[0]["fade"] = 0.4
+        clips.insert(0, {"src": src, "from": a, "to": b})
+        hold = max(0, hold - (b - a))
+        pre_len = b - a
+    else:
+        pre_len = 0
+    clips[0]["hold"] = round(hold, 2)
+    t = t0 + hold + pre_len + (k["S"] + 0.6 - start) - skipped
+    prompt_at = t0 + hold + pre_len + (k["T"] - start)
     cps = len(c["prompt"]) / max(0.4, k["D"] - k["T"])
     answer_at = after_at = None
     for a, b, kind in k["segs"]:
         clips.append({"src": src, "from": a, "to": b})
+        if cid == "alarm" and kind != "wait":
+            clips[-1]["fade"] = 0.4      # to the Clock app and back
         if kind == "reply" and answer_at is None: answer_at = t + REPLY_SHOWS
         if kind == "stream" and answer_at is None: answer_at = t + STREAM_ANSWER
         if kind == "result" and after_at is None: after_at = t + 0.1
@@ -87,8 +106,8 @@ def short(cid):
     cta = "Get OfflineMate free on Google Play."
     vo.append({"at": round(end + 0.45, 2), "text": cta})
     write(cid, {"id": cid, "style": "calm", "duration": round(end + END_CARD, 2), "screen": f"raw/uc/{cid}-screen.mp4",
-                "screenStart": 0, "phone": {"in": 0}, "scenes": [scene], "end": round(end, 2), "vo": vo,
-                "clips": clips, "music": {"style": "calm", "bpm": 100}})
+                "screenStart": 0, "phone": {"in": 0, **({"fade": 1.6} if "pre" in CUTS[cid] else {})}, "scenes": [scene], "end": round(end, 2), "vo": vo,
+                "endNote": "Waiting times shortened", "clips": clips, "music": {"style": "calm", "bpm": 100}})
 
 
 def compilation():

@@ -1,5 +1,5 @@
 {
-  "_comment": "Use cases for the use-case videos. tools/uc_timelines.py turns these plus the cut points in that script into timelines. 'answer' must match the reply on screen word for word (a trailing … marks a cut-off excerpt). Re-recorded for 0.14.0 on the ops_pixel emulator, release build, Balanced (LFM 2.5 VL 1.6B), airplane mode on (weather online). 'tech' is still the 0.11.0 recording (Standard, Gemma 4 E2B).",
+  "_comment": "Use cases for the use-case videos. tools/uc_timelines.py turns these plus the cut points in that script into timelines. 'answer' must match the reply on screen word for word (a trailing … marks a cut-off excerpt). Re-recorded on the final 0.14.0 release build on the ops_pixel emulator, Balanced (LFM 2.5 VL 1.6B), airplane mode on (weather online). 'tech' is still the 0.11.0 recording (Standard, Gemma 4 E2B).",
   "cases": [
     {
       "id": "alarm",
@@ -7,7 +7,7 @@
       "chip": "Airplane mode on",
       "hook": "Up early <em>tomorrow?</em>",
       "prompt": "Wake me up at 6:30 tomorrow",
-      "answer": "Alarm set for 6:30 AM.",
+      "answer": "Alarm set for tomorrow at 6:30 AM.",
       "after": {
         "head": "A real alarm in your <em>Clock app</em>",
         "sub": "Set on the phone. No internet needed."
@@ -41,7 +41,7 @@
       "chip": "Airplane mode on",
       "hook": "What did I <em>save?</em>",
       "prompt": "What did I save about the dentist?",
-      "answer": "Here's what your note says: Dentist appointment is Friday at 3pm. Bring the insurance card.",
+      "answer": "You saved: \"Dentist appointment is Friday at 3pm. Bring the insurance card.\"",
       "vo": [
         "Can't remember the details? Ask your notes.",
         "It finds the right note, on your device."
@@ -98,7 +98,7 @@
       "online": true,
       "hook": "Heading <em>out?</em>",
       "prompt": "What's the current weather in London?",
-      "answer": "London, United Kingdom: 7°C (45°F), overcast. Feels like 3°C, wind 12 km/h. Today 4–7°C, 0% chance of rain.",
+      "answer": "London, United Kingdom: 12°C (53°F), drizzle. Feels like 9°C, wind 21 km/h. Today 8–13°C, 100% chance of rain.",
       "vo": [
         "Heading out? Ask about the weather.",
         "Weather is the one feature that goes online. Only the city name is sent, and one switch turns it off."
@@ -112,7 +112,7 @@
       "chip": "Airplane mode on",
       "hook": "What's on the <em>menu?</em>",
       "prompt": "Which drink is cheapest?",
-      "answer": "The cheapest drink is the espresso, priced at $2.50.",
+      "answer": "The cheapest drink is the Espresso, priced at $2.50.",
       "vo": [
         "Got a photo? Ask about it.",
         "OfflineMate reads it on your phone, even in airplane mode."

@@ -18,7 +18,7 @@
     "params": {
       "layout": "store",
       "shot": "photo-chat",
-      "kicker": "New: photos",
+      "kicker": "Photos",
       "head": "Ask about <em>any photo</em>, offline",
       "sub": "Read menus, signs and charts on your phone."
     }
@@ -30,9 +30,9 @@
     "params": {
       "layout": "store",
       "shot": "help",
-      "kicker": "Built-in tools",
+      "kicker": "Just ask",
       "head": "More than <em>chat</em>",
-      "sub": "Calendar, alarms, reminders, contacts and notes."
+      "sub": "Reminders, alarms, calendar, contacts and notes."
     }
   },
   {
@@ -44,19 +44,19 @@
       "shot": "notes",
       "kicker": "Private",
       "head": "Notes stay <em>on your device</em>",
-      "sub": "No cloud sync and no account."
+      "sub": "No account, and no cloud sync."
     }
   },
   {
-    "out": "../out/store/phone/phone-05-pick-a-tier.png",
+    "out": "../out/store/phone/phone-05-pick-a-size.png",
     "w": 1080,
     "h": 1920,
     "params": {
       "layout": "store",
       "shot": "onboarding",
-      "kicker": "Set up once",
-      "head": "A tier that <em>fits your phone</em>",
-      "sub": "Lite, Standard and Full, matched to your RAM."
+      "kicker": "Simple setup",
+      "head": "A size that <em>fits your phone</em>",
+      "sub": "Light, Balanced or Smartest. We'll recommend one."
     }
   },
   {
@@ -68,7 +68,7 @@
       "shot": "picker",
       "kicker": "Open models",
       "head": "Choose your <em>model</em>",
-      "sub": "Image icon = reads photos. Gemma, Qwen, LFM and more."
+      "sub": "The image icon means it can look at photos."
     }
   },
   {
@@ -77,10 +77,10 @@
     "h": 1920,
     "params": {
       "layout": "store",
-      "shot": "settings",
-      "kicker": "Transparent",
-      "head": "Clear <em>privacy</em> boundaries",
-      "sub": "Every setting explains what it does."
+      "shot": "settings-options",
+      "kicker": "Your choice",
+      "head": "You control <em>your privacy</em>",
+      "sub": "Turn off web search and weather with one switch."
     }
   },
   {
@@ -89,7 +89,8 @@
     "h": 500,
     "params": {
       "layout": "feature",
-      "shot": "notes"
+      "shot": "notes",
+      "sub": "Chat, photos, notes and reminders on your phone. No cloud, no account."
     }
   },
   {
@@ -288,162 +289,6 @@
       "layout": "device",
       "shot": "fold-cover-photo",
       "ar": "0.516"
-    }
-  },
-  {
-    "out": "../out/store/tablet7/tab7-01-offline-chat.png",
-    "w": 1920,
-    "h": 1200,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet7-chat",
-      "ar": "1.6",
-      "kicker": "Works offline",
-      "head": "Your AI assistant, <em>no internet needed</em>",
-      "sub": "Answers are generated on the device."
-    }
-  },
-  {
-    "out": "../out/store/tablet7/tab7-02-ask-about-a-photo.png",
-    "w": 1920,
-    "h": 1200,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet7-photo-chat",
-      "ar": "1.6",
-      "kicker": "New: photos",
-      "head": "Ask about <em>any photo</em>, offline",
-      "sub": "Read menus, signs and charts on the device."
-    }
-  },
-  {
-    "out": "../out/store/tablet7/tab7-03-private-notes.png",
-    "w": 1920,
-    "h": 1200,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet7-notes",
-      "ar": "1.6",
-      "kicker": "Private",
-      "head": "Notes stay <em>on your device</em>",
-      "sub": "No cloud sync and no account."
-    }
-  },
-  {
-    "out": "../out/store/tablet7/tab7-04-pick-a-tier.png",
-    "w": 1920,
-    "h": 1200,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet7-onboarding",
-      "ar": "1.6",
-      "kicker": "Set up once",
-      "head": "A tier that <em>fits your device</em>",
-      "sub": "Lite, Standard and Full, matched to your RAM."
-    }
-  },
-  {
-    "out": "../out/store/tablet7/tab7-05-choose-a-model.png",
-    "w": 1920,
-    "h": 1200,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet7-picker-lite",
-      "ar": "1.6",
-      "kicker": "Open models",
-      "head": "Choose your <em>model</em>",
-      "sub": "Image icon = reads photos. Gemma, Qwen, LFM and more."
-    }
-  },
-  {
-    "out": "../out/store/tablet7/tab7-06-privacy.png",
-    "w": 1920,
-    "h": 1200,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet7-settings",
-      "ar": "1.6",
-      "kicker": "Transparent",
-      "head": "Clear <em>privacy</em> boundaries",
-      "sub": "Every setting explains what it does. One switch keeps everything on the device."
-    }
-  },
-  {
-    "out": "../out/store/tablet10/tab10-01-offline-chat.png",
-    "w": 2560,
-    "h": 1600,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet-chat",
-      "ar": "1.6",
-      "kicker": "Works offline",
-      "head": "Your AI assistant, <em>no internet needed</em>",
-      "sub": "Answers are generated on the device."
-    }
-  },
-  {
-    "out": "../out/store/tablet10/tab10-02-ask-about-a-photo.png",
-    "w": 2560,
-    "h": 1600,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet-photo-chat",
-      "ar": "1.6",
-      "kicker": "New: photos",
-      "head": "Ask about <em>any photo</em>, offline",
-      "sub": "Read menus, signs and charts on the device."
-    }
-  },
-  {
-    "out": "../out/store/tablet10/tab10-03-private-notes.png",
-    "w": 2560,
-    "h": 1600,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet-notes",
-      "ar": "1.6",
-      "kicker": "Private",
-      "head": "Notes stay <em>on your device</em>",
-      "sub": "No cloud sync and no account."
-    }
-  },
-  {
-    "out": "../out/store/tablet10/tab10-04-pick-a-tier.png",
-    "w": 2560,
-    "h": 1600,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet-onboarding",
-      "ar": "1.6",
-      "kicker": "Set up once",
-      "head": "A tier that <em>fits your device</em>",
-      "sub": "Lite, Standard and Full, matched to your RAM."
-    }
-  },
-  {
-    "out": "../out/store/tablet10/tab10-05-choose-a-model.png",
-    "w": 2560,
-    "h": 1600,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet-picker",
-      "ar": "1.6",
-      "kicker": "Open models",
-      "head": "Choose your <em>model</em>",
-      "sub": "Image icon = reads photos. Gemma, Qwen, LFM and more."
-    }
-  },
-  {
-    "out": "../out/store/tablet10/tab10-06-privacy.png",
-    "w": 2560,
-    "h": 1600,
-    "params": {
-      "layout": "tablet",
-      "shot": "tablet-settings",
-      "ar": "1.6",
-      "kicker": "Transparent",
-      "head": "Clear <em>privacy</em> boundaries",
-      "sub": "Every setting explains what it does. One switch keeps everything on the device."
     }
   }
 ]

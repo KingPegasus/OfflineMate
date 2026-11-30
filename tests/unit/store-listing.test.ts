@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
+import { getTierAssets } from "@/ai/model-manager";
 import { getModelsForTier, MODEL_TIERS, modelSupportsVision } from "@/ai/model-registry";
+import { formatBytes } from "@/utils/download-format";
 
 // Normalise line endings: a Windows checkout with core.autocrlf has CRLF files.
 const listing = fs
@@ -32,10 +35,68 @@ describe("Play store listing text", () => {
     }
   });
 
-  it("states the largest model download", () => {
-    const largestMb = Math.max(...MODEL_TIERS.flatMap((t) => getModelsForTier(t.key).map((m) => m.estimatedSizeMb)));
-    // Same rounding as the website (website-content.test.ts) and formatBytes: 1000 MB = 1 GB.
-    expect(block("full")).toContain(`${(largestMb / 1000).toFixed(1)} GB`);
+  it("gives the first download sizes setup shows: each size's default, and the largest", () => {
+    const models = MODEL_TIERS.flatMap((t) => getModelsForTier(t.key));
+    // The stand-ins in tests/setup.ts have no web links, so setup's total would leave out their files. Give them
+    // links first (only this test file sees the change).
+    const links = {
+      modelSource: "https://example.com/model.pte",
+      tokenizerSource: "https://example.com/tokenizer.json",
+      tokenizerConfigSource: "https://example.com/tokenizer_config.json",
+    };
+    for (const part of [ALL_MINILM_L6_V2, ...models.map((m) => m.runtime)]) Object.assign(part, links);
+    const total = (tier: (typeof MODEL_TIERS)[number]["key"], id?: string) =>
+      getTierAssets(tier, id).reduce((sum, asset) => sum + asset.estimatedBytes, 0);
+
+    const [light, balanced, smartest] = MODEL_TIERS.map((t) => formatBytes(total(t.key)));
+    const largest = Math.max(...MODEL_TIERS.flatMap((t) => getModelsForTier(t.key).map((m) => total(t.key, m.id))));
+    expect(smartest).toBe(balanced);
+    expect(block("full")).toContain(
+      `The first download is about ${light} (Light) or ${balanced} (Balanced and Smartest), or up to ${formatBytes(largest)} with other models`,
+    );
+  });
+
+  it("uses the app's size names, not the old tier names", () => {
+    expect(`${block("full")}\n${block("whatsnew")}`).not.toMatch(/\b(Lite|Standard|Full) \(|\btiers?\b|On Standard and Full/i);
+  });
+
+  it("has exactly the listed screenshots, at the right sizes", () => {
+    const root = path.join(process.cwd(), "assets", "play-store-listing", "screenshots");
+    const pngInfo = (file: string) => {
+      const header = fs.readFileSync(file);
+      // Byte 25 is the colour type: 2 = RGB, 6 = RGB with a transparency channel, which Play doesn't allow.
+      return { size: [header.readUInt32BE(16), header.readUInt32BE(20)], colourType: header[25] };
+    };
+    const phone = [...listing.matchAll(/`(phone-\d\d-[a-z-]+\.png)`/g)].map((m) => m[1]!);
+    const tab7 = [...listing.matchAll(/`(tab7-\d\d-[a-z-]+)`/g)].map((m) => `${m[1]!}.png`);
+    const sets = [
+      ["phone", phone, [1080, 1920]],
+      ["tablet/tablet7", tab7, [1920, 1080]],
+      ["tablet/tablet10", tab7.map((f) => f.replace("tab7-", "tab10-")), [2560, 1440]],
+    ] as const;
+    expect(phone).toHaveLength(7);
+    expect(tab7).toHaveLength(6);
+    for (const [dir, files, size] of sets) {
+      expect(fs.readdirSync(path.join(root, dir)).sort(), dir).toEqual([...files].sort());
+      for (const file of files) {
+        expect(pngInfo(path.join(root, dir, file)), file).toEqual({ size: [...size], colourType: 2 });
+      }
+    }
+
+    // Play's foldable rules: 3-8 images, sides 960-3840 px, and at least one each of 1:1, 4:3 and 10:16.
+    const fold = [...listing.matchAll(/`(fold-\d\d-[a-z]+-\d+x\d+\.png)`/g)].map((m) => m[1]!);
+    expect(fold).toHaveLength(7);
+    expect(fs.readdirSync(path.join(root, "foldable")).sort()).toEqual([...fold].sort());
+    for (const file of fold) {
+      const { size, colourType } = pngInfo(path.join(root, "foldable", file));
+      const [w, h] = size as [number, number];
+      const [rw, rh] = file.match(/(\d+)x(\d+)\.png$/)!.slice(1).map(Number) as [number, number];
+      expect(w * rh, `${file} is ${w}x${h}`).toBe(h * rw);
+      expect(Math.min(w, h), file).toBeGreaterThanOrEqual(960);
+      expect(Math.max(w, h), file).toBeLessThanOrEqual(3840);
+      expect(colourType, file).toBe(2);
+    }
+    for (const shape of ["1x1", "4x3", "10x16"]) expect(fold.some((f) => f.endsWith(`-${shape}.png`)), shape).toBe(true);
   });
 
   it("uses no competitor app names", () => {

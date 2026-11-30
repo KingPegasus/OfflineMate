@@ -36,12 +36,8 @@
     <meta name="twitter:image" content="https://offlinemate.com/og-image.jpg" />
     <meta name="twitter:image:alt" content="OfflineMate logo and the text: Private AI that works offline, beside two phone screens showing the chat and notes screens" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/styles.css" />
 
     <script type="application/ld+json">
@@ -187,8 +183,7 @@
             <div class="prose card">
               <p>
                 The sizes above are estimates for the chat model file alone. Setup also downloads speech and search files,
-                so the total is higher: about 430 MB–1.3 GB for Lite, and about 2.3 GB for Standard and Full with
-                their default models.
+                so the total is higher. With the default models, it’s about 795 MB for Lite, and about 2.6 GB for Standard and Full.
               </p>
               <p>
                 The “135M” or “4B” in a model’s name is its parameter count, in millions or billions. These builds are

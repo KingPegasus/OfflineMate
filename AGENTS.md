@@ -55,6 +55,18 @@ Two documents record problems that have come up before:
 
 **Privacy:** when permissions or the way the app handles data change, check `docs/legal/privacy-policy.md`, `website/privacy.html`, `website/settings.html`, the text in the app's Settings and Play's Data safety answers together. If the privacy policy changes, update its effective date and app version.
 
+## Play Listing Rule
+
+The Google Play images and text are **part of every release**, just like the website. Updating the website images isn't enough. **Before starting a production build:**
+
+1. Compare every Play and website image with the **final** release build, including the phone, 7-inch tablet, 10-inch tablet and **foldable** screenshots (Play has its own Foldable Screenshots section), the feature graphic, the app icon and the **promo video**. Check the video on YouTube too, not just the copy in the repo. Ask the user for a screenshot of the Play listing if you can't see what's on it. Don't trust file dates or a note saying "retaken for this version": screens can change after that. In 0.14.0, some "new" screenshots were missing the Delete buttons and On-time reminders.
+2. Retake any screenshot that's out of date and update its caption. Make the images again (`marketing/README.md`), then update both `assets/play-store-listing/` and `website/`, including the website's image descriptions (`alt` text).
+3. Update `assets/play-store-listing/listing.md`: the description, "What's new" and the list of images. Captions must use the app's own words and say only what's true.
+4. Open Google's current image rules (linked in `assets/play-store-listing/README.md`) and check every image against them: number, size, shape, extra text and transparency. Don't rely on notes saved earlier. Look at every finished image, check the video for flashes with `marketing/tools/check_flashes.py`, then watch all of it with sound (or check its frames, sound and captions, and tell the user nobody has listened to it) and run the tests. Check the website's **short videos** and the **README's** images, GIF and `docs/foldable/` screenshots the same way. Check what the replies say, not just how the screens look: the alarm video still showed the old reply after 0.14.0 changed it. If the website changed, run Lighthouse on every page, on mobile and desktop, and compare the results with the live site.
+5. Give the user the images and text to upload, in order. Only they can upload them to Play Console, unless they ask for help with that.
+
+If anything isn't ready, **tell the user before starting the build**. Listing it under Known issues isn't enough.
+
 ## Response Rule After Build
 
 After build completion, always state:

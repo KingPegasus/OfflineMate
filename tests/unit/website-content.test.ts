@@ -1,7 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
+
+import { getTierAssets } from "@/ai/model-manager";
 import { getModelsForTier, MODEL_TIERS } from "@/ai/model-registry";
+import { formatBytes } from "@/utils/download-format";
 
 const readPage = (name: string) => fs.readFileSync(path.join(process.cwd(), "website", name), "utf8");
 
@@ -55,6 +59,42 @@ describe("website content", () => {
       expect(footers, page).toHaveLength(1);
       for (const url of social) expect(footers[0], `${page} footer`).toContain(`href="${url}"`);
       expect(footers[0]).toContain("iOS coming soon");
+    }
+  });
+
+  it("the README and website give the first download size that setup shows", () => {
+    const readme = fs.readFileSync(path.join(process.cwd(), "README.md"), "utf8");
+    // The stand-ins in tests/setup.ts have no web links, so setup's total would leave out their files. Give them
+    // links first (only this test file sees the change).
+    const links = {
+      modelSource: "https://example.com/model.pte",
+      tokenizerSource: "https://example.com/tokenizer.json",
+      tokenizerConfigSource: "https://example.com/tokenizer_config.json",
+    };
+    for (const part of [ALL_MINILM_L6_V2, ...MODEL_TIERS.map((tier) => tier.primary.runtime)]) Object.assign(part, links);
+    for (const tier of MODEL_TIERS) {
+      const size = formatBytes(getTierAssets(tier.key).reduce((sum, asset) => sum + asset.estimatedBytes, 0));
+      const card = home.match(new RegExp(`<article class="tier-card">\\s*<h3>${tier.label}</h3>([\\s\\S]*?)</article>`))?.[1] ?? "";
+      expect(card, tier.label).toContain(`<dt>Total download</dt><dd>~${size} with the default</dd>`);
+      expect(readme, tier.label).toMatch(new RegExp(`\\| ${tier.label} \\|[^\\n]*\\| ~${size.replace(".", "\\.")} \\|`));
+    }
+  });
+
+  it("serves its own fonts, with their licences, and preloads them", () => {
+    const site = path.join(process.cwd(), "website");
+    const css = readPage("styles.css");
+    const fonts = [...css.matchAll(/url\("(\/fonts\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
+    expect(fonts).toEqual(["/fonts/inter-latin.woff2", "/fonts/outfit-latin.woff2"]);
+    for (const file of [...fonts, "/fonts/Inter-OFL.txt", "/fonts/Outfit-OFL.txt"]) {
+      expect(fs.existsSync(path.join(site, file)), file).toBe(true);
+    }
+    expect(css).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+    for (const page of fs.readdirSync(site).filter((name) => name.endsWith(".html") && !name.startsWith("google"))) {
+      const html = readPage(page);
+      expect(html, page).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
+      if (page === "404.html") continue;
+      const preloads = [...html.matchAll(/<link rel="preload" href="([^"]+\.woff2)" as="font" type="font\/woff2" crossorigin \/>/g)];
+      expect(preloads.map((m) => m[1]), page).toEqual(fonts);
     }
   });
 

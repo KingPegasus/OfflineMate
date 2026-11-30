@@ -15,6 +15,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | Check | Why |
 |---|---|
 | **Real phone, before starting the production build:** open the keyboard in Chat and check the replies, with the steps below | [Keyboard and Chat replies](#keyboard-and-chat-replies) |
+| **Play listing:** before starting the production build, check that the images (phone, tablet and foldable), promo video and text match the final app and [Google's current image rules](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en), and give the user what to upload. Checked 2026-11-30: foldables need 1:1, 4:3 and 10:16 images, and tablet images must be 16:9 or 9:16 without extra text | "Play Listing Rule" in [AGENTS.md](../AGENTS.md) |
 | **Foreground service:** complete or check the declaration before sending the release for review | [Steps and answers](#how-to-complete-the-foreground-service-declaration) |
 | **Exact alarms:** after uploading, see whether App content asks for a declaration | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
@@ -40,8 +41,13 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 - **Likely cause:** React Native on Android runs scroll commands before that update's layout changes ("execute all ViewCommands first" in `MountItemDispatcher.kt`). A finished reply also gets taller when its Copy button appears. One scroll can therefore stop at the old end.
 - **Fix:** Chat scrolls again 32, 100, 250 and 500 ms after a change (`SETTLE_DELAYS_MS` in `src/utils/chat-scroll.ts`). It stops as soon as you touch, drag or fling the chat. After the fix, 0 of 21 new replies on the S23 Ultra and 0 of 17 in a long chat on the Pixel emulator stopped too soon.
 
+**A smaller gap on wide screens (not fixed):** with the keyboard open in Chat on an unfolded foldable, there's a gap between the message box and the keyboard, and a strip of the chat shows through. **Version code 20 has the same app code, so expect it there too.** **Found:** 2026-12-01. **Issue:** [KingPegasus/OfflineMate#25](https://github.com/KingPegasus/OfflineMate/issues/25).
+- **How to reproduce it:** on the foldable emulator (unfolded, Gboard, gesture navigation), open a new chat and tap the message box. The gap was 84 px, the same height as the navigation bar. It was still there after 4 seconds, and after closing and reopening the keyboard.
+- **Likely cause:** on wide screens, Chat already leaves space for the navigation bar (`SafeAreaView`), but `KeyboardStickyView` still moves the message box up by the full keyboard height, which includes that bar. `offset.opened` is 0 (`app/(tabs)/chat.tsx`). It probably needs to be the bottom inset on wide screens, but that hasn't been tested. Phones use that space for the bottom tabs instead, so this cause doesn't apply to them.
+- **Next:** fix it, then check tablets (portrait and landscape), an unfolded and half-open foldable (including tabletop) and phones. Tablets use the same layout, but haven't been checked for this gap.
+
 **Do these on a real phone before every production build, with the exact build you plan to release:**
-1. Open Chat and **tap the message box**. The header must stay on screen, and the message box must be just above the keyboard.
+1. Open Chat and **tap the message box**. The header must stay on screen, and the message box must be just above the keyboard, with none of the chat showing between them. Also check an unfolded foldable and a tablet (emulators are fine for these two).
 2. Press Back, **reopen the app right away** and tap the message box. Do this 10 times. Also try going to the Home Screen and coming back.
 3. With the keyboard open, ask enough questions to **fill the screen, and then at least 10 more**. The **end** of every new reply, including its Copy button, must be visible above the message box.
 4. Open and close the keyboard several times. The newest reply must stay visible. Scroll up and repeat: Chat mustn't move.
@@ -201,8 +207,8 @@ Google requires a declaration for each foreground service type used by apps that
 2. **Upload the app bundle (`.aab`) to a release, but don't send it for review yet.** Google doesn't say whether the declaration appears before a bundle with the permission is uploaded. If it isn't in App content yet, uploading the bundle should make it appear. Internal testing is a good place to start. Use the release `.aab`, not the local test APK.
 3. **Open OfflineMate in Play Console and go to App content.** Google's pages give two paths: **Monitor and improve → App content**, and **Monitor and improve → Policy and programs → App content** ([App content help](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en)). If you can't see either, search Play Console for "App content".
 4. **Find the foreground service declaration.** Look under **Needs attention** and choose **Start declaration**. If it was done before, look under **Actioned** and choose **Manage**. Play Console may also show a link to it on the release page. The exact names may be different.
-5. **Find the data sync type** (`FOREGROUND_SERVICE_DATA_SYNC`). Choose **Network transfer: Upload or download**, or the closest wording. Don't choose backup and restore, or local processing. If another foreground service type is listed, stop and find out which library added it.
-6. **Paste the answers below** and add the video link.
+5. **Find the data sync type** (`FOREGROUND_SERVICE_DATA_SYNC`). Under **Network processing**, tick only **Other** (the form's wording on 2026-11-30). Don't tick **Backing up, restoring**, or anything under **Local processing** or **Other tasks**. After that, the form asked only for the video link. Keep the answers below in case Google asks for more. If another foreground service type is listed, stop and find out which library added it.
+6. **Add the video link,** and paste the answers below if the form asks for them.
 7. **Read everything once more, save, and submit it** if there's a button for that. Check that **Needs attention** no longer lists it, then finish the release. Check **Publishing overview** too, in case the changes still have to be sent for review.
 8. **Write down the result** (the date, version and Google's reply) under **Declaration history**.
 

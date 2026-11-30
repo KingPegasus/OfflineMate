@@ -1,0 +1,15 @@
+[
+  {
+    "out": "../out/demo-thumb-youtube-1280x720.png",
+    "w": 1280,
+    "h": 720,
+    "page": "thumb.html",
+    "params": {
+      "layout": "wide",
+      "kicker": "Chat · Photos · Reminders",
+      "head": "Private AI.<br><em>No internet.</em>",
+      "badge": "Works in airplane mode",
+      "shot": "shots/photo-chat.png"
+    }
+  }
+]

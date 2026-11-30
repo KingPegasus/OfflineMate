@@ -1,7 +1,7 @@
 {
   "id": "calendar",
   "style": "calm",
-  "duration": 14.56,
+  "duration": 14.37,
   "screen": "raw/uc/calendar-screen.mp4",
   "screenStart": 0,
   "phone": {
@@ -16,47 +16,48 @@
       "hook": "What's on <em>tomorrow?</em>",
       "promptAt": 2.9,
       "prompt": "What's on my calendar tomorrow?",
-      "cps": 27.0,
-      "answerAt": 7.34,
+      "cps": 30.7,
+      "answerAt": 7.15,
       "answer": "1 event tomorrow:\n- Dentist appointment, 3:00 PM – 4:00 PM",
       "t": [
         0.0,
-        11.16
+        10.97
       ]
     }
   ],
-  "end": 11.16,
+  "end": 10.97,
   "vo": [
     {
       "at": 0.25,
       "text": "What does tomorrow look like? Just ask."
     },
     {
-      "at": 7.59,
+      "at": 7.4,
       "text": "It reads your calendar privately, even in airplane mode."
     },
     {
-      "at": 11.61,
+      "at": 11.42,
       "text": "Get OfflineMate free on Google Play."
     }
   ],
+  "endNote": "Waiting times shortened",
   "clips": [
     {
       "src": "raw/uc/calendar.mp4",
-      "from": 2.59,
-      "to": 5.68,
+      "from": 2.77,
+      "to": 5.67,
       "hold": 2.4
     },
     {
       "src": "raw/uc/calendar.mp4",
-      "from": 5.7,
-      "to": 7.4
+      "from": 5.8,
+      "to": 7.5
     },
     {
       "src": "raw/uc/calendar.mp4",
-      "from": 25.3,
+      "from": 25.35,
       "to": 29.1,
-      "holdEnd": 0.17
+      "holdEnd": 0.22
     }
   ],
   "music": {

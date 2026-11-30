@@ -32,6 +32,12 @@ Propagation can take up to 48 hours.
 
 **`offlinemate.png`** is the hero logo and **`offlinemate-s.png`** is the nav logo. **`og-image.jpg`** (1200x630) is the Open Graph / Twitter image on every page. All of these, plus the favicons, are generated from `assets/icon.png`. To regenerate them after a branding change, run `npm install --no-save sharp`, then `node scripts/generate-website-images.cjs`.
 
+## Fonts
+
+Inter and Outfit are served from **`fonts/`**, not Google Fonts. Pages load faster, and visitors' browsers don't contact Google. Each font is one variable file with only Latin characters, copied from Google Fonts. Other characters use the system font. Both have the SIL Open Font License, so keep the `*-OFL.txt` files with them.
+
+`styles.css` loads the fonts, and every page except `404.html` also preloads them in its `<head>`. Keep the preload: without it, text moves slightly as the fonts load, and the homepage's main content shows up later. A test checks this.
+
 ## Search Console
 
 **`google2f9bf60a126ee13b.html`** proves ownership of the site to Google Search Console. Don't delete it, or the site loses its verified status. The build copies it without minifying it.
