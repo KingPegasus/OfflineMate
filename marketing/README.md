@@ -12,7 +12,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 | `video/shots/tools-chat.png` | One Lite chat using four tools (reminder, calendar, note, note search), for the website's "One chat, four tools" block. Captured with the emulator's display size reduced (`adb shell wm density 360`; undo with `wm density reset`) so all four exchanges fit, and status bar demo mode (9:41, battery only). It needs a calendar event tomorrow and a saved note that mentions "dentist". |
 | `video/vo/` | Voiceover lines (Kokoro `af_heart`, Apache-2.0). |
 | `tools/ui.sh` | adb helpers that tap the emulator by on-screen text. |
-| `tools/build-screen.sh` | Cuts the 35-second screen track from the raw recordings (real speed; only idle gaps are trimmed). |
+| `tools/build-screen.sh` | Cuts the 48.6-second screen track from the raw recordings. It plays at real speed, with pauses and waits for replies cut. The end card says "Waiting times shortened". |
 | `tools/vo.py`, `tools/audio.py` | Voiceover and soundtrack (music and effects are generated in code, no samples). |
 | `tools/render.mjs` | Renders the overlay with Playwright and composites the screen track with ffmpeg. |
 | `tools/build-video.sh` | Renders all three formats and adds the soundtrack. |
@@ -26,7 +26,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 | `video/shots/chat.png`, `tools-chat.png`, `tablet-chat.png`, `tablet7-chat.png` | Retaken for 0.12.0 so the composer shows the image button. Phone chat: Standard, Gemma 4 E2B. Tools chat: Lite, SmolLM2 135M, density 360 (move the "Dentist appointment" event to tomorrow 3–4 PM first). Tablets: Lite, LFM 2.5 350M. Airplane mode on, demo status bar. |
 | `video/shots/tablet-photo-chat.png`, `tablet7-photo-chat.png` | Photo question on the tablet, Lite with LFM 2.5 VL 450M (0.12.0): "What drinks are on this menu, and how much is a latte?" The phone's "Which drink is cheapest…" got a wrong answer from the 450M model. The 7-inch shot is scrolled so the answer shows. |
 | `video/shots/*` (0.14.0) | Retaken on the 0.14.0 release build, airplane mode on, demo status bar. Phone (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B): `chat`, `chat-new` (Try asking), `photo-chat`, `notes`, `onboarding` (Choose a different model open), `picker` (Light: choose a model, Use Light), `help` (replaces `tools`), `settings`, `tools-chat` (density 360; needs an event tomorrow and the "Dentist" note). Tablet: `tablet-chat` (Light, LFM 2.5 350M), `tablet-photo-chat` and `tablet-picker` (LFM 2.5 VL 450M), `tablet-notes`, `tablet-settings`. Foldable (`ops_fold`, Light): `fold-open-photo` and `fold-half-notes` (inner screen, 2208×1840; half-open with `adb shell cmd device_state state 1`) and `fold-cover-photo` (cover screen, 1080×2092, `state 0`). The fold has two displays, so `screencap` needs `-d <id>` from `dumpsys SurfaceFlinger --display-id`. |
-| `video/shots/*` (final 0.14.0) | Retaken with the final 0.14.0 release build for the Play listing. The shots in the row above were taken before deleting models and On-time reminders were added. Replaced: `picker`, `tablet-picker` (file sizes and Delete), `tablet-settings` (On-time reminders), `tablet-onboarding` and every `tablet7-*` shot (`tablet7-picker` replaces `tablet7-picker-lite`). New: `settings-options` and `tablet-settings-options` (Settings scrolled to the options). Chat, photo, Notes, Help, phone Setup and the top of phone Settings look the same in the final build. The model list needs LFM 2.5 VL 450M downloaded but not in use: select it, take the screenshot, then Cancel. Tablet chat uses LFM 2.5 350M; photo, Setup and Settings use LFM 2.5 VL 450M. |
+| `video/shots/*` (final 0.14.0) | Retaken with the final 0.14.0 release build. The shots in the row above were taken before deleting models and On-time reminders were added. Replaced: `picker`, `tablet-picker` (file sizes and Delete), `tablet-settings` (On-time reminders) and the three `fold-*` website shots (Balanced, LFM 2.5 VL 1.6B). New: `settings-options` (Settings scrolled to the options). The Play tablet and foldable screenshots are plain screens kept only in `assets/play-store-listing/screenshots/`, so the `tablet7-*`, `tablet-onboarding` and `tablet-settings-options` shots were removed. To take them, use `wm size` and `wm density` (see that folder's README). The app and its chats stay open when the size changes. On `ops_fold`, use `wm size 2208x1656` (4:3), `1840x1840` (1:1) or `1656x2208` (3:4) unfolded. For the cover screen, use `cmd device_state state 0`, then `wm size 1080x1728` (10:16). Reset everything afterwards, and convert the PNGs to RGB. Chat, photo, Notes, Help, phone Setup and the top of phone Settings look the same in the final build. The model list needs LFM 2.5 VL 450M downloaded but not in use: select it, take the screenshot, then Cancel. Tablet chat uses LFM 2.5 350M; photo, Setup and Settings use LFM 2.5 VL 450M. |
 | `raw/` | Recordings and intermediates (git-ignored). |
 
 ## Outputs
@@ -38,20 +38,22 @@ Source and build scripts for the demo video, website images and Play Store graph
 - `../assets/play-store-listing/`: Play Store graphics (copied from `out/store/`; see its README).
 - `../website/media/`, `../website/screenshots/*.webp` (phone and `tablet-*`), `../website/og-image.jpg`: the website copies.
 - `../website/media/uses/`: the six use-case clips on the website's Videos section (720×720 H.264, posters from `out/usecases/thumbs/`, captions converted from the SRTs).
-- `../docs/media/`: README images. `social-preview.jpg` (1280×640, the `github-social-preview` job in `tools/stills-jobs.json`) is uploaded by hand in GitHub **Settings → General → Social preview**. `demo.gif` is the demo's 4.6–17.6 s (airplane mode on, then an answer) at 480 px (shown at 320), 10 fps. `phones.png` joins `out/web/frame-chat`, `frame-photo-chat` and `frame-tools-chat` at 520 px each; `tablet.png` is `frame-tablet-photo-chat` at 1400 px. Both are about twice their shown size so they stay sharp on high-density screens.
+- `../docs/media/`: README images. `social-preview.jpg` (1280×640, the `github-social-preview` job in `tools/stills-jobs.json`) is uploaded by hand in GitHub **Settings → General → Social preview**. `demo.gif` is from the earlier 35-second demo, 4.6–17.6 s (airplane mode on, then an answer) at 480 px (shown at 320), 10 fps. `phones.png` joins `out/web/frame-chat`, `frame-photo-chat` and `frame-tools-chat` at 520 px each; `tablet.png` is `frame-tablet-photo-chat` at 1400 px. Both are about twice their shown size so they stay sharp on high-density screens.
 
-## Script (35 s)
+## Script (48.6 s)
 
 | Time | Caption | Voiceover | Screen |
 | --- | --- | --- | --- |
-| 0–4.6 | Your AI assistant, on your phone | "Meet OfflineMate. An AI assistant that runs right on your phone." | Chat screen |
-| 4.6–9 | 01 Works in airplane mode | "Turn on airplane mode. It keeps working." | Quick settings, Airplane mode on |
-| 9–17.5 | 02 Ask anything | "Ask anything. The answer is written on your device, not in the cloud." | "Give me 3 tips to beat jet lag", answered at real speed by LFM 2.5 350M |
-| 17.5–23 | 03 Notes stay private | "Save a note, and it stays on your phone." | Notes tab, a trip checklist saved |
-| 23–29 | 04 A model for every phone | "Pick the size that fits your phone. Light, Balanced, or Smartest." | Settings sizes and the Light model sheet |
-| 29–35 | End card | "OfflineMate. Private A.I. that works offline. By Rhyme Solutions." | offlinemate.com, "Get it on Google Play" |
+| 0–5 | Your AI assistant, on your phone | "Meet OfflineMate. An AI assistant that runs right on your phone." | Chat screen |
+| 5–9.6 | 01 Works in airplane mode | "Turn on airplane mode. It keeps working." | Quick settings, Airplane mode on |
+| 9.6–17.2 | 02 Ask anything | "Ask anything. The answer is written on your device, not in the cloud." | "Give me 3 tips to beat jet lag" and the answer |
+| 17.2–26.8 | 03 Ask about a photo | "Ask about a photo, like a menu. It's read right on your phone." | A menu is chosen; "Which drink is cheapest, and how much is a latte?" and the answer |
+| 26.8–32 | 04 Set a reminder | "Set a reminder, just by asking." | "Remind me in 20 minutes to stretch" and the reply |
+| 32–37.2 | 05 Notes stay private | "Save a note, and it stays on your phone." | A trip checklist is saved |
+| 37.2–42.8 | 06 A size for your phone | "Pick the size that fits your phone, and delete models you don't need." | Sizes in Settings, then Light's model list with Delete |
+| 42.8–48.6 | End card | "OfflineMate. Private A.I. that works offline. By Rhyme Solutions." | offlinemate.com, "Get it on Google Play", "Waiting times shortened" |
 
-Every claim matches the app: the answer and the note were made with airplane mode on. Re-recorded for 0.14.0 on Balanced (LFM 2.5 VL 1.6B); before that it was the Lite tier with LFM 2.5 350M.
+Every claim matches the app: the answers, reminder and note were all made with airplane mode on. Recorded on the final 0.14.0 release build (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B). **On-time reminders** was on; when it's off, the reply also says Android may show the reminder late. The model list needs LFM 2.5 VL 450M downloaded but not in use. Clear the emulator's notifications first, and make sure the photo picker shows only test photos. Afterwards, delete the test reminders (force-stop the app, then remove its `expo.modules.notifications.SharedPreferencesNotificationsStore.xml` **only if it has nothing but your test reminders**) and restore the settings. **No flashes:** Android's quick settings panel and photo picker flash white while they open or close, so `build-screen.sh` cuts those moments and fades between the screens instead. The end card also stays just under fully opaque: otherwise Chrome saves those frames as RGB instead of RGBA, and ffmpeg outputs one black frame when the format changes. The old 35-second video had that blink and two flashes. Run `tools/check_flashes.py` on every finished video, and watch it too. Replaces the 35-second video, which is still on YouTube (https://youtu.be/_3OGRtLmc1U).
 
 ## Rebuild
 
@@ -59,16 +61,17 @@ Requirements: Node 24 with `playwright` (`npm i playwright && npx playwright ins
 
 ```bash
 python tools/vo.py <kokoro-models-dir> video/vo     # kokoro-v1.0.onnx + voices-v1.0.bin
-tools/build-screen.sh                               # needs raw/c1.mp4, c2.mp4, c3.mp4
+tools/build-screen.sh                               # needs raw/v1.mp4 to v5.mp4
 python tools/audio.py video/vo raw/soundtrack.wav
 tools/build-video.sh
+python tools/check_flashes.py out/offlinemate-demo-*.mp4   # must find no flashes or dark blinks
 rm -rf out/store   # stale renders with old file names would otherwise be copied below
 cd tools && node stills.mjs stills-jobs.json && cd ..
 # If a file was renamed or removed, delete its old copy from ../assets/play-store-listing/screenshots/ too.
 cp out/store/feature-graphic-1024x500.png ../assets/play-store-listing/
 cp out/store/phone/*.png ../assets/play-store-listing/screenshots/phone/
-cp out/store/tablet7/*.png ../assets/play-store-listing/screenshots/tablet/tablet7/
-cp out/store/tablet10/*.png ../assets/play-store-listing/screenshots/tablet/tablet10/
+# The tablet and foldable screenshots aren't made here: they're plain screens in ../assets/play-store-listing/screenshots/.
+cd tools && node stills.mjs demo-thumb.json && cd ..   # YouTube thumbnail
 python tools/web_assets.py all
 ```
 

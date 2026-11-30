@@ -60,8 +60,8 @@ def video():
     run("-i", str(src), "-vf", "scale=1280:-2:flags=lanczos", "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "36",
         "-row-mt", "1", "-deadline", "good", "-cpu-used", "2", "-c:a", "libopus", "-b:a", "96k",
         str(media / "offlinemate-demo.webm"))
-    # Poster: the chat answer, before playback starts.
-    run("-ss", "17.2", "-i", str(src), "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", str(media / "demo-poster.jpg"))
+    # Poster: the photo answer (a frame near the end of the photo scene).
+    run("-ss", "26.0", "-i", str(src), "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", str(media / "demo-poster.jpg"))
     # WebVTT captions for the <track> element, converted from the .srt.
     srt = (OUT / "offlinemate-demo.en.srt").read_text(encoding="utf-8")
     vtt = "WEBVTT\n\n" + "\n".join(l.replace(",", ".") if "-->" in l else l for l in srt.splitlines()) + "\n"

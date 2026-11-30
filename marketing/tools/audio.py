@@ -3,20 +3,20 @@ plus the Kokoro voiceover, ducked and mastered. Adapted from the Rhyme Solutions
 The music and effects are generated here (no samples), so there is nothing to license.
 
 usage: python audio.py <vo_dir> <out.wav>
-vo_dir holds line1.wav .. line6.wav from vo.py. Scene times match SCENES in video/overlay.html.
+vo_dir holds line1.wav .. line8.wav from vo.py. Scene times match SCENES in video/overlay.html.
 """
 import sys, pathlib
 import numpy as np
 import soundfile as sf
 from scipy.signal import fftconvolve, resample_poly, butter, sosfilt
 
-SR, DUR = 48000, 35.0
+SR, DUR = 48000, 48.6
 N = int(SR * DUR)
 t = np.arange(N) / SR
 rng = np.random.default_rng(5)
-CUTS = [4.6, 9.0, 17.5, 23.0, 29.0]            # scene starts
-VO_START = [0.5, 4.9, 9.3, 17.8, 23.3, 29.7]   # one per voiceover line
-END_CARD = 29.0
+CUTS = [5.0, 9.6, 17.2, 26.8, 32.0, 37.2, 42.8]   # scene starts
+VO_START = [0.4, 5.3, 9.9, 17.5, 27.1, 32.3, 37.5, 43.5]   # one per voiceover line
+END_CARD = 42.8
 
 def hz(m): return 440.0 * 2 ** ((m - 69) / 12)
 def env_adsr(n, a, r):
@@ -33,8 +33,8 @@ def reverb(x, secs=2.8, mix=.32):
     ir = lp(ir, 6000); ir /= np.sqrt((ir ** 2).sum())
     return x * (1 - mix) + fftconvolve(x, ir)[:len(x)] * mix * 3
 
-# ---- chords (C major, calm and bright): Cmaj9, G6/B, Am9, Fmaj7 ... 4.375 s each
-prog = [[48, 55, 64, 71, 74], [47, 55, 62, 64, 71], [45, 52, 59, 64, 71], [41, 53, 60, 64, 69]] * 2
+# ---- chords (C major, calm and bright): Cmaj9, G6/B, Am9, Fmaj7 ... about 4 s each
+prog = [[48, 55, 64, 71, 74], [47, 55, 62, 64, 71], [45, 52, 59, 64, 71], [41, 53, 60, 64, 69]] * 3
 bar = DUR / len(prog)
 
 def pad_voice(f, n, detune):
@@ -60,7 +60,7 @@ R = lp(R, 1000) * (1 - bright) + lp(R, 3800) * bright
 # ---- soft arpeggio, 100 bpm sixteenths, ping-pong delay; a breath before the end card
 arp = np.zeros(N); step = 60 / 100 / 4
 k = 0; tt = 1.2
-while tt < 34.2:
+while tt < DUR - .8:
     chord = prog[min(int(tt // bar), len(prog) - 1)]
     m = chord[[1, 2, 3, 4, 3, 2][k % 6]] + 12
     n = int(.5 * SR); ph = np.arange(n) / SR
@@ -97,10 +97,14 @@ impact(0.55, .4); impact(END_CARD + .25, .5)
 def blip(at, m=91, gain=.07):
     n = int(.25 * SR); ph = np.arange(n) / SR
     place(fx, np.sin(2 * np.pi * hz(m) * ph) * np.exp(-ph * 26) * gain, at)
-blip(6.95, 93)                     # airplane mode tile
-blip(11.75, 96, .05)               # send
-blip(21.7, 91, .06)                # note saved
-blip(26.0, 89, .05)                # model picker
+blip(6.97, 93)                     # airplane mode tile
+blip(11.4, 96, .05)                # send
+blip(19.3, 89, .05)                # photo chosen
+blip(21.7, 96, .05)                # send
+blip(28.6, 96, .05)                # send
+blip(29.3, 91, .06)                # reminder set
+blip(34.9, 91, .06)                # note saved
+blip(39.4, 89, .05)                # model list
 
 music_L = reverb(L + fx * .9); music_R = reverb(R + fx * .9)
 

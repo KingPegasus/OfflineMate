@@ -11,8 +11,10 @@ LINES = [
     "Meet OfflineMate. An AI assistant that runs right on your phone.",
     "Turn on airplane mode. It keeps working.",
     "Ask anything. The answer is written on your device, not in the cloud.",
+    "Ask about a photo, like a menu. It's read right on your phone.",
+    "Set a reminder, just by asking.",
     "Save a note, and it stays on your phone.",
-    "Pick the size that fits your phone. Light, Balanced, or Smartest.",
+    "Pick the size that fits your phone, and delete models you don't need.",
     "OfflineMate. Private A.I. that works offline. By Rhyme Solutions.",
 ]
 

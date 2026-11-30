@@ -44,23 +44,41 @@ describe("Play store listing text", () => {
 
   it("has exactly the listed screenshots, at the right sizes", () => {
     const root = path.join(process.cwd(), "assets", "play-store-listing", "screenshots");
-    const pngSize = (file: string) => {
+    const pngInfo = (file: string) => {
       const header = fs.readFileSync(file);
-      return [header.readUInt32BE(16), header.readUInt32BE(20)];
+      // Byte 25 is the colour type: 2 = RGB, 6 = RGB with a transparency channel, which Play doesn't allow.
+      return { size: [header.readUInt32BE(16), header.readUInt32BE(20)], colourType: header[25] };
     };
     const phone = [...listing.matchAll(/`(phone-\d\d-[a-z-]+\.png)`/g)].map((m) => m[1]!);
     const tab7 = [...listing.matchAll(/`(tab7-\d\d-[a-z-]+)`/g)].map((m) => `${m[1]!}.png`);
     const sets = [
       ["phone", phone, [1080, 1920]],
-      ["tablet/tablet7", tab7, [1920, 1200]],
-      ["tablet/tablet10", tab7.map((f) => f.replace("tab7-", "tab10-")), [2560, 1600]],
+      ["tablet/tablet7", tab7, [1920, 1080]],
+      ["tablet/tablet10", tab7.map((f) => f.replace("tab7-", "tab10-")), [2560, 1440]],
     ] as const;
     expect(phone).toHaveLength(7);
     expect(tab7).toHaveLength(6);
     for (const [dir, files, size] of sets) {
       expect(fs.readdirSync(path.join(root, dir)).sort(), dir).toEqual([...files].sort());
-      for (const file of files) expect(pngSize(path.join(root, dir, file)), file).toEqual([...size]);
+      for (const file of files) {
+        expect(pngInfo(path.join(root, dir, file)), file).toEqual({ size: [...size], colourType: 2 });
+      }
     }
+
+    // Play's foldable rules: 3-8 images, sides 960-3840 px, and at least one each of 1:1, 4:3 and 10:16.
+    const fold = [...listing.matchAll(/`(fold-\d\d-[a-z]+-\d+x\d+\.png)`/g)].map((m) => m[1]!);
+    expect(fold).toHaveLength(7);
+    expect(fs.readdirSync(path.join(root, "foldable")).sort()).toEqual([...fold].sort());
+    for (const file of fold) {
+      const { size, colourType } = pngInfo(path.join(root, "foldable", file));
+      const [w, h] = size as [number, number];
+      const [rw, rh] = file.match(/(\d+)x(\d+)\.png$/)!.slice(1).map(Number) as [number, number];
+      expect(w * rh, `${file} is ${w}x${h}`).toBe(h * rw);
+      expect(Math.min(w, h), file).toBeGreaterThanOrEqual(960);
+      expect(Math.max(w, h), file).toBeLessThanOrEqual(3840);
+      expect(colourType, file).toBe(2);
+    }
+    for (const shape of ["1x1", "4x3", "10x16"]) expect(fold.some((f) => f.endsWith(`-${shape}.png`)), shape).toBe(true);
   });
 
   it("uses no competitor app names", () => {

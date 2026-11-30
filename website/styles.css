@@ -543,6 +543,13 @@ h1 {
   line-height: 1.4;
 }
 
+/* Underlined, so the link doesn't stand out by colour alone. */
+.shot-card figcaption a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+
 /* Feature showcase: one real multi-tool chat beside the prompts it shows. */
 .feature-showcase {
   margin-top: clamp(2rem, 5vw, 3rem);

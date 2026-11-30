@@ -100,7 +100,19 @@ The first three show in search results, so they carry the pitch: offline chat, p
 6. `phone-06-choose-a-model.png`: "Choose your model" (models that read photos have an image icon)
 7. `phone-07-privacy.png`: "You control your privacy"
 
-Tablets (7- and 10-inch, same order without the tools shot; the 10-inch files start with `tab10-` instead of `tab7-`): `tab7-01-offline-chat`, `tab7-02-ask-about-a-photo`, `tab7-03-private-notes`, `tab7-04-pick-a-size`, `tab7-05-choose-a-model`, `tab7-06-privacy`. Delete all the old screenshots in Play Console before uploading these, then replace the feature graphic too. The images show 0.14.0.
+Tablets (7- and 10-inch, same order without the tools shot; the 10-inch files start with `tab10-` instead of `tab7-`): `tab7-01-offline-chat`, `tab7-02-ask-about-a-photo`, `tab7-03-private-notes`, `tab7-04-pick-a-size`, `tab7-05-choose-a-model`, `tab7-06-privacy`. These are plain 16:9 screens, because Google asks for no extra text on tablet screenshots. Delete all the old screenshots in Play Console before uploading these, then replace the feature graphic too. The images show 0.14.0.
+
+## Screenshots (foldable, upload in this order)
+
+Use the **Foldable Screenshots** section, and delete the 7 old images first. The first three are the shapes Play requires: 1:1, 4:3 and 10:16.
+
+1. `fold-01-photo-1x1.png`
+2. `fold-02-photo-4x3.png`
+3. `fold-03-cover-10x16.png`
+4. `fold-04-notes-4x3.png`
+5. `fold-05-models-4x3.png`
+6. `fold-06-settings-4x3.png`
+7. `fold-07-photo-3x4.png`
 
 ## Also update in Play Console
 
