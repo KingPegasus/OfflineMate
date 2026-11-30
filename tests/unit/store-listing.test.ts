@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
+import { getTierAssets } from "@/ai/model-manager";
 import { getModelsForTier, MODEL_TIERS, modelSupportsVision } from "@/ai/model-registry";
+import { formatBytes } from "@/utils/download-format";
 
 // Normalise line endings: a Windows checkout with core.autocrlf has CRLF files.
 const listing = fs
@@ -32,10 +35,25 @@ describe("Play store listing text", () => {
     }
   });
 
-  it("states the largest model download", () => {
-    const largestMb = Math.max(...MODEL_TIERS.flatMap((t) => getModelsForTier(t.key).map((m) => m.estimatedSizeMb)));
-    // Same rounding as the website (website-content.test.ts) and formatBytes: 1000 MB = 1 GB.
-    expect(block("full")).toContain(`${(largestMb / 1000).toFixed(1)} GB`);
+  it("gives the first download sizes setup shows: each size's default, and the largest", () => {
+    const models = MODEL_TIERS.flatMap((t) => getModelsForTier(t.key));
+    // The stand-ins in tests/setup.ts have no web links, so setup's total would leave out their files. Give them
+    // links first (only this test file sees the change).
+    const links = {
+      modelSource: "https://example.com/model.pte",
+      tokenizerSource: "https://example.com/tokenizer.json",
+      tokenizerConfigSource: "https://example.com/tokenizer_config.json",
+    };
+    for (const part of [ALL_MINILM_L6_V2, ...models.map((m) => m.runtime)]) Object.assign(part, links);
+    const total = (tier: (typeof MODEL_TIERS)[number]["key"], id?: string) =>
+      getTierAssets(tier, id).reduce((sum, asset) => sum + asset.estimatedBytes, 0);
+
+    const [light, balanced, smartest] = MODEL_TIERS.map((t) => formatBytes(total(t.key)));
+    const largest = Math.max(...MODEL_TIERS.flatMap((t) => getModelsForTier(t.key).map((m) => total(t.key, m.id))));
+    expect(smartest).toBe(balanced);
+    expect(block("full")).toContain(
+      `The first download is about ${light} (Light) or ${balanced} (Balanced and Smartest), or up to ${formatBytes(largest)} with other models`,
+    );
   });
 
   it("uses the app's size names, not the old tier names", () => {
