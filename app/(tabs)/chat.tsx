@@ -248,6 +248,7 @@ export default function ChatScreen() {
                 tokensPerSecond={showTechnicalDetails ? m.tokensPerSecond : undefined}
                 imageUri={m.imageUri}
                 links={m.links}
+                incomplete={m.incomplete}
               />
             ))}
             <LiveThinkingPanel

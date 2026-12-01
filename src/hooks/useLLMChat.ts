@@ -13,6 +13,12 @@ import { retrieveContextForQuery } from "@/ai/rag-pipeline";
 import { buildKeywordNotesReply, searchNotesByKeywords } from "@/context/keyword-notes";
 import { buildPrompt } from "@/ai/prompt-builder";
 import { repeatsEarlierReply, withoutHistory } from "@/ai/repeat-guard";
+import {
+  FIRST_TEXT_TIMEOUT_MS,
+  FIRST_TEXT_WITH_PHOTO_TIMEOUT_MS,
+  startReply,
+  type ReplyResult,
+} from "@/ai/reply-run";
 import { recallFromMemories, rememberConfirmation, rememberedText } from "@/context/remember";
 import { filterArgsForTool, getToolByName, selectToolFromInput, type Tool } from "@/tools/tool-registry";
 import { toolTitle } from "@/tools/tool-display";
@@ -43,13 +49,17 @@ import { parseToolActionDecision } from "@/ai/tool-action-schema";
 import { isEnabled } from "@/config/feature-flags";
 import { approximateTokenCount } from "@/utils/tokenizer";
 import { stripTokPerSecLines } from "@/utils/tok-per-sec";
-import type { ChatMessage, MessageLink, ModelSetupKind, ModelTier, ToolResult } from "@/types/assistant";
+import type {
+  ChatMessage,
+  IncompleteReason,
+  MessageLink,
+  ModelSetupKind,
+  ModelTier,
+  ToolResult,
+} from "@/types/assistant";
 
 /** Cold load from storage + runtime init can take several minutes on mid-range phones; partial downloads also stall until complete. */
 const MODEL_INIT_TIMEOUT_MS = 300_000;
-/** How long a reply may take. A photo question first has to read the image, which on a phone can take a minute or more. */
-const REPLY_TIMEOUT_MS = 90_000;
-const IMAGE_REPLY_TIMEOUT_MS = 240_000;
 /** If the model file reports progress but bytes stop moving for this long, treat as stalled. */
 const LLM_DOWNLOAD_STALL_MS = 15 * 60 * 1000;
 /** How often we re-check idle deadline vs download state during LLM init. */
@@ -403,9 +413,12 @@ export function useLLMChat() {
 
   /** Set when the user taps Stop, so a cut-off reply doesn't count toward the review prompt. */
   const stoppedByUserRef = useRef(false);
+  /** The reply being written, so Stop also works before its first words or if the model is stuck. */
+  const activeReplyRef = useRef<ReturnType<typeof startReply> | null>(null);
   const stopGeneration = useCallback(() => {
     stoppedByUserRef.current = true;
-    llmEngine.interrupt();
+    if (activeReplyRef.current) activeReplyRef.current.stop();
+    else llmEngine.interrupt();
   }, []);
 
   const sendMessage = useCallback(
@@ -679,10 +692,11 @@ export function useLLMChat() {
               setStreamingThinkClosed(false);
               setStreamingThinking(["Planning search..."]);
               setStreamingResponse("Planning search...");
+              const searchAbort = new AbortController();
               const agentic = await withTimeout(
                 runAgenticSearchFlow({
                   prompt: cleaned,
-                  generate: (m) => llmEngine.generateWithMaxTokens(m, 150),
+                  generate: (m) => llmEngine.generateWithMaxTokens(m, 150, undefined, searchAbort.signal),
                   executeWebSearch: async (query) => {
                     setStreamingThinking(["Planning search...", "Searching web..."]);
                     setStreamingResponse("Searching web...");
@@ -697,7 +711,11 @@ export function useLLMChat() {
                 }),
                 20000,
                 "Agentic search decision timed out.",
-                () => llmEngine.interrupt(),
+                () => {
+                  // If it's still waiting to start, it mustn't start later and stop the answer.
+                  searchAbort.abort();
+                  llmEngine.interrupt();
+                },
               ).catch((err) => {
                 const reason = err instanceof Error ? err.message : "unknown";
                 console.warn("[OfflineMate] Agentic search fallback:", correlationId, reason);
@@ -764,14 +782,18 @@ export function useLLMChat() {
           }
 
           if (!handledByAgenticSearch && !agenticDirectAnswer) {
+            const planAbort = new AbortController();
             const plannedSteps = await withTimeout(
               planStepsFromPrompt(
                 { prompt: cleaned, maxSteps: activeTier === "full" ? 4 : 2 },
-                (plannerMessages) => llmEngine.generate(plannerMessages),
+                (plannerMessages) => llmEngine.generate(plannerMessages, undefined, planAbort.signal),
               ),
               20000,
               "Planning timed out. Falling back to direct tool execution.",
-              () => llmEngine.interrupt(),
+              () => {
+                planAbort.abort();
+                llmEngine.interrupt();
+              },
             ).catch(async () => {
               replyWasClean = false;
               const fallbackTool = selectToolFromInput(cleaned);
@@ -898,20 +920,27 @@ export function useLLMChat() {
 
         console.log("[OfflineMate] LLM generate start:", "intent=", intent, "promptMessages=", promptMessages.length);
 
-        let output: string;
+        let reply: ReplyResult;
         let parsedOutput: { response: string; thinking: string; hasThinkTag: boolean; isClosed: boolean };
         let llmElapsedMsTotal = 0;
         let llmGeneratedAfterFirstBatch = "";
         try {
-          const runGenerate = async (messagesForGenerate: ChatMessage[]) => {
+          const runGenerate = async (messagesForGenerate: ChatMessage[]): Promise<ReplyResult> => {
+            // Stop was pressed while the model was loading or planning, or between two tries.
+            if (stoppedByUserRef.current) return { text: "", end: "stopped" };
             let rawStreamedSoFar = "";
             const startedAt = Date.now();
+            const sendsImage = turnSendsImage(messagesForGenerate);
             // Speed is measured from the first token batch, so reading the prompt (and an attached
             // image, which takes most of the time on a vision model) doesn't count as generation.
             let firstBatchAt = 0;
             let firstBatchLength = 0;
-            const result = await withTimeout(
-              llmEngine.generate(messagesForGenerate, (token) => {
+            const run = startReply({
+              generate: (onText, signal) => llmEngine.generate(messagesForGenerate, onText, signal),
+              interrupt: () => llmEngine.interrupt(),
+              endedEarly: () => llmEngine.lastRunEndedEarly,
+              firstTextMs: sendsImage ? FIRST_TEXT_WITH_PHOTO_TIMEOUT_MS : FIRST_TEXT_TIMEOUT_MS,
+              onText: (token) => {
                 if (firstBatchAt === 0) {
                   firstBatchAt = Date.now();
                   firstBatchLength = token.length;
@@ -925,13 +954,26 @@ export function useLLMChat() {
                 if (!parsed.hasThinkTag || parsed.isClosed) {
                   setStreamingResponse(parsed.response.trimStart());
                 }
-              }),
-              turnSendsImage(messagesForGenerate) ? IMAGE_REPLY_TIMEOUT_MS : REPLY_TIMEOUT_MS,
-              turnSendsImage(messagesForGenerate)
-                ? "Answering about this photo is taking too long. Try asking again, or choose a smaller size in Settings."
-                : "The assistant is taking too long to respond. Try the Light size in Settings, or check that the download finished.",
-              () => llmEngine.interrupt(),
-            );
+              },
+            });
+            activeReplyRef.current = run;
+            let ended: ReplyResult;
+            try {
+              ended = await run.result;
+            } finally {
+              if (activeReplyRef.current === run) activeReplyRef.current = null;
+            }
+            const result = ended.text;
+            if (ended.end !== "done") {
+              console.warn(`[OfflineMate] Reply ended early: ${ended.end}, len=${result.length}`);
+            }
+            if (ended.end === "stuck" && !result.trim()) {
+              throw new Error(
+                sendsImage
+                  ? "The assistant couldn't start answering about this photo. Try asking again, or choose a smaller size in Settings."
+                  : "The assistant couldn't start its reply. Try asking again. If this keeps happening, choose a smaller size in Settings.",
+              );
+            }
             const endedAt = Date.now();
             if (firstBatchAt > 0 && endedAt - firstBatchAt >= MIN_GENERATION_WINDOW_MS) {
               llmElapsedMsTotal += endedAt - firstBatchAt;
@@ -940,16 +982,17 @@ export function useLLMChat() {
               llmElapsedMsTotal += endedAt - startedAt;
               llmGeneratedAfterFirstBatch += result;
             }
-            return result;
+            return ended;
           };
 
-          output = await runGenerate(promptMessages);
+          reply = await runGenerate(promptMessages);
           const activeModelSpec = resolveModelForTier(activeTier, activeModelId);
-          if (!output.trim() && activeModelSpec.provider === "gemma") {
+          // Never try again after Stop: that would start writing again.
+          if (reply.end === "done" && !reply.text.trim() && activeModelSpec.provider === "gemma") {
             console.warn("[OfflineMate] Gemma returned empty output; retrying with fallback prompt shape");
             const gemmaFallbackMessages = buildGemmaFallbackMessages(promptMessages);
-            output = await runGenerate(gemmaFallbackMessages);
-            if (!output.trim()) {
+            reply = await runGenerate(gemmaFallbackMessages);
+            if (reply.end === "done" && !reply.text.trim()) {
               try {
                 console.warn("[OfflineMate] Gemma still empty; reloading model from runtime sources and retrying");
                 llmEngine.cancelPendingLoad();
@@ -959,7 +1002,7 @@ export function useLLMChat() {
                   forceRuntimeSources: true,
                   onDownloadProgress: reportLlmInitDownloadProgress,
                 });
-                output = await runGenerate(gemmaFallbackMessages);
+                reply = await runGenerate(gemmaFallbackMessages);
               } catch (reloadErr) {
                 console.warn(
                   "[OfflineMate] Gemma runtime-source reload failed:",
@@ -971,17 +1014,26 @@ export function useLLMChat() {
             }
           }
 
-          if (repeatsEarlierReply(parseThinkTaggedContent(output).response, promptMessages)) {
+          if (
+            (reply.end === "done" || reply.end === "repeating") &&
+            repeatsEarlierReply(parseThinkTaggedContent(reply.text).response, promptMessages)
+          ) {
             console.warn("[OfflineMate] Reply copied an earlier answer; asking again without the chat history");
             const retry = await runGenerate(withoutHistory(promptMessages));
-            if (retry.trim()) output = retry;
+            if (retry.text.trim() || retry.end !== "done") reply = retry;
+          }
+          if ((reply.end === "stuck" || reply.end === "failed") && intent === "tool" && toolResult) {
+            // The tool's own result is complete, so it's more useful than part of a summary of it.
+            throw new Error(`Summary ended early: ${reply.end}`);
           }
 
-          parsedOutput = parseThinkTaggedContent(output);
+          parsedOutput = parseThinkTaggedContent(reply.text);
           console.log(
             "[OfflineMate] LLM generate done:",
+            "end=",
+            reply.end,
             "rawLen=",
-            output.length,
+            reply.text.length,
             "intent=",
             intent,
             "thinkClosed=",
@@ -991,7 +1043,7 @@ export function useLLMChat() {
           if (intent === "tool" && toolResult) {
             const fallback = summarizeToolResult(toolResult) ?? toolResult.split("\n")[0]?.replace(/^[^:]+:\s*/, "").trim();
             if (fallback) {
-              output = "";
+              reply = { text: "", end: "done" };
               parsedOutput = { response: fallback, thinking: "", hasThinkTag: false, isClosed: true };
               console.log("[OfflineMate] Synthesis failed, using tool result:", (genErr as Error)?.message ?? "unknown");
             } else {
@@ -1012,7 +1064,7 @@ export function useLLMChat() {
         if (intent === "tool" && toolResult) {
           console.log(
             "[OfflineMate] Tool reply: rawLen=",
-            output.length,
+            reply.text.length,
             "cleanedLen=",
             cleanedOutput.length,
             "cleanedPreview=",
@@ -1045,13 +1097,31 @@ export function useLLMChat() {
         if (intent === "context" && contextSnippets.length > 0) {
           finalOutput = ragAnswerOrFallback(finalOutput, contextSnippets);
         }
+        // Text the app put in its place (a tool's result or the note itself) is complete.
+        const incomplete: IncompleteReason | undefined =
+          reply.end === "done" || finalOutput !== cleanedOutput || !finalOutput.trim()
+            ? undefined
+            : reply.end === "stopped" || reply.end === "repeating"
+              ? reply.end
+              : "cut-off";
+        if (reply.end !== "done") {
+          replyWasClean = false;
+          if (!finalOutput.trim()) {
+            finalOutput =
+              reply.end === "stopped"
+                ? "Stopped before the answer started."
+                : "The assistant stopped before it got to the answer. Please ask again.";
+          }
+        }
         if (!finalOutput.trim()) {
           replyWasClean = false;
           finalOutput =
             "I could not generate a reply from this model just now. Please try again, or switch to Qwen 3 1.7B in Settings.";
           console.warn("[OfflineMate] Empty direct/context output; using deterministic fallback copy");
         }
-        const tokensPerSecond = estimateTokensPerSecond(llmGeneratedAfterFirstBatch, llmElapsedMsTotal);
+        // A stuck reply's time includes the wait for text that never came, so its speed would be wrong.
+        const tokensPerSecond =
+          reply.end === "stuck" ? null : estimateTokensPerSecond(llmGeneratedAfterFirstBatch, llmElapsedMsTotal);
         // Drop any speed line the model copied from older history; the real speed is stored on the message.
         const replyText = stripTokPerSecLines(finalOutput);
         setStreamingHasThinkTag(parsedOutput.hasThinkTag);
@@ -1061,6 +1131,7 @@ export function useLLMChat() {
           {
             ...createAssistantMessage(replyText, tokensPerSecond, replyLinks),
             thinking: finalThinking.length > 0 ? finalThinking : undefined,
+            ...(incomplete ? { incomplete } : {}),
           },
           requestConversationId,
         );

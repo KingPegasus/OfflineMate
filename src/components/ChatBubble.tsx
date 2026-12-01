@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { MarkdownText } from "@/components/MarkdownText";
 import { meetingServiceFor } from "@/tools/meeting-link";
-import type { MessageLink } from "@/types/assistant";
+import type { IncompleteReason, MessageLink } from "@/types/assistant";
 import { formatTokPerSec, hasMeasuredTokPerSec } from "@/utils/tok-per-sec";
 
 interface Props {
@@ -17,7 +17,16 @@ interface Props {
   imageUri?: string;
   /** Assistant replies: buttons such as "Join Google Meet" (meeting links only). */
   links?: MessageLink[];
+  /** Assistant replies that ended early: shows why under the text. */
+  incomplete?: IncompleteReason;
 }
+
+/** Kept out of the message text, so it's never copied, read aloud or sent to the model. */
+const INCOMPLETE_NOTES: Record<IncompleteReason, string> = {
+  stopped: "This reply was stopped early, so it isn't complete.",
+  repeating: "The assistant started repeating itself, so this reply was stopped and isn't complete.",
+  "cut-off": "The assistant stopped before finishing, so this reply isn't complete. Ask again to get a full answer.",
+};
 
 /** Opens a meeting link in its app (Zoom, Teams, Meet) or the browser. Checked again here: messages are stored. */
 async function openMeetingLink(url: string) {
@@ -29,7 +38,7 @@ async function openMeetingLink(url: string) {
   }
 }
 
-export function ChatBubble({ role, content, thinking, tokensPerSecond, imageUri, links }: Props) {
+export function ChatBubble({ role, content, thinking, tokensPerSecond, imageUri, links, incomplete }: Props) {
   const isUser = role === "user";
   const isAssistant = role === "assistant";
   const [isThinkingOpen, setIsThinkingOpen] = useState(false);
@@ -76,6 +85,12 @@ export function ChatBubble({ role, content, thinking, tokensPerSecond, imageUri,
           />
         ) : null}
         <MarkdownText text={content} style={styles.text} boldStyle={styles.textBold} />
+        {isAssistant && incomplete ? (
+          <View style={styles.incomplete}>
+            <Ionicons name="alert-circle-outline" size={16} color="#fbbf24" />
+            <Text style={styles.incompleteText}>{INCOMPLETE_NOTES[incomplete]}</Text>
+          </View>
+        ) : null}
         {isAssistant && hasMeasuredTokPerSec(tokensPerSecond) ? (
           <Text style={styles.metric}>{formatTokPerSec(tokensPerSecond)}</Text>
         ) : null}
@@ -132,6 +147,8 @@ const styles = StyleSheet.create({
   },
   text: { color: "#e5e7eb", lineHeight: 24 },
   textBold: { fontWeight: "700", color: "#f3f4f6" },
+  incomplete: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 8 },
+  incompleteText: { flex: 1, color: "#fbbf24", fontSize: 13, lineHeight: 18 },
   metric: { color: "#9ca3af", fontSize: 12, marginTop: 8 },
   thinkingWrap: {
     marginBottom: 8,

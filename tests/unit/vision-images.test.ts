@@ -127,7 +127,7 @@ describe("chat images", () => {
   });
 });
 
-// Photo questions get a longer reply timeout (4 minutes instead of 90 s): reading the image comes first.
+// Photo questions get longer for the first words (4 minutes instead of 3): reading the image comes first.
 describe("turnSendsImage", () => {
   const user = (content: string, imageUri?: string) => ({
     id: content,

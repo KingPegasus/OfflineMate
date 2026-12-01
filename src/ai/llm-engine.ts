@@ -153,7 +153,11 @@ export class LLMEngine {
   private loadInFlight = false;
   /** Bumped on each new load attempt or cancel; stale loads must not configure after await. */
   private loadGeneration = 0;
-  /** Set before generate() to receive tokens as they are produced; cleared in finally. */
+  /**
+   * Receives the running reply's text. Each run sets it just before its native call, once the previous
+   * run has ended, and clears only its own. Set any earlier, the previous run's cleanup cleared it, so
+   * the new reply showed no text as it was written, and the old reply's last text could end up in it.
+   */
   private streamCallback: ((token: string) => void) | null = null;
   /** Timestamp of the last interrupt call; used to avoid immediate post-interrupt re-generate races. */
   private lastInterruptAtMs = 0;
@@ -174,9 +178,21 @@ export class LLMEngine {
    * Samsung Galaxy A50 (Android 11, 0.12.0), from a tap that unloaded the model.
    */
   static readonly DISPOSE_SETTLE_MS = 1500;
+  private runEndedEarly: "stopped" | "repeating" | null = null;
+
+  /**
+   * Why the latest native run was told to end early, or null if it wasn't. The model returns its text
+   * normally either way.
+   * - `stopped`: interrupt() or unload() (Stop, switching models or leaving the app).
+   * - `repeating`: it kept repeating itself. This often ends mid-sentence, so Chat says why.
+   */
+  get lastRunEndedEarly(): "stopped" | "repeating" | null {
+    return this.runEndedEarly;
+  }
 
   /** Runs the native generate and records it, so unload() can wait for it before freeing the model. */
   private runNativeGenerate(llm: LLMModule, mapped: Message[]): Promise<string> {
+    this.runEndedEarly = null;
     const run = llm.generate(mapped);
     this.generationInFlight = run;
     const clear = () => {
@@ -198,8 +214,13 @@ export class LLMEngine {
    * A run whose caller gave up (a planning or search step timed out) keeps going natively, and the
    * next request then failed with "The model is currently generating" (code 104; seen testing 0.14.0
    * on the emulator). Stop it and wait for it to end before starting another.
+   *
+   * Call it as `while (this.generationInFlight && !signal?.aborted) await ...`, with no `await` between that check and the
+   * native call. When several requests are waiting, the first one to start makes the others wait again.
+   * With the check in here, two could pass it and start together. A cancelled request must not call this:
+   * the reply it would stop could be the user's next one.
    */
-  private async waitForPreviousGeneration(): Promise<void> {
+  private async stopPreviousGeneration(): Promise<void> {
     const running = this.generationInFlight;
     if (!running) return;
     this.interrupt();
@@ -360,6 +381,8 @@ export class LLMEngine {
     messages: ChatMessage[],
     maxNewTokens: number,
     onToken?: (token: string) => void,
+    /** See `generate`. */
+    signal?: { readonly aborted: boolean },
   ): Promise<string> {
     if (!this.llm || !this.isLoaded) {
       const lastUser = [...messages].reverse().find((m) => m.role === "user");
@@ -373,7 +396,7 @@ export class LLMEngine {
       const previousBufferLength = buffer.length;
       const charLimit = Math.max(maxNewTokens * 3, 100);
       let interruptedForCap = false;
-      this.streamCallback = (token: string) => {
+      const stream = (token: string) => {
         buffer += token;
         onToken?.(token);
         if (interruptedForCap) return;
@@ -388,15 +411,17 @@ export class LLMEngine {
           }
         }
       };
-      await this.waitForPreviousGeneration();
+      while (this.generationInFlight && !signal?.aborted) await this.stopPreviousGeneration();
+      if (signal?.aborted) throw new Error("Reply cancelled before it started");
       // unload() may run between retries; never call into a freed model.
       const llm = this.llm;
       if (!llm) throw new Error("Model unloaded");
+      this.streamCallback = stream;
       try {
         return await this.runNativeGenerate(llm, mapped);
       } catch (e) {
         if (buffer.length > previousBufferLength) return buffer;
-        if (this.isModelBusyError(e) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
+        if (!signal?.aborted && this.isModelBusyError(e) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
           const delayMs = LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS[retries]!;
           retries += 1;
           console.warn("[OfflineMate] LLM generate busy after interrupt; retrying in", delayMs, "ms");
@@ -406,7 +431,7 @@ export class LLMEngine {
         }
         throw e;
       } finally {
-        this.streamCallback = null;
+        if (this.streamCallback === stream) this.streamCallback = null;
       }
     }
   }
@@ -414,6 +439,8 @@ export class LLMEngine {
   async generate(
     messages: ChatMessage[],
     onToken?: (token: string) => void,
+    /** Aborted when the caller gave up: the reply then doesn't start (one already running needs interrupt()). */
+    signal?: { readonly aborted: boolean },
   ): Promise<string> {
     if (!this.llm || !this.isLoaded) {
       const lastUser = [...messages].reverse().find((m) => m.role === "user");
@@ -426,11 +453,12 @@ export class LLMEngine {
     while (true) {
       let streamText = "";
       let interruptedForLoop = false;
-      this.streamCallback = (token: string) => {
+      const stream = (token: string) => {
         streamText += token;
         onToken?.(token);
         if (!interruptedForLoop && shouldInterruptForRepetition(streamText)) {
           interruptedForLoop = true;
+          this.runEndedEarly ??= "repeating";
           try {
             this.llm?.interrupt();
           } catch (error) {
@@ -438,14 +466,17 @@ export class LLMEngine {
           }
         }
       };
-      await this.waitForPreviousGeneration();
+      while (this.generationInFlight && !signal?.aborted) await this.stopPreviousGeneration();
+      // The caller may have given up while this was waiting; starting now would block their next question.
+      if (signal?.aborted) throw new Error("Reply cancelled before it started");
       // unload() may run between retries; never call into a freed model.
       const llm = this.llm;
       if (!llm) throw new Error("Model unloaded");
+      this.streamCallback = stream;
       try {
         return await this.runNativeGenerate(llm, mapped);
       } catch (error) {
-        if (this.isModelBusyError(error) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
+        if (!signal?.aborted && this.isModelBusyError(error) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
           const delayMs = LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS[retries]!;
           retries += 1;
           console.warn("[OfflineMate] LLM generate busy after interrupt; retrying in", delayMs, "ms");
@@ -455,7 +486,7 @@ export class LLMEngine {
         }
         throw error;
       } finally {
-        this.streamCallback = null;
+        if (this.streamCallback === stream) this.streamCallback = null;
       }
     }
   }
@@ -465,6 +496,7 @@ export class LLMEngine {
       return;
     }
     this.lastInterruptAtMs = Date.now();
+    if (this.generationInFlight) this.runEndedEarly = "stopped";
     try {
       if (typeof (this.llm as { interrupt?: () => void }).interrupt === "function") {
         (this.llm as { interrupt: () => void }).interrupt();
@@ -486,6 +518,7 @@ export class LLMEngine {
     this.initializedTier = null;
     this.initializedModelId = null;
     if (!m) return;
+    if (this.generationInFlight) this.runEndedEarly = "stopped";
     if (typeof (m as { interrupt?: () => void }).interrupt === "function") {
       try {
         (m as { interrupt: () => void }).interrupt();

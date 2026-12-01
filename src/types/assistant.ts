@@ -13,7 +13,16 @@ export interface ChatMessage {
   tokensPerSecond?: number | null;
   /** Buttons under an assistant reply, e.g. "Join Google Meet" for a calendar event's meeting link. */
   links?: MessageLink[];
+  /** Assistant replies that ended early; Chat shows a note under the text. Not set on complete replies. */
+  incomplete?: IncompleteReason;
 }
+
+/**
+ * - `stopped`: Stop was pressed, another model was chosen, or the app was left.
+ * - `repeating`: the model kept repeating itself, so the app stopped it.
+ * - `cut-off`: the model stopped writing, or failed partway.
+ */
+export type IncompleteReason = "stopped" | "repeating" | "cut-off";
 
 /** A button under a chat reply that opens a link (only meeting links on known services, see meeting-link.ts). */
 export interface MessageLink {
