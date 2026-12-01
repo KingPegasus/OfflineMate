@@ -14,7 +14,7 @@ describe("Android's keyboard mode", () => {
   });
 
   it("isn't changed anywhere else in the app", () => {
-    for (const file of ["app/_layout.tsx", "app/(tabs)/chat.tsx", "src/hooks/useChatScroll.ts", "src/components/ChatComposer.tsx"]) {
+    for (const file of ["app/_layout.tsx", "app/(tabs)/chat.tsx", "src/hooks/useChatScroll.ts", "src/components/ChatComposer.tsx", "src/components/ComposerKeyboardView.tsx"]) {
       expect(read(file), file).not.toMatch(/setInputMode|setDefaultMode|SOFT_INPUT_ADJUST/);
     }
   });

@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { ChatBubble } from "@/components/ChatBubble";
 import { ChatListPane } from "@/components/ChatListPane";
 import { ChatComposer } from "@/components/ChatComposer";
 import { ChatModelBadge } from "@/components/ChatModelBadge";
+import { ComposerKeyboardView } from "@/components/ComposerKeyboardView";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ChatSuggestions } from "@/components/ChatSuggestions";
 import { LiveThinkingPanel } from "@/components/LiveThinkingPanel";
@@ -27,7 +27,7 @@ import {
   visionUnsupportedMessage,
 } from "@/ai/model-registry";
 import { deleteChatImages, pickChatImage } from "@/utils/chat-images";
-import { CHAT_MAX_WIDTH, LIST_PANE_WIDTH } from "@/utils/layout";
+import { CHAT_MAX_WIDTH, LIST_PANE_WIDTH, spaceBelowComposer } from "@/utils/layout";
 
 /** In tabletop posture the bottom half only needs room for the composer. */
 const TABLETOP_MIN_PANE = 120;
@@ -52,6 +52,11 @@ export default function ChatScreen() {
     onLayout: onTabletopLayout,
     split: tabletopSplit,
   } = useHingeSplit(hinge?.posture === "tabletop" ? hinge : null, TABLETOP_MIN_PANE);
+  const [composerHeight, setComposerHeight] = useState<number | null>(null);
+  const insets = useSafeAreaInsets();
+  // Wide layouts already leave space for the navigation bar (`edges` below), and the keyboard's height
+  // includes it. Counting it twice left a gap above the keyboard.
+  const spaceBelow = spaceBelowComposer(isWide ? insets.bottom : 0, tabletopSplit, composerHeight);
   const [prompt, setPrompt] = useState("");
   const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
   // Help tab examples open Chat with ?prompt=…; put the text in the box so the user can send or edit it.
@@ -186,10 +191,11 @@ export default function ChatScreen() {
   const canChat = aiModelsSupported();
   const showSuggestions = canChat && messages.length === 0 && !isLoading && !streamingResponse && !error;
 
-  const { scrollRef, scrollProps, keyboardHeight, goToEnd } = useChatScroll(
+  const { scrollRef, scrollProps, overlap, goToEnd } = useChatScroll(
     activeConversationId,
     [messages.length, streamingResponse.length, streamingThinking.length, isLoading, error ?? ""].join("|"),
     messages.length === 0 && !isLoading && !error,
+    spaceBelow,
   );
 
   return (
@@ -218,7 +224,7 @@ export default function ChatScreen() {
               styles.messagesContent,
               column,
               // Otherwise the message box and keyboard cover the newest messages.
-              { paddingBottom: MESSAGES_PADDING + keyboardHeight },
+              { paddingBottom: MESSAGES_PADDING + overlap },
             ]}
           >
             {canChat ? (
@@ -282,8 +288,9 @@ export default function ChatScreen() {
             ) : null}
           </ScrollView>
           {canChat ? (
-          <KeyboardStickyView
-            offset={{ closed: 0, opened: 0 }}
+          <ComposerKeyboardView
+            spaceBelow={spaceBelow}
+            onComposerHeight={setComposerHeight}
             style={[
               isWide ? styles.composerBar : null,
               tabletopSplit && {
@@ -317,7 +324,7 @@ export default function ChatScreen() {
                 setPrompt((prev) => (prev ? `${prev} ${text}` : text));
               }}
             />
-          </KeyboardStickyView>
+          </ComposerKeyboardView>
           ) : null}
         </View>
       </View>
