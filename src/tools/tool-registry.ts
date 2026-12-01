@@ -24,6 +24,8 @@ export interface Tool {
   /** Phrasings keywords can't list ("Add dentist appointment tomorrow"): a match outscores any keyword. */
   matches?: (normalizedLower: string) => boolean;
   execute: (params: Record<string, string>) => Promise<ToolResult>;
+  /** How long Chat waits for this tool, if it needs more than the usual 15 seconds. */
+  timeoutMs?: number;
 }
 
 export const TOOL_REGISTRY: Tool[] = [

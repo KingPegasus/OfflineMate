@@ -64,6 +64,7 @@ const replyQueue = new ReplyQueue((ids) => useChatStore.getState().setReplyQueue
 
 /** Cold load from storage + runtime init can take several minutes on mid-range phones; partial downloads also stall until complete. */
 const MODEL_INIT_TIMEOUT_MS = 300_000;
+const TOOL_TIMEOUT_MS = 15_000;
 /** If the model file reports progress but bytes stop moving for this long, treat as stalled. */
 const LLM_DOWNLOAD_STALL_MS = 15 * 60 * 1000;
 /** How often we re-check idle deadline vs download state during LLM init. */
@@ -477,7 +478,7 @@ export function useLLMChat() {
       const runTool = async (tool: Tool, args: Record<string, string>, timeoutMessage: string): Promise<ToolResult> => {
         try {
           // Foreground time only: a permission dialog the tool opens doesn't count against it.
-          const result = await withForegroundTimeout(tool.execute(args), 15000, timeoutMessage);
+          const result = await withForegroundTimeout(tool.execute(args), tool.timeoutMs ?? TOOL_TIMEOUT_MS, timeoutMessage);
           if (!result.ok) replyWasClean = false;
           return result;
         } catch (err) {

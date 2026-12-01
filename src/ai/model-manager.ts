@@ -5,6 +5,7 @@ import { assertAiModelsSupported } from "@/ai/ai-support";
 import { downloadKeepAlive } from "@/ai/download-keepalive";
 import { beginDownload, useDownloadStore, type DownloadKind } from "@/stores/download-store";
 import type { ModelTier } from "@/types/assistant";
+import { isOfflineState, isPhoneOffline } from "@/utils/network-status";
 import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
 
 const MODELS_DIR = `${FileSystem.documentDirectory}models`;
@@ -291,14 +292,6 @@ const STALL_CHECK_MS = 5_000;
 export const OFFLINE_WAIT_MS = 120_000;
 const OFFLINE_CHECK_MS = 1_000;
 
-async function isOffline(): Promise<boolean> {
-  try {
-    return (await Network.getNetworkStateAsync()).isConnected === false;
-  } catch {
-    return false; // Unknown: use the normal retries.
-  }
-}
-
 /** True once the phone is online again; false when it's still offline after the wait, or cancelled. */
 async function waitForInternet(entry: InFlightDownload): Promise<boolean> {
   useDownloadStore.setState({ waitingForInternet: true });
@@ -306,7 +299,7 @@ async function waitForInternet(entry: InFlightDownload): Promise<boolean> {
     const until = Date.now() + OFFLINE_WAIT_MS;
     while (!entry.cancelled && Date.now() < until) {
       await sleep(OFFLINE_CHECK_MS);
-      if (!(await isOffline())) return !entry.cancelled;
+      if (!(await isPhoneOffline())) return !entry.cancelled;
     }
     return false;
   } finally {
@@ -533,7 +526,7 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
       }
       if (resumeFrom === 0) await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
       if (entry.cancelled) break;
-      if (transient && resumePartialDownloads && attempt < DOWNLOAD_MAX_ATTEMPTS && (await isOffline())) {
+      if (transient && resumePartialDownloads && attempt < DOWNLOAD_MAX_ATTEMPTS && (await isPhoneOffline())) {
         console.log("[OfflineMate] Download waiting for internet", { id: asset.id, resumeFrom });
         // Being offline isn't a failed try. Still offline after the wait: keep the part for Try again.
         if (await waitForInternet(entry)) continue;
@@ -730,7 +723,7 @@ export async function checkDownloadPreflight(
   try {
     const state = await Network.getNetworkStateAsync();
     onMobileData = state.type === Network.NetworkStateType.CELLULAR;
-    offline = state.isConnected === false;
+    offline = isOfflineState(state);
   } catch {
     // Unknown network: don't block the download.
   }

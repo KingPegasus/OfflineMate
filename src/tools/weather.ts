@@ -6,7 +6,20 @@
 
 const GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
-const TIMEOUT_MS = 10000;
+/** For both requests and all retries. `weatherTool.timeoutMs` must be longer. */
+export const WEATHER_DEADLINE_MS = 25_000;
+/** Each try. On Android, a server address that doesn't answer uses 4 seconds of it (`modules/connect-timeout`). */
+const TRY_TIMEOUT_MS = 10_000;
+/** Waits before the second and third tries: some failures don't last, such as a dropped secure connection. */
+const RETRY_DELAYS_MS = [500, 1500] as const;
+
+/** Open-Meteo answered, but with an error, so the connection works. */
+export class WeatherServiceError extends Error {
+  constructor(readonly status: number) {
+    super(`Weather service error ${status}`);
+    this.name = "WeatherServiceError";
+  }
+}
 
 /** Words that describe the question, not the place: "what's the weather like in London today?" → "London". */
 const NOT_PLACE = new Set([
@@ -115,23 +128,42 @@ export function formatWeather(geo: GeoResult, f: Forecast, tomorrow: boolean): s
   );
 }
 
-async function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
+async function getJsonOnce<T>(url: string, fetchImpl: typeof fetch, timeoutMs: number): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchImpl(url, { signal: controller.signal, headers: { Accept: "application/json" } });
-    if (!res.ok) throw new Error(`Weather service error ${res.status}`);
+    if (!res.ok) throw new WeatherServiceError(res.status);
     return (await res.json()) as T;
   } finally {
     clearTimeout(timer);
   }
 }
 
+/** Tries up to three times, but not past `deadline` (a time in ms). Asking again won't fix a 4xx error. */
+async function getJson<T>(url: string, fetchImpl: typeof fetch, deadline: number): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await getJsonOnce<T>(url, fetchImpl, Math.max(1, Math.min(TRY_TIMEOUT_MS, deadline - Date.now())));
+    } catch (error) {
+      const delay = RETRY_DELAYS_MS[attempt];
+      const canRetry = !(error instanceof WeatherServiceError) || error.status >= 500;
+      if (!canRetry || delay === undefined || Date.now() + delay >= deadline) throw error;
+      console.warn(`[OfflineMate] Weather request failed (try ${attempt + 1}); trying again:`, String(error));
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 /** Find the place. "Portland, US" prefers a match in that country or region. */
-export async function geocodePlace(place: string, fetchImpl: typeof fetch = fetch): Promise<GeoResult | null> {
+export async function geocodePlace(
+  place: string,
+  fetchImpl: typeof fetch = fetch,
+  deadline = Date.now() + WEATHER_DEADLINE_MS,
+): Promise<GeoResult | null> {
   const [name, hint] = place.split(",").map((s) => s.trim());
   const url = `${GEOCODE_URL}?name=${encodeURIComponent(name!)}&count=5&language=en&format=json`;
-  const data = await getJson<{ results?: (GeoResult & { country_code?: string })[] }>(url, fetchImpl);
+  const data = await getJson<{ results?: (GeoResult & { country_code?: string })[] }>(url, fetchImpl, deadline);
   const results = data.results ?? [];
   if (hint) {
     const h = hint.toLowerCase();
@@ -143,11 +175,15 @@ export async function geocodePlace(place: string, fetchImpl: typeof fetch = fetc
   return results[0] ?? null;
 }
 
-export async function fetchForecast(geo: GeoResult, fetchImpl: typeof fetch = fetch): Promise<Forecast> {
+export async function fetchForecast(
+  geo: GeoResult,
+  fetchImpl: typeof fetch = fetch,
+  deadline = Date.now() + WEATHER_DEADLINE_MS,
+): Promise<Forecast> {
   const url =
     `${FORECAST_URL}?latitude=${geo.latitude}&longitude=${geo.longitude}` +
     "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m" +
     "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code" +
     "&timezone=auto&forecast_days=2";
-  return getJson<Forecast>(url, fetchImpl);
+  return getJson<Forecast>(url, fetchImpl, deadline);
 }

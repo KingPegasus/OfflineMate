@@ -285,6 +285,36 @@ If a field has a character limit, keep the first sentences.
 - The text and photo versions are published with the same file name, so one could replace the other. The photo version is now stored separately (`separateGemmaPhotoModel` in `src/ai/model-manager.ts`).
 - When adding a model, check that its file names aren't already used.
 
+## Requests can get stuck on an address that doesn't answer
+
+**Status:** fixed in 0.15.0, and tested on an emulator. **Not confirmed on the phone that reported it.** **0.14.0 doesn't have the fix.** **Checked:** 2026-12-02.
+
+**The report:** on a Galaxy S20 (Android 13, 12 GB RAM), "What's the weather in London tomorrow?" got "Internet unavailable. Weather needs a connection; check it and try again." Web search and weather were on. The app version, network and cause on that phone aren't known.
+
+**What we found (Android):**
+- **No connection timeout:** React Native 0.88.1 sets OkHttp's connection timeout to 0, which means no limit ([source](https://github.com/react/react-native/blob/v0.88.1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/network/OkHttpClientProvider.kt)). The app uses OkHttp 4.9.2, which tries a server's addresses one at a time. If the first doesn't answer, the next isn't tried before our own 10-second limit ends the request.
+- **Why weather:** the place search (`geocoding-api.open-meteo.com`) has an IPv6 and an IPv4 address. The forecast (`api.open-meteo.com`) only has IPv4. A network with broken IPv6 is one possible cause, but **broken IPv6 itself wasn't tested**: the emulator kept using IPv4. We tested the same thing with a dead IPv4 address first.
+- **Wrong message:** Expo's fetch starts every connection error with `fetch failed:`. Weather treated any error with "fetch" in it as "Internet unavailable", and never checked whether the phone was online. Web search did the same.
+- **No retry:** one place search in 7 failed from a PC (a secure connection error), and the app didn't try again.
+- **`isConnected` isn't enough:** on Android, `expo-network` also returns false, with the type `UNKNOWN`, for connections it doesn't recognise (such as USB tethering) and when its own check fails. Use `isOfflineState` in `src/utils/network-status.ts`. Model downloads could be wrongly blocked in this case too. This comes from the library's code and unit tests. USB tethering wasn't tested.
+
+**Proof:**
+
+| Dead address first, then the real one | Result |
+|---|---|
+| OkHttp 4.9.2 on a PC, no connection timeout, cancelled after 10 s | Failed at 10.0 s without trying the real address |
+| OkHttp 4.9.2 on a PC, 3-second connection timeout | Worked in 3.8 s |
+| The app before the fix (Pixel emulator) | "Internet unavailable…" after 10.0 s, **the same message as in the report** |
+| The app with the fix (Pixel emulator) | London's weather in 5.9 s |
+
+**Fix:** `modules/connect-timeout` gives each address 4 seconds. Weather tries up to 3 times, within 25 seconds in total. It says the phone is offline only when it has no network, and logs the real error (`src/tools/weather.ts`, `src/utils/network-status.ts`). Web search uses the new message and also logs the error, but doesn't retry.
+- With every place search address blocked, weather said the phone seemed to be online, and the log had the connection error. In airplane mode, it said the phone was offline.
+- **Other requests:** React Native's `fetch` and network client, and Expo's `fetch`, use this timeout. Libraries that make their own OkHttp client don't, unless they use React Native's client factory. Model downloads weren't tested again with it.
+
+**How to test this properly:** **clear the app's web cache before every request** (`cache/http-cache`). The place search is cached, so without this, even weather in airplane mode gets past that step. Our first emulator tests missed the bug because of this. Put a dead address first, and count the packets sent to it. If the count doesn't go up, the test is invalid.
+
+**Check next:** after every React Native or Expo update, check which OkHttp version the app uses (`app:dependencyInsight`) and its connection timeout, then repeat the test above. If another report comes in, ask for the network (Wi-Fi or mobile), any VPN, ad blocker or Private DNS, the app version, and the lines that start with `[OfflineMate] Weather failed` in a bug report. A bug report can contain personal data, so don't add the file to the repo.
+
 ## Text can lose its last word
 
 **Status:** worked around in 0.15.0. **Version code 20 doesn't have the workaround.** **Checked:** 2026-12-01. **Issue:** [KingPegasus/OfflineMate#29](https://github.com/KingPegasus/OfflineMate/issues/29).
@@ -303,6 +333,7 @@ If a field has a character limit, keep the first sentences.
 
 | Library | What we change | When updating |
 |---|---|---|
+| React Native 0.88.1 and OkHttp 4.9.2 | `modules/connect-timeout` sets a 4-second connection timeout, and shares one web cache between the clients it makes ([details](#requests-can-get-stuck-on-an-address-that-doesnt-answer)) | Check OkHttp's version and timeout, then repeat the dead address test |
 | React Native 0.88.1 | `plugins/with-text-line-breaking.js` turns off `useBoundsForWidth` in the app's theme ([details](#text-can-lose-its-last-word)) | Remove it once React Native includes [#58280](https://github.com/react/react-native/pull/58280) |
 | `@fugood/react-native-audio-pcm-stream` 1.1.4 | A patch gives each recording its own recorder ([crash 2](./CRASHES.md#2-voice-recorder-released-twice)) | Check that the new version has the fix, or update the patch |
 | `react-native-keyboard-controller` 1.22.7 | A patch removes the old `package` name from its Android manifest and renames two method parameters to match Android's | Check whether the patch is still needed |

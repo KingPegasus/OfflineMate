@@ -131,6 +131,7 @@ export async function runWebSearchPipeline(params: Record<string, string>) {
     };
   } catch (e) {
     const err = e instanceof Error ? e : new Error(String(e));
+    console.warn("[OfflineMate] Web search failed:", err.name, err.message);
     const isNetwork =
       err.name === "AbortError" ||
       err.message?.toLowerCase().includes("network") ||

@@ -1,6 +1,15 @@
 import type { Tool } from "@/tools/tool-registry";
 import { useSettingsStore } from "@/stores/settings-store";
-import { fetchForecast, formatWeather, geocodePlace, parseWeatherQuery, placeLabel } from "@/tools/weather";
+import {
+  fetchForecast,
+  formatWeather,
+  geocodePlace,
+  parseWeatherQuery,
+  placeLabel,
+  WEATHER_DEADLINE_MS,
+  WeatherServiceError,
+} from "@/tools/weather";
+import { connectionProblemMessage } from "@/utils/network-status";
 
 /**
  * Current weather or tomorrow's forecast for a named place, from Open-Meteo. It needs the internet, so it
@@ -34,6 +43,7 @@ export const weatherTool: Tool = {
     "need an umbrella",
   ],
   params: { optional: ["query", "location"] },
+  timeoutMs: WEATHER_DEADLINE_MS + 5_000,
   execute: async (params) => {
     if (!useSettingsStore.getState().webSearchEnabled) {
       return {
@@ -53,11 +63,12 @@ export const weatherTool: Tool = {
       };
     }
     try {
-      const geo = await geocodePlace(place);
+      const deadline = Date.now() + WEATHER_DEADLINE_MS;
+      const geo = await geocodePlace(place, undefined, deadline);
       if (!geo) {
         return { ok: false, message: `I couldn't find a place called "${place}". Try adding the country.`, errorCode: "PARSE_FAILURE" };
       }
-      const forecast = await fetchForecast(geo);
+      const forecast = await fetchForecast(geo, undefined, deadline);
       return {
         ok: true,
         message: formatWeather(geo, forecast, fromText.tomorrow),
@@ -65,14 +76,21 @@ export const weatherTool: Tool = {
       };
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e));
-      const network =
-        err.name === "AbortError" || /network|fetch|timed? ?out/i.test(err.message);
+      // The real reason, for bug reports. Expo starts every connection error with "fetch failed:", so the
+      // message can't show whether the phone is offline. Before 0.15.0, all of them said it was.
+      console.warn("[OfflineMate] Weather failed:", err.name, err.message);
+      if (err instanceof WeatherServiceError) {
+        return {
+          ok: false,
+          message: "The weather service isn't working right now. Please try again later.",
+          errorCode: "UNKNOWN",
+          retryable: true,
+        };
+      }
       return {
         ok: false,
-        message: network
-          ? "Internet unavailable. Weather needs a connection; check it and try again."
-          : `Couldn't get the weather: ${err.message}`,
-        errorCode: network ? "NETWORK_UNAVAILABLE" : "UNKNOWN",
+        message: await connectionProblemMessage("the weather service"),
+        errorCode: "NETWORK_UNAVAILABLE",
         retryable: true,
       };
     }
