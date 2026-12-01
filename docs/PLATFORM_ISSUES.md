@@ -285,10 +285,25 @@ If a field has a character limit, keep the first sentences.
 - The text and photo versions are published with the same file name, so one could replace the other. The photo version is now stored separately (`separateGemmaPhotoModel` in `src/ai/model-manager.ts`).
 - When adding a model, check that its file names aren't already used.
 
+## Text can lose its last word
+
+**Status:** worked around in 0.15.0. **Version code 20 doesn't have the workaround.** **Checked:** 2026-12-01. **Issue:** [KingPegasus/OfflineMate#29](https://github.com/KingPegasus/OfflineMate/issues/29).
+
+**The problem:** on Android 15 and newer (API 35+), in apps that target API 35 or higher (ours targets 36), React Native text can lose its last word. Accessibility information, such as `uiautomator`, still has the whole text, so **check a screenshot**.
+- **Cause:** React Native 0.88.1 measures a line by its letters' spacing (advances). By default, Android's `TextView` breaks lines by how far the letters are drawn (bounds), which can be slightly wider. A line that just fits when it's measured can wrap when it's drawn, and the new line has no room.
+- **Proof:** on the tablet emulator (Android 16), "Write a short thank-you note to my neighbor" had the same position and width (`[1885,253][2424,301]`) before and after the workaround. "neighbor" was missing before, and showed after. Only the theme setting changed between those two checks for this text.
+- **Workaround:** `plugins/with-text-line-breaking.js` sets `android:useBoundsForWidth` to `false` in `AppTheme`. React Native comes prebuilt in our Android builds, so a `patch-package` change to its Java code wouldn't be used. **Trade-off:** letters that reach past the end of a line, such as in some italic or script fonts, could be cut off slightly at the edge, as on Android 14 and older.
+- **React Native's fix:** [react/react-native#58280](https://github.com/react/react-native/pull/58280). It's in the 0.89 release candidates, according to [the request to add it to 0.88](https://github.com/reactwg/react-native-releases/issues/1544), which was still open. There was no 0.88.2 on npm.
+- **Checked on the tablet emulator:** short, bold (`**like this**`) and two-line messages, short replies, two new chats, switching tabs, and larger (1.3×) bold text in landscape and portrait.
+- **Not checked:** the closed or unfolded foldable, a real phone or tablet, iPhone, iPad, emoji, line breaks, photos or long replies. This `TextView` setting is only on Android. Android 14 and older don't have it and are expected to ignore it, but that hasn't been tested.
+
+**Check next:** after every React Native update, see whether it includes #58280. A test in `tests/unit/text-line-breaking-plugin.test.ts` fails when React Native's `ReactTextView.java` starts setting `setUseBoundsForWidth`. Then remove the plugin and that test file, and repeat these checks.
+
 ## Patched and adjusted libraries
 
 | Library | What we change | When updating |
 |---|---|---|
+| React Native 0.88.1 | `plugins/with-text-line-breaking.js` turns off `useBoundsForWidth` in the app's theme ([details](#text-can-lose-its-last-word)) | Remove it once React Native includes [#58280](https://github.com/react/react-native/pull/58280) |
 | `@fugood/react-native-audio-pcm-stream` 1.1.4 | A patch gives each recording its own recorder ([crash 2](./CRASHES.md#2-voice-recorder-released-twice)) | Check that the new version has the fix, or update the patch |
 | `react-native-keyboard-controller` 1.22.7 | A patch removes the old `package` name from its Android manifest and renames two method parameters to match Android's | Check whether the patch is still needed |
 | OpenMP in `react-native-executorch` | `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` ([crash 3](./CRASHES.md#3-openmp-stopped-the-app-on-a-chromebook)) | Keep it until a Chromebook works without it. Emulators don't have this crash |

@@ -62,7 +62,8 @@
       "./plugins/with-cmake-object-path-max",
       "./plugins/with-native-debug-symbols",
       "./plugins/with-optional-hardware",
-      "./plugins/with-foldable-activity"
+      "./plugins/with-foldable-activity",
+      "./plugins/with-text-line-breaking"
     ],
     "experiments": {
       "typedRoutes": true
