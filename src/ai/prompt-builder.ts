@@ -46,7 +46,7 @@ export function buildPrompt(input: PromptBuildInput): ChatMessage[] {
       : "";
   const emptyContextHint =
     contextLookupEmpty && selectedContext.length === 0
-      ? "The user asked about their saved or indexed notes, but no relevant passages were retrieved. Reply briefly that you did not find matching notes—not a generic unrelated answer."
+      ? "The user asked about their saved or indexed notes, but no relevant passages were retrieved. Say briefly that no saved notes matched."
       : "";
   const toolText = toolResult
     ? `Tool output:\n${toolResult}\n\nIMPORTANT: You MUST reply to the user with a brief natural confirmation. Never skip the response or return raw JSON.`

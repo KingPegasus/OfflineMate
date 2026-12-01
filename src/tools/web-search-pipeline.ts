@@ -1,4 +1,4 @@
-import { normalizeIntentInput } from "@/ai/intent-router";
+import { asksWhatTimeItIs, normalizeIntentInput } from "@/ai/intent-router";
 import { createDuckDuckGoProvider } from "@/tools/providers/duckduckgo-provider";
 
 const provider = createDuckDuckGoProvider();
@@ -12,7 +12,7 @@ function isDateQuery(lower: string): boolean {
 }
 
 function isTimeQuery(lower: string): boolean {
-  return /\b(current time|time now|what('?s| is) the time|local time)\b/.test(lower);
+  return asksWhatTimeItIs(lower) || /\b(current time|time now|what('?s| is) the time|local time)\b/.test(lower);
 }
 
 function isDayQuery(lower: string): boolean {

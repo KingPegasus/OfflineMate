@@ -138,6 +138,7 @@ function ToggleRow({
       </Text>
       <InfoButton info={info} />
       <Switch
+        style={styles.switch}
         value={value}
         onValueChange={onValueChange}
         trackColor={{ false: "#374151", true: "#2563eb" }}
@@ -860,6 +861,8 @@ const styles = StyleSheet.create({
   settingRowLast: { borderBottomWidth: 0 },
   settingLabel: { flex: 1 },
   infoButton: { padding: 2 },
+  // React Native puts switches at the top of the row by default.
+  switch: { alignSelf: "center" },
   disabledLink: { color: "#64748b" },
   modalBackdrop: {
     flex: 1,

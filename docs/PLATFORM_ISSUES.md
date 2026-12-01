@@ -53,7 +53,8 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
   - Pixel phone: gesture and 3-button navigation.
   - Tabletop was checked by eye, with gesture navigation. The message box stays below the fold, and the whole chat area is visible. There's still some empty space above the keyboard, but no chat shows through.
   - When the keyboard closed, the message box went back to the right place in every measured layout.
-- **Not checked:** iPhone, iPad, a real foldable or tablet, or a tabletop layout where the keyboard covers the message box (unit tests only).
+- **iPhone and iPad simulators (iOS 27.2, checked by eye on 2026-12-02):** with the keyboard open, the message box was just above it on the iPhone 18 Pro (portrait) and the 11-inch iPad Pro (portrait and landscape).
+- **Not checked:** a real iPhone, iPad, foldable or tablet, or a tabletop layout where the keyboard covers the message box (unit tests only).
 
 **Do these on a real phone before every production build, with the exact build you plan to release:**
 1. Open Chat and **tap the message box**. The header must stay on screen, and the message box must be just above the keyboard, with none of the chat showing between them. Also check an unfolded foldable and a tablet (emulators are fine for these two).
@@ -262,6 +263,7 @@ If a field has a character limit, keep the first sentences.
 - 58.0.15 closes the iOS app as soon as a model download starts (see [the crash log](./CRASHES.md#found-in-testing)). Opening the app or chatting doesn't show the problem.
 - The pin is in three places in `package.json`: the dependency, `overrides` (so `expo` doesn't install its own copy) and `expo.install.exclude`.
 - 58.0.14 doesn't have 58.0.15's other fixes, including the one that tells iOS when background downloads finish.
+- **Checked with 58.0.14 on 2026-12-02:** on the iPhone 18 Pro simulator (iOS 27.2), a 539 MB download continued in the background (7% to 59%). It finished with the app open again and didn't crash. It wasn't left in the background until it finished.
 - **Before removing the pin:** start a real model download on iOS, send the app to the background and let the download finish. Then remove the pin from all three places.
 
 ## Expo version checks in CI
@@ -309,7 +311,7 @@ If a field has a character limit, keep the first sentences.
 
 **Fix:** `modules/connect-timeout` gives each address 4 seconds. Weather tries up to 3 times, within 25 seconds in total. It says the phone is offline only when it has no network, and logs the real error (`src/tools/weather.ts`, `src/utils/network-status.ts`). Web search uses the new message and also logs the error, but doesn't retry.
 - With every place search address blocked, weather said the phone seemed to be online, and the log had the connection error. In airplane mode, it said the phone was offline.
-- **Other requests:** React Native's `fetch` and network client, and Expo's `fetch`, use this timeout. Libraries that make their own OkHttp client don't, unless they use React Native's client factory. Model downloads weren't tested again with it.
+- **Other requests:** React Native's `fetch` and network client, and Expo's `fetch`, use this timeout. Libraries that make their own OkHttp client don't, unless they use React Native's client factory. On 2026-12-02, a 795 MB model download was tested with it on a new Pixel emulator, using the 0.15.0 build made just before the time, web search and Settings fixes. It continued in the background (15% to 27%). In airplane mode, it waited at 41% and showed "Waiting for internet". Once the connection was back, it resumed by itself and finished, and the model answered questions. Dead addresses weren't tested with downloads.
 
 **How to test this properly:** **clear the app's web cache before every request** (`cache/http-cache`). The place search is cached, so without this, even weather in airplane mode gets past that step. Our first emulator tests missed the bug because of this. Put a dead address first, and count the packets sent to it. If the count doesn't go up, the test is invalid.
 

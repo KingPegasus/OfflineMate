@@ -1,4 +1,4 @@
-import { normalizeIntentInput } from "@/ai/intent-router";
+import { asksWhatTimeItIs, normalizeIntentInput } from "@/ai/intent-router";
 
 /**
  * Chat's on-device answer to "what is today's date", "what time is it" and "what day is it",
@@ -7,7 +7,7 @@ import { normalizeIntentInput } from "@/ai/intent-router";
 export function buildLocalDateTimeAnswer(rawQuery: string): string | null {
   const lower = normalizeIntentInput(rawQuery);
   const needDate = /\b(today('| i)?s date|date today|current date|what('?s| is) the date)\b/.test(lower);
-  const needTime = /\b(current time|time now|what('?s| is) the time|local time)\b/.test(lower);
+  const needTime = asksWhatTimeItIs(lower) || /\b(current time|time now|what('?s| is) the time|local time)\b/.test(lower);
   const needDay = /\b(what day is it|day today|today day|weekday)\b/.test(lower);
   if (!needDate && !needTime && !needDay) return null;
 

@@ -34,14 +34,24 @@ function stripTags(input: string): string {
   return input.replace(/<[^>]+>/g, " ");
 }
 
+/** A Map, not an object: "&constructor;" must not find an object's built-in properties. */
+const NAMED_ENTITIES = new Map([
+  ["amp", "&"],
+  ["quot", '"'],
+  ["apos", "'"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["nbsp", " "],
+]);
+
+/** Decodes each code once, so "&amp;lt;" becomes "&lt;". Unknown or invalid codes are left as they are. */
 function decodeHtmlEntities(input: string): string {
-  return input
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ");
+  return input.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+));/gi, (match, hex, decimal, name) => {
+    if (name) return NAMED_ENTITIES.get(name.toLowerCase()) ?? match;
+    const code = hex ? parseInt(hex, 16) : parseInt(decimal, 10);
+    const valid = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+    return valid ? String.fromCodePoint(code) : match;
+  });
 }
 
 function cleanText(input: string): string {

@@ -21,6 +21,7 @@ import {
   type ReplyResult,
 } from "@/ai/reply-run";
 import { recallFromMemories, rememberConfirmation, rememberedText } from "@/context/remember";
+import { canReplyWhenNothingFound, replyWhenNothingFound } from "@/context/saved-reply";
 import { filterArgsForTool, getToolByName, selectToolFromInput, type Tool } from "@/tools/tool-registry";
 import { toolTitle } from "@/tools/tool-display";
 import { WEB_SEARCH_NO_RESULTS_PREFIX } from "@/tools/search-tool";
@@ -689,6 +690,26 @@ export function useLLMChat() {
             "chars=",
             contextSnippets.reduce((n, s) => n + s.length, 0),
           );
+          // If Stop was pressed during the search, the usual path below ends the reply.
+          if (contextSnippets.length === 0 && !ticket.stopped && canReplyWhenNothingFound(cleaned)) {
+            let saved: ReturnType<typeof replyWhenNothingFound> = null;
+            try {
+              saved = replyWhenNothingFound(cleaned, getImportantMemories(50).map((m) => m.content));
+            } catch (err) {
+              console.warn("[OfflineMate] Saved notes fallback failed:", err);
+            }
+            if (saved) {
+              if (!saved.found) replyWasClean = false;
+              console.log("[OfflineMate] Notes reply (no passages):", JSON.stringify(saved.text.slice(0, 120)));
+              setStreamingHasThinkTag(false);
+              setStreamingThinkClosed(true);
+              setStreamingThinking([]);
+              setStreamingResponse(saved.text);
+              pushMessage(createAssistantMessage(saved.text, null), requestConversationId);
+              if (voiceEnabled) await speak(saved.text);
+              return;
+            }
+          }
         } else if (
           intent === "tool" ||
           (!imageUri && activeTier === "full" && /\b(and|then|after)\b/i.test(cleaned))

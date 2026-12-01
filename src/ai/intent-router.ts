@@ -246,7 +246,19 @@ export function wantsReminderRelativeTimeIntent(normalizedLower: string): boolea
   return false;
 }
 
+/**
+ * "What time is it?", "Can you tell me what time it is?". This has to be the whole message, so "what time
+ * is it in Tokyo?" and "how do you say what time is it?" don't get this phone's time. Before 0.15.0 the
+ * model answered it and made up a time.
+ */
+export function asksWhatTimeItIs(normalizedLower: string): boolean {
+  return /^(?:(?:hey|hi|hello|ok|okay|please|so|and|excuse me)[\s.!]+|(?:can|could|would) you (?:please )?tell me\s+|do you know\s+|tell me\s+)*what time (?:is it|it is)(?:[\s?.!]+(?:right now|now|currently|here|today|please|thanks|thank you))*[\s?.!]*$/.test(
+    normalizedLower.trim().replace(/,/g, " ").replace(/\s+/g, " "),
+  );
+}
+
 function wantsLocalDateTimeIntent(normalizedLower: string): boolean {
+  if (asksWhatTimeItIs(normalizedLower)) return true;
   return /\b(today('| i)?s date|date today|current date|what('?s| is) the date|what day is it|current time|time now|what('?s| is) the time|local time)\b/.test(
     normalizedLower,
   );

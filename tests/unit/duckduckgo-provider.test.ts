@@ -22,6 +22,19 @@ describe("duckduckgo html parser", () => {
     });
   });
 
+  // Found testing 0.15.0: a result's title was shown as "The world&#x27;s 100 tallest buildings".
+  it("decodes number codes and decodes each code only once", () => {
+    const title = (text: string) =>
+      parseDuckHtmlResults(
+        `<div class="result__body"><a class="result__a" href="https://example.com">${text}</a></div></div>`,
+      )[0]?.title;
+    expect(title("The world&#x27;s 100 tallest")).toBe("The world's 100 tallest");
+    expect(title("It&#39;s &#8212; &#X1F600; &apos;ok&apos;")).toBe("It's \u2014 \u{1F600} 'ok'");
+    expect(title("Use &amp;lt; and &amp;#39;")).toBe("Use &lt; and &#39;");
+    expect(title("&constructor; &valueOf;")).toBe("&constructor; &valueOf;");
+    expect(title("&bogus; &#0; &#xD800; &#x110000;")).toBe("&bogus; &#0; &#xD800; &#x110000;");
+  });
+
   it("returns empty array when no result blocks are found", () => {
     expect(parseDuckHtmlResults("<html><body>No results</body></html>")).toEqual([]);
   });
