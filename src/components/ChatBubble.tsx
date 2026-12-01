@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Alert, Image, Linking, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -38,7 +38,16 @@ async function openMeetingLink(url: string) {
   }
 }
 
-export function ChatBubble({ role, content, thinking, tokensPerSecond, imageUri, links, incomplete }: Props) {
+/** Memoized, so earlier messages aren't drawn again for each new piece of a reply. */
+export const ChatBubble = memo(function ChatBubble({
+  role,
+  content,
+  thinking,
+  tokensPerSecond,
+  imageUri,
+  links,
+  incomplete,
+}: Props) {
   const isUser = role === "user";
   const isAssistant = role === "assistant";
   const [isThinkingOpen, setIsThinkingOpen] = useState(false);
@@ -129,7 +138,7 @@ export function ChatBubble({ role, content, thinking, tokensPerSecond, imageUri,
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: { marginBottom: 8, width: "100%" },

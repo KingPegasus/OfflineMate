@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 import * as SecureStore from "expo-secure-store";
 import type { ChatConversation, ChatMessage, ModelSetupKind, ModelTier } from "@/types/assistant";
+import { createChangeOnlyStorage } from "@/stores/chat-storage";
 import { useSettingsStore } from "@/stores/settings-store";
 import { deleteChatImages, pruneUnreferencedChatImages } from "@/utils/chat-images";
 
@@ -65,6 +66,12 @@ interface ChatState {
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
   return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 }
+
+/** The part of the store that's saved on the phone. */
+type SavedChats = Pick<ChatState, "messages" | "conversations" | "activeConversationId">;
+
+/** Always the same object, so it's saved only once while "Keep chats" is off. */
+const NO_SAVED_CHATS: SavedChats = { messages: [], conversations: [], activeConversationId: null };
 
 const secureStorage = {
   getItem: (name: string) => SecureStore.getItemAsync(name),
@@ -222,19 +229,19 @@ export const useChatStore = create<ChatState>()(
     }),
     {
       name: "offlinemate-chat",
-      storage: createJSONStorage(() => secureStorage),
+      storage: createChangeOnlyStorage<SavedChats>(secureStorage),
       version: 2,
-      migrate: (persisted: unknown, version) => {
+      migrate: (persisted: unknown, version): SavedChats => {
         const p = (persisted ?? {}) as Record<string, unknown>;
         if (version >= 2) {
           if ((p.activeConversationId as string | null | undefined) || !Array.isArray(p.conversations)) {
-            return p;
+            return p as unknown as SavedChats;
           }
           const conversations = p.conversations as ChatConversation[];
           return {
             ...p,
             activeConversationId: conversations[0]?.id ?? null,
-          };
+          } as unknown as SavedChats;
         }
         const oldMessages = Array.isArray(p.messages) ? (p.messages as ChatMessage[]) : [];
         if (oldMessages.length === 0) {
@@ -263,10 +270,10 @@ export const useChatStore = create<ChatState>()(
           if (n > 0) console.log("[OfflineMate] Removed unused chat images:", n);
         });
       },
-      partialize: (s) => {
+      partialize: (s): SavedChats => {
         const settings = useSettingsStore.getState();
         if (!settings.persistChatHistory) {
-          return { messages: [], conversations: [], activeConversationId: null };
+          return NO_SAVED_CHATS;
         }
         return {
           messages: s.messages,

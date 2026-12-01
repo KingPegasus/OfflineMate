@@ -1,14 +1,50 @@
-import { useMemo } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { memo, useCallback, useMemo } from "react";
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useChatStore } from "@/stores/chat-store";
+import type { ChatConversation } from "@/types/assistant";
+import { formatChatTime } from "@/utils/chat-time";
 
 type Props = {
   onNewChat: () => void;
 };
 
-/** Conversation list shown beside the chat on wide screens (the phone uses the separate Chats screen). */
-export function ChatListPane({ onNewChat }: Props) {
+type RowProps = {
+  conversation: ChatConversation;
+  active: boolean;
+  onOpen: (id: string) => void;
+  onDelete: (id: string) => void;
+};
+
+/** Memoized like `ChatListRow`, so keep the callbacks the same between draws. */
+const PaneRow = memo(function PaneRow({ conversation, active, onOpen, onDelete }: RowProps) {
+  const title = conversation.title || "Untitled chat";
+  return (
+    <Pressable
+      style={[styles.row, active && styles.rowActive]}
+      onPress={() => onOpen(conversation.id)}
+      accessibilityState={{ selected: active }}
+    >
+      <View style={styles.rowMain}>
+        <Text style={[styles.rowTitle, active && styles.rowTitleActive]} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={styles.rowTime} numberOfLines={1}>
+          {formatChatTime(conversation.updatedAt)}
+        </Text>
+      </View>
+      <Pressable accessibilityLabel={`Delete chat ${title}`} hitSlop={8} onPress={() => onDelete(conversation.id)}>
+        <Ionicons name="trash-outline" size={18} color="#9ca3af" />
+      </Pressable>
+    </Pressable>
+  );
+});
+
+/**
+ * Conversation list shown beside the chat on wide screens (the phone uses the separate Chats screen).
+ * Memoized, because the chat beside it is drawn again for each new piece of a reply.
+ */
+export const ChatListPane = memo(function ChatListPane({ onNewChat }: Props) {
   const conversations = useChatStore((s) => s.conversations);
   const activeConversationId = useChatStore((s) => s.activeConversationId);
   const selectConversation = useChatStore((s) => s.selectConversation);
@@ -19,12 +55,15 @@ export function ChatListPane({ onNewChat }: Props) {
     [conversations],
   );
 
-  const confirmDelete = (conversationId: string) => {
-    Alert.alert("Delete conversation", "Delete this chat permanently?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteConversation(conversationId) },
-    ]);
-  };
+  const confirmDelete = useCallback(
+    (conversationId: string) => {
+      Alert.alert("Delete conversation", "Delete this chat permanently?", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: () => deleteConversation(conversationId) },
+      ]);
+    },
+    [deleteConversation],
+  );
 
   return (
     <View style={styles.root}>
@@ -34,42 +73,27 @@ export function ChatListPane({ onNewChat }: Props) {
           <Text style={styles.newBtnText}>+ New chat</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-        {sorted.length === 0 ? (
-          <Text style={styles.empty}>No chats yet. Start one with + New chat.</Text>
-        ) : (
-          sorted.map((conversation) => {
-            const active = conversation.id === activeConversationId;
-            return (
-              <Pressable
-                key={conversation.id}
-                style={[styles.row, active && styles.rowActive]}
-                onPress={() => selectConversation(conversation.id)}
-                accessibilityState={{ selected: active }}
-              >
-                <View style={styles.rowMain}>
-                  <Text style={[styles.rowTitle, active && styles.rowTitleActive]} numberOfLines={1}>
-                    {conversation.title || "Untitled chat"}
-                  </Text>
-                  <Text style={styles.rowTime} numberOfLines={1}>
-                    {new Date(conversation.updatedAt).toLocaleString()}
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityLabel={`Delete chat ${conversation.title || "Untitled chat"}`}
-                  hitSlop={8}
-                  onPress={() => confirmDelete(conversation.id)}
-                >
-                  <Ionicons name="trash-outline" size={18} color="#9ca3af" />
-                </Pressable>
-              </Pressable>
-            );
-          })
+      <FlatList
+        data={sorted}
+        keyExtractor={(conversation) => conversation.id}
+        extraData={activeConversationId}
+        renderItem={({ item }) => (
+          <PaneRow
+            conversation={item}
+            active={item.id === activeConversationId}
+            onOpen={selectConversation}
+            onDelete={confirmDelete}
+          />
         )}
-      </ScrollView>
+        ListEmptyComponent={<Text style={styles.empty}>No chats yet. Start one with + New chat.</Text>}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={12}
+        windowSize={5}
+      />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 12, paddingTop: 12 },

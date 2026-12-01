@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -149,6 +149,8 @@ export default function ChatScreen() {
   useEffect(() => {
     newChatRef.current = handleNewChat;
   });
+  // The same function each time, so the chat list isn't drawn again for each new piece of a reply.
+  const newChatFromList = useCallback(() => newChatRef.current(), []);
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: isTwoPane
@@ -207,7 +209,7 @@ export default function ChatScreen() {
       <View style={styles.panes} ref={bookRef} onLayout={onBookLayout}>
         {isTwoPane ? (
           <View style={[styles.listPane, bookSplit && { width: bookSplit.leading }]}>
-            <ChatListPane onNewChat={handleNewChat} />
+            <ChatListPane onNewChat={newChatFromList} />
           </View>
         ) : null}
         <View
