@@ -26,7 +26,7 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 | 6 | Crash while loading the voice typing model (32-bit app) | Samsung Galaxy J7 Prime2 | 0.13.0 | Cause not known. Avoided on 32-bit in 0.14.0, not confirmed |
 | 7 | Crash while reading from the microphone (32-bit app) | Stylo AURORA | 0.13.0 | Likely fixed in 0.14.0, not confirmed |
 
-**Crashes 6 and 7 came from 32-bit installs.** The AI models can't run there. 0.14.0 explains this and doesn't load them. See [32-bit Android](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models).
+**Crashes 6 and 7 came from 32-bit installs.** The AI models can't run there. 0.14.0 explains this and doesn't load them. 0.15.0 is set to build 64-bit only, but isn't released. Crashes 6 and 7 can still be reported from versions people already have. The change doesn't fix crashes on 64-bit devices. See [32-bit Android](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models).
 
 **0.14.0 release:** the maintainer reported on 2026-12-01 that it's on Google Play as version code 20. The release date and whether everyone can get it yet aren't known. **The 0.14.0 fixes still aren't confirmed:** check that people are using it and that these crashes haven't come back there.
 
