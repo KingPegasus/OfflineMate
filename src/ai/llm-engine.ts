@@ -90,11 +90,29 @@ export function toRuntimeMessages(messages: ChatMessage[], includeImages: boolea
   );
 }
 
-function shouldInterruptForRepetition(text: string): boolean {
+/** Longer than the lines and dots used in normal replies ("-----", "....."). */
+const REPEATED_RUN_CHARS = 120;
+const MAX_REPEATED_UNIT = 8;
+
+/** True when the text ends in one short piece repeated over and over, such as "****…" or "ababab…". */
+function endsInRepeatedRun(text: string): boolean {
+  const tail = text.slice(-REPEATED_RUN_CHARS);
+  if (tail.length < REPEATED_RUN_CHARS) return false;
+  for (let unit = 1; unit <= MAX_REPEATED_UNIT; unit += 1) {
+    if (tail.slice(unit) === tail.slice(0, -unit)) return true;
+  }
+  return false;
+}
+
+export function shouldInterruptForRepetition(text: string): boolean {
   const normalized = text.toLowerCase().replace(/\s+/g, " ").trim();
   if (!normalized || normalized.length < 120) {
     return false;
   }
+
+  // The checks below compare words and sentences, so they miss a loop without spaces. LFM 2.5 350M wrote
+  // only "*" for over 4 minutes (found testing 0.15.0).
+  if (endsInRepeatedRun(normalized)) return true;
 
   // Detect repeated sentence blocks such as "I was trying... I was trying...".
   const sentences = normalized
