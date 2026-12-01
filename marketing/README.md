@@ -72,8 +72,8 @@ python tools/check_flashes.py out/offlinemate-demo-*.mp4   # must find no flashe
 rm -rf out/store   # stale renders with old file names would otherwise be copied below
 cd tools && node stills.mjs stills-jobs.json && cd ..
 # If a file was renamed or removed, delete its old copy from ../assets/play-store-listing/screenshots/ too.
-(cd tools && node check-feature-graphic.mjs)   # must say OK; look at the image too
-cp out/store/feature-graphic-1024x500.png ../assets/play-store-listing/
+# Look at the finished image too. It's copied only if the check passes.
+(cd tools && node check-feature-graphic.mjs) && cp out/store/feature-graphic-1024x500.png ../assets/play-store-listing/
 cp out/store/phone/*.png ../assets/play-store-listing/screenshots/phone/
 # The tablet and foldable screenshots aren't made here: they're plain screens in ../assets/play-store-listing/screenshots/.
 cd tools && node stills.mjs demo-thumb.json && cd ..   # YouTube thumbnail
