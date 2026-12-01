@@ -1,3 +1,4 @@
+import { asksToSearchWeb, normalizeIntentInput } from "@/ai/intent-router";
 import type { ChatMessage } from "@/types/assistant";
 import {
   dropRepeatedWriteSteps,
@@ -78,8 +79,13 @@ function validatePlan(payload: PlannedPayload | null, maxSteps: number): Planned
   return valid;
 }
 
+/** The search tool for a clear request to search the web. It's also used when web search is off, to say so. */
+function requestedWebSearch(prompt: string) {
+  return asksToSearchWeb(normalizeIntentInput(prompt)) ? getToolByName("search.web") : undefined;
+}
+
 function fallbackPlanFromPrompt(prompt: string): PlannedStep[] {
-  const selected = selectToolFromInput(prompt);
+  const selected = selectToolFromInput(prompt) ?? requestedWebSearch(prompt);
   if (!selected) {
     return [{ id: "1", description: "Answer directly using available context." }];
   }
@@ -130,7 +136,9 @@ export async function planStepsFromPrompt(
     const plannerOutput = await generate(buildPlannerMessages(input.prompt));
     const payload = parsePlanPayload(plannerOutput);
     const validated = validatePlan(payload, maxSteps);
-    if (validated.length > 0) {
+    // A plan without any tool would let the model make up what it was asked to look up.
+    const skipsSearch = !validated.some((s) => s.toolName) && requestedWebSearch(input.prompt) !== undefined;
+    if (validated.length > 0 && !skipsSearch) {
       return reconcilePlannerStepsWithKeywordMatch(input.prompt, validated) as PlannedStep[];
     }
   } catch {

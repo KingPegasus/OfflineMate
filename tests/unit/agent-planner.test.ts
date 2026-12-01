@@ -2,9 +2,10 @@ import type { ChatMessage } from "@/types/assistant";
 import { vi } from "vitest";
 
 vi.mock("@/tools/tool-registry", () => ({
-  getToolByName: (name: string) => (name === "notes.search" ? { name, params: {} } : undefined),
+  getToolByName: (name: string) => (["notes.search", "search.web"].includes(name) ? { name, params: {} } : undefined),
   listToolDescriptors: () => [{ name: "notes.search", description: "Search notes", params: {} }],
-  selectToolFromInput: () => ({ name: "notes.search" }),
+  // As when web search is off: the registry then never picks search.web.
+  selectToolFromInput: (text: string) => (/web|binary/.test(text) ? undefined : { name: "notes.search" }),
   filterArgsForTool: (tool: { name: string }, args: Record<string, string>) => args,
   reconcilePlannerStepsWithKeywordMatch: (_prompt: string, steps: unknown[]) => steps,
   dropRepeatedWriteSteps: (steps: unknown[]) => steps,
@@ -38,6 +39,16 @@ describe("agent planner", () => {
     );
     expect(steps.length).toBeGreaterThan(0);
     expect(steps[0].description).toContain("Execute");
+  });
+
+  // Light's model planned no search, then made up the tallest building (found testing 0.15.0).
+  it("always searches when the user clearly asks for a web search", async () => {
+    const { planStepsFromPrompt } = await import("@/ai/agent-planner");
+    const noTool = async () => JSON.stringify({ steps: [{ id: "1", description: "Answer" }] });
+    const asked = await planStepsFromPrompt({ prompt: "Search the web for the tallest building" }, noTool);
+    expect(asked[0].toolName).toBe("search.web");
+    const notAsked = await planStepsFromPrompt({ prompt: "How does binary search work?" }, noTool);
+    expect(notAsked.some((s) => s.toolName)).toBe(false);
   });
 
   it("executes tool steps sequentially and returns summaries", async () => {

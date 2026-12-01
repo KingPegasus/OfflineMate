@@ -52,8 +52,17 @@ export function trimRepeatingSentenceTail(text: string): string {
   return out.join(" ");
 }
 
+/**
+ * Models can write their own control codes at the start or end of a reply, such as
+ * "<|endoftext|><|startoftext|>". Ones inside the text are kept: they can be part of an answer.
+ */
+export function stripControlCodes(text: string): string {
+  const CODES = "(?:<\\|(?:end_?of_?text|start_?of_?text|begin_?of_?text|im_start|im_end|eot_id|end|pad)\\|>\\s*)+";
+  return text.replace(new RegExp(`^\\s*${CODES}`, "i"), "").replace(new RegExp(`\\s*${CODES}$`, "i"), "");
+}
+
 export function cleanModelOutput(text: string): string {
-  const lineCollapsed = collapseRepeatedLines(text);
+  const lineCollapsed = collapseRepeatedLines(stripControlCodes(text));
   const sentenceTrimmed = trimRepeatingSentenceTail(lineCollapsed);
   return sentenceTrimmed.trim();
 }

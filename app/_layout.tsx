@@ -75,6 +75,8 @@ export default function RootLayout() {
               name="onboarding"
               options={{
                 presentation: "modal",
+                // The default background is light. It showed above the header on the closed iPhone Duo.
+                contentStyle: { backgroundColor: "#030712" },
                 headerShown: true,
                 title: "Setup",
                 // Match the dark onboarding screen. An opaque background also keeps iOS from

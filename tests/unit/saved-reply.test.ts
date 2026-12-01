@@ -62,7 +62,6 @@ describe("note questions when the search by meaning finds nothing", () => {
       "How many saved notes do I have?",
       "How do I delete my notes?",
       "Are my notes private?",
-      "What else did I save about it?",
       "Summarize the story",
     ]) {
       expect(canReplyWhenNothingFound(q), q).toBe(false);

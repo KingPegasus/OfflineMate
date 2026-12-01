@@ -44,6 +44,11 @@ export interface ModelSpec {
   /** Required by models exported with an audio encoder (Gemma 4 multimodal), even when only images are used. */
   audioConfig?: { samplesPerBlock: number; tokensPerBlock: number };
   generationOverrides?: ModelGenerationOverrides;
+  /**
+   * Can't use details it's given: it refuses to repeat the user's name, and saved memories make it refuse
+   * unrelated questions. The app answers these itself (`src/context/personal-lookup.ts`).
+   */
+  forgetsDetails?: boolean;
 }
 
 export interface TierSpec {
@@ -141,6 +146,7 @@ const lfm25_vl_1_6b: ModelSpec = {
   runtime: LFM2_5_VL_1_6B_QUANTIZED,
   capabilities: LFM2_5_VL_1_6B_QUANTIZED.capabilities,
   generationOverrides: LFM2_5_VL_1_6B_QUANTIZED.generationConfig,
+  forgetsDetails: true,
 };
 
 const qwen17b: ModelSpec = {

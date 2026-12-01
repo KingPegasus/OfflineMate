@@ -1,5 +1,7 @@
 import { getSlidingWindow } from "@/context/memory-manager";
 import { getImportantMemories } from "@/context/long-term-memory";
+import { memoriesForQuestion } from "@/context/personal-lookup";
+import { withoutConnectionProblems } from "@/utils/connection-message";
 import { approximateTokenCount } from "@/utils/tokenizer";
 import { stripTokPerSecLines } from "@/utils/tok-per-sec";
 import type { ChatMessage, ModelTier } from "@/types/assistant";
@@ -11,10 +13,12 @@ interface PromptBuildInput {
   /** User asked a memory/RAG-style question but retrieval returned nothing (Standard/Full). */
   contextLookupEmpty?: boolean;
   toolResult?: string;
+  /** Only include memories that share a word with this question. Unrelated ones confuse smaller models. */
+  memoriesAbout?: string;
 }
 
 export function buildPrompt(input: PromptBuildInput): ChatMessage[] {
-  const { tier, messages, contextSnippets = [], contextLookupEmpty = false, toolResult } = input;
+  const { tier, messages, contextSnippets = [], contextLookupEmpty = false, toolResult, memoriesAbout } = input;
   const systemBase =
     tier === "lite"
       ? "You are OfflineMate. Keep answers short and practical."
@@ -51,7 +55,10 @@ export function buildPrompt(input: PromptBuildInput): ChatMessage[] {
   const toolText = toolResult
     ? `Tool output:\n${toolResult}\n\nIMPORTANT: You MUST reply to the user with a brief natural confirmation. Never skip the response or return raw JSON.`
     : "";
-  const memories = getImportantMemories(5);
+  const memories =
+    memoriesAbout === undefined
+      ? getImportantMemories(5)
+      : memoriesForQuestion(memoriesAbout, getImportantMemories(50)).slice(0, 5);
   const memoryText =
     memories.length > 0
       ? `User asked to remember:\n${memories.map((m) => `- ${m.content}`).join("\n")}`
@@ -68,7 +75,7 @@ export function buildPrompt(input: PromptBuildInput): ChatMessage[] {
       createdAt: Date.now(),
     },
     // Replies saved before 0.7.0 have a "(x tok/s)" line in their text; keep it out of the prompt.
-    ...getSlidingWindow(messages, tier).map((m) =>
+    ...getSlidingWindow(withoutConnectionProblems(messages), tier).map((m) =>
       m.role === "assistant" ? { ...m, content: stripTokPerSecLines(m.content) } : m,
     ),
   ];

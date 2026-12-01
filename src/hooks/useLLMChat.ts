@@ -7,12 +7,18 @@ import {
   resolveModelForTier,
   visionUnsupportedMessage,
 } from "@/ai/model-registry";
-import { routeIntent, type IntentType } from "@/ai/intent-router";
+import { asksToSearchWeb, normalizeIntentInput, routeIntent, type IntentType } from "@/ai/intent-router";
 import { buildLocalDateTimeAnswer } from "@/utils/local-datetime";
 import { retrieveContextForQuery } from "@/ai/rag-pipeline";
 import { buildKeywordNotesReply, searchNotesByKeywords } from "@/context/keyword-notes";
 import { buildPrompt } from "@/ai/prompt-builder";
-import { noteQuestionStandsAlone, repeatsEarlierReply, withoutHistory } from "@/ai/repeat-guard";
+import {
+  noteQuestionStandsAlone,
+  refersBack,
+  repeatsEarlierReply,
+  withoutHistory,
+  withPreviousQuestion,
+} from "@/ai/repeat-guard";
 import { ReplyQueue } from "@/ai/reply-queue";
 import {
   FIRST_TEXT_TIMEOUT_MS,
@@ -20,8 +26,9 @@ import {
   startReply,
   type ReplyResult,
 } from "@/ai/reply-run";
-import { recallFromMemories, rememberConfirmation, rememberedText } from "@/context/remember";
-import { canReplyWhenNothingFound, replyWhenNothingFound } from "@/context/saved-reply";
+import { answerPersonalLookup } from "@/context/personal-lookup";
+import { rememberConfirmation, rememberedText } from "@/context/remember";
+import { canReplyWhenNothingFound, replyWhenNothingFound, unclearFollowUpReply } from "@/context/saved-reply";
 import { filterArgsForTool, getToolByName, selectToolFromInput, type Tool } from "@/tools/tool-registry";
 import { toolTitle } from "@/tools/tool-display";
 import { WEB_SEARCH_NO_RESULTS_PREFIX } from "@/tools/search-tool";
@@ -42,7 +49,7 @@ import { pickDownloadedTier } from "@/utils/tier-recommendation";
 import { withForegroundTimeout } from "@/utils/foreground-timeout";
 import { getImportantMemories, saveImportantMemory } from "@/context/long-term-memory";
 import { executePlanSteps, planStepsFromPrompt } from "@/ai/agent-planner";
-import { cleanModelOutput, looksLikeToolEcho } from "@/ai/output-guard";
+import { cleanModelOutput, looksLikeToolEcho, stripControlCodes } from "@/ai/output-guard";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
 import { parseThinkTaggedContent, toThinkingLines } from "@/ai/think-parser";
@@ -475,15 +482,19 @@ export function useLLMChat() {
       setStreamingThinkClosed(false);
       // Only clean replies count toward the review prompt: no error, failed tool, tier fallback or canned fallback copy.
       let replyWasClean = true;
+      /** The last web search failed, so there are no results to summarise, only a message for the user. */
+      let webSearchFailed = false;
       /** Every tool call goes through here, so a failed or timed-out tool always marks the reply as not clean. */
       const runTool = async (tool: Tool, args: Record<string, string>, timeoutMessage: string): Promise<ToolResult> => {
         try {
           // Foreground time only: a permission dialog the tool opens doesn't count against it.
           const result = await withForegroundTimeout(tool.execute(args), tool.timeoutMs ?? TOOL_TIMEOUT_MS, timeoutMessage);
           if (!result.ok) replyWasClean = false;
+          if (tool.name === "search.web") webSearchFailed = !result.ok;
           return result;
         } catch (err) {
           replyWasClean = false;
+          if (tool.name === "search.web") webSearchFailed = true;
           throw err;
         }
       };
@@ -642,12 +653,24 @@ export function useLLMChat() {
         }
 
         // Not for "context" questions ("What did I save about…"): those search the notes below.
-        if (activeTier === "lite" && !imageUri && intent === "direct") {
+        // Not `activeModelId`: a failed load may have fallen back to another size.
+        const modelForgets = resolveModelForTier(activeTier, tierModelIds[activeTier] ?? null).forgetsDetails === true;
+        // If Stop was pressed while the model was loading, the usual path below ends the reply.
+        if (!imageUri && intent === "direct" && !ticket.stopped) {
           let recalled: string | null = null;
           try {
-            recalled = recallFromMemories(cleaned, getImportantMemories(50).map((m) => m.content));
+            recalled = answerPersonalLookup({
+              question: cleaned,
+              earlier: useChatStore
+                .getState()
+                .messages.filter((m) => m.conversationId === requestConversationId)
+                .slice(0, -1),
+              memories: getImportantMemories(50).map((m) => m.content),
+              modelForgets,
+              isLite: activeTier === "lite",
+            });
           } catch (err) {
-            console.warn("[OfflineMate] Memory lookup failed:", err);
+            console.warn("[OfflineMate] Looking up the user's details failed:", err);
           }
           if (recalled) {
             setStreamingResponse(recalled);
@@ -663,9 +686,14 @@ export function useLLMChat() {
           // the previous reply). Search the notes by keyword and reply with what was found instead.
           let notesReply: string | null = null;
           try {
-            const { terms, notes } = searchNotesByKeywords(cleaned);
-            notesReply = buildKeywordNotesReply(terms, notes);
-            if (notesReply && notes.length === 0) replyWasClean = false;
+            notesReply = unclearFollowUpReply(cleaned);
+            if (notesReply) {
+              replyWasClean = false;
+            } else {
+              const { terms, notes } = searchNotesByKeywords(cleaned);
+              notesReply = buildKeywordNotesReply(terms, notes);
+              if (notesReply && notes.length === 0) replyWasClean = false;
+            }
           } catch (err) {
             console.warn("[OfflineMate] Lite keyword note search failed:", err);
           }
@@ -744,6 +772,7 @@ export function useLLMChat() {
               const agentic = await withTimeout(
                 runAgenticSearchFlow({
                   prompt: cleaned,
+                  mustSearch: asksToSearchWeb(normalizeIntentInput(cleaned)),
                   generate: (m) => llmEngine.generateWithMaxTokens(m, 150, undefined, searchAbort.signal),
                   executeWebSearch: async (query) => {
                     setStreamingThinking(["Planning search...", "Searching web..."]);
@@ -911,8 +940,9 @@ export function useLLMChat() {
         }
 
         // Models garble or drop facts from on-device tool output (all of it on Lite), so show the tool's own sentences.
+        // A failed web search is the same: Balanced copied its prompt ("User question: … Tool output: …").
         const liteToolReply =
-          intent === "tool" && usesDeterministicToolReplies(activeTier, toolResult)
+          (intent === "tool" && usesDeterministicToolReplies(activeTier, toolResult)) || (webSearchFailed && toolResult)
             ? buildDeterministicToolReply(toolResult)
             : null;
         if (liteToolReply) {
@@ -967,6 +997,9 @@ export function useLLMChat() {
                 contextSnippets,
                 contextLookupEmpty: intent === "context" && contextSnippets.length === 0,
                 toolResult,
+                // Light too: with an unrelated memory, LFM 2.5 VL 450M answered "What is the capital of
+                // Canada?" with "You asked me to remember that the capital of Canada is Ottawa."
+                memoriesAbout: modelForgets || activeTier === "lite" ? cleaned : undefined,
               });
         // Otherwise the answer can copy the wording of earlier replies.
         const promptMessages =
@@ -1006,7 +1039,7 @@ export function useLLMChat() {
                 setStreamingThinking(toThinkingLines(parsed.thinking));
                 // When model uses <think>, only show response after </think> so thinking appears first.
                 if (!parsed.hasThinkTag || parsed.isClosed) {
-                  setStreamingResponse(parsed.response.trimStart());
+                  setStreamingResponse(stripControlCodes(parsed.response).trimStart());
                 }
               },
             });
@@ -1072,8 +1105,10 @@ export function useLLMChat() {
             (reply.end === "done" || reply.end === "repeating") &&
             repeatsEarlierReply(parseThinkTaggedContent(reply.text).response, promptMessages)
           ) {
-            console.warn("[OfflineMate] Reply copied an earlier answer; asking again without the chat history");
-            const retry = await runGenerate(withoutHistory(promptMessages));
+            console.warn("[OfflineMate] Reply copied an earlier answer; asking again");
+            const retry = await runGenerate(
+              refersBack(cleaned) ? withPreviousQuestion(promptMessages) : withoutHistory(promptMessages),
+            );
             if (retry.text.trim() || retry.end !== "done") reply = retry;
           }
           if ((reply.end === "stuck" || reply.end === "failed") && intent === "tool" && toolResult) {

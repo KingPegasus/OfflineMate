@@ -1,4 +1,5 @@
 import * as Network from "expo-network";
+import { connectionMessage } from "@/utils/connection-message";
 
 /**
  * True only when the phone has no network. `isConnected` alone isn't enough: on Android, expo-network also
@@ -23,7 +24,5 @@ export async function isPhoneOffline(): Promise<boolean> {
 
 /** What to tell the user when a request couldn't reach `service` ("the weather service"). */
 export async function connectionProblemMessage(service: string): Promise<string> {
-  return (await isPhoneOffline())
-    ? `Your phone is offline, so I couldn't reach ${service}. Connect to the internet and try again.`
-    : `Your phone seems to be online, but I couldn't reach ${service}. Please try again. If it keeps happening, try another network, or turn off any VPN or ad blocker.`;
+  return connectionMessage(await isPhoneOffline(), service);
 }

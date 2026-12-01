@@ -69,7 +69,8 @@
       "./plugins/with-native-debug-symbols",
       "./plugins/with-optional-hardware",
       "./plugins/with-foldable-activity",
-      "./plugins/with-text-line-breaking"
+      "./plugins/with-text-line-breaking",
+      "./plugins/with-reminder-restart"
     ],
     "experiments": {
       "typedRoutes": true

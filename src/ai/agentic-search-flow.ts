@@ -15,6 +15,8 @@ interface AgenticSearchInput {
   prompt: string;
   generate: (messages: ChatMessage[]) => Promise<string>;
   executeWebSearch: (query: string) => Promise<string>;
+  /** The user clearly asked for a web search, so the model can't answer without one. */
+  mustSearch?: boolean;
 }
 
 function buildDecisionMessages(prompt: string): ChatMessage[] {
@@ -87,6 +89,12 @@ export async function runAgenticSearchFlow(input: AgenticSearchInput): Promise<A
     return { status: "fallback", fallbackReason: "invalid_decision_schema" };
   }
   console.log("[OfflineMate] Agentic decision parsed:", decision.decision, "query:", decision.query ?? "(none)", "answer:", JSON.stringify((decision.answer ?? "").slice(0, 100)));
+
+  if (decision.decision === "answer_direct" && input.mustSearch) {
+    console.log("[OfflineMate] Agentic decided not to search, but the user asked for it");
+    const toolResult = await input.executeWebSearch(input.prompt.trim());
+    return { status: "tool", toolResult, extractedQuery: input.prompt.trim() };
+  }
 
   if (decision.decision === "answer_direct") {
     const ans = decision.answer ?? "";

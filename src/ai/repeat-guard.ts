@@ -55,6 +55,42 @@ const ASKS_ABOUT_SAVED_NOTES =
 const REFERS_BACK =
   /^\s*(?:and|but|or|so|then|what about|how about)\b|\b(?:it|its|that|those|these|this|them|they|he|him|his|she|her|hers|one|ones|else|again|another|other|others|more|also|too|same|instead|previous|previously|earlier|before|last|first|second|third|chat|chats|conversation|discussed|talked|told|reply|replies|answer|answers|we|our|above)\b/i;
 
+/** The question needs something from earlier in the chat, such as what "it" is. */
+export function refersBack(question: string): boolean {
+  return REFERS_BACK.test(question);
+}
+
+/** Asks about the chat itself, not about saved notes. */
+const ABOUT_THE_CHAT = /\b(?:chats?|conversation|discussed|talked|told|reply|replies|answers?|above)\b/i;
+
+/** Only words that stand for something else: not "first", "last" or the "this" in "this week". */
+const STANDS_FOR_SOMETHING =
+  /\b(?:it|them|those|these|else|another)\b|\b(?:about|on|for) (?:that|this)\b(?!\s+[a-z])/i;
+
+/** "What else did I save about it?": about saved notes, but it needs the chat to know what "it" is. */
+export function savedNoteFollowUp(question: string): boolean {
+  return (
+    ASKS_ABOUT_SAVED_NOTES.test(question) && STANDS_FOR_SOMETHING.test(question) && !ABOUT_THE_CHAT.test(question)
+  );
+}
+
+/**
+ * For asking again after a copied reply, when the question refers back ("What should I bring to it?").
+ * Without the history, the model can't know what "it" is. With the user's previous message beside the
+ * question, LFM 2.5 VL 1.6B gave a useful answer 3 of 4 times. With the normal prompt, it was 0 of 4.
+ */
+export function withPreviousQuestion(prompt: ChatMessage[]): ChatMessage[] {
+  const users = prompt.flatMap((m, i) => (m.role === "user" ? [i] : []));
+  const lastIndex = users[users.length - 1];
+  const previousIndex = users[users.length - 2];
+  if (lastIndex === undefined || previousIndex === undefined) return withoutHistory(prompt);
+  return prompt.map((m, i) =>
+    i === lastIndex
+      ? { ...m, content: `Earlier I told you:\n- "${prompt[previousIndex]!.content}"\n\nUse that to answer: ${m.content}` }
+      : m,
+  );
+}
+
 /**
  * True for a question about saved notes that makes sense on its own, such as "What did I save about the
  * dentist?". It's asked without the chat history. The note search doesn't use the history, and with it,

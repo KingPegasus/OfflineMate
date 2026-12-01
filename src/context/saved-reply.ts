@@ -1,5 +1,5 @@
-import { buildKeywordNotesReply, searchNotesByKeywords } from "@/context/keyword-notes";
-import { noteQuestionStandsAlone } from "@/ai/repeat-guard";
+import { buildKeywordNotesReply, noteSearchTerms, searchNotesByKeywords } from "@/context/keyword-notes";
+import { noteQuestionStandsAlone, refersBack, savedNoteFollowUp } from "@/ai/repeat-guard";
 import { hasEveryTerm, recallFromMemories } from "@/context/remember";
 
 /**
@@ -9,9 +9,24 @@ import { hasEveryTerm, recallFromMemories } from "@/context/remember";
 const ASKS_WHAT_WAS_SAVED =
   /\b(?:did|have|had)\s+i\s+(?:ever\s+)?(?:save|saved|note|noted)\b|\bnotes?\s+(?:say\s+)?(?:about|on|for|mention(?:ing)?)\b/i;
 
+/** Asks when something was saved. A search for "week" or "today" can't answer that. */
+const ASKS_WHEN =
+  /\b(?:today|tonight|yesterday|recently|lately|when|(?:this|last|past|next) (?:morning|afternoon|evening|week|month|year))\b/i;
+
 /** True when the app can answer by itself if the search by meaning finds nothing. */
 export function canReplyWhenNothingFound(question: string): boolean {
-  return noteQuestionStandsAlone(question) && ASKS_WHAT_WAS_SAVED.test(question);
+  if (ASKS_WHEN.test(question)) return false;
+  return (noteQuestionStandsAlone(question) || savedNoteFollowUp(question)) && ASKS_WHAT_WAS_SAVED.test(question);
+}
+
+/**
+ * The reply to "What else did I save about it?", or null for other questions. Neither search can tell what
+ * "it" is: Balanced made up a note, and Light's search looked for "else".
+ */
+export function unclearFollowUpReply(question: string): string | null {
+  return savedNoteFollowUp(question) && noteSearchTerms(question).every(refersBack)
+    ? "I couldn't find another saved note about that. Try asking with a word from the note."
+    : null;
 }
 
 /**
@@ -25,10 +40,13 @@ export function replyWhenNothingFound(
   question: string,
   memories: readonly string[],
 ): { text: string; found: boolean } | null {
+  const unclear = unclearFollowUpReply(question);
+  if (unclear) return { text: unclear, found: false };
   const recalled = recallFromMemories(question, memories);
   if (recalled) return { text: recalled, found: true };
   const search = searchNotesByKeywords(question, 50);
-  const terms = search.terms;
+  // "What else did I save about rent?" is about rent, not "else".
+  const terms = search.terms.filter((t) => !refersBack(t));
   // The search by meaning found nothing, so one word, or part of one, isn't enough to call it a match.
   const notes = search.notes.filter((n) => hasEveryTerm(`${n.title}\n${n.content}`, terms)).slice(0, 5);
   const text = buildKeywordNotesReply(terms, notes);

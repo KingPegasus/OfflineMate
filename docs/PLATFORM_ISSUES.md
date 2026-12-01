@@ -101,13 +101,14 @@ Measured on the foldable emulator (Android 16):
 **What `expo-notifications` does** (from its source, and the [Expo docs](https://docs.expo.dev/versions/v58.0.0/sdk/notifications/)):
 - It uses an exact alarm when the permission is on, and an inexact one when it's off. It decides this when each alarm is set, so turning the permission on doesn't change existing alarms.
 - It saves reminders with their original times, but sets their alarms again only after a restart or an app update. It doesn't do so when the permission changes, after a force stop or when the app opens.
-- **After a restart or an app update, it deletes reminders whose time has passed without showing them.** A one-time reminder missed while the phone is off is lost. This isn't fixed.
+- **After a restart or an app update, it deletes reminders whose time has passed without showing them.** In 0.14.0, a one-time reminder missed while the phone is off is lost. **Fixed in 0.15.0, tested on an emulator** (see below).
 
 **What OfflineMate does:**
 - `modules/reminder-alarms` sets the alarms again at their original times:
   - when the permission is turned on, even if the app is closed
   - when the app starts or comes to the front, which also covers a force stop and turning the permission off
 - It reuses each alarm, so there are no duplicates. It must stay native: setting an old "in 20 minutes" reminder again from JavaScript would restart its 20 minutes.
+- **After a restart or an app update (0.15.0):** `plugins/with-reminder-restart.js` stops Expo's receiver from getting these events, and `ReminderRestartReceiver` gets them instead. It sets future reminders again, and shows missed ones before removing them. If notifications are off, missed reminders stay saved. **Don't remove one without the other**, or reminders won't be set again after a restart. `tests/unit/reminder-restart-plugin.test.ts` fails if Expo's manifest adds or renames an event. On the Pixel emulator (Android 16, 2026-12-02), the phone was off when a reminder was due, and the app wasn't opened after the restart. The old code deleted it, and the new code showed it. App updates and real phones haven't been tested.
 - It doesn't run Expo's own setup, because that deletes overdue reminders. A reminder that's at least a minute overdue is shown once as "Late reminder", and only then removed (`src/utils/reminder-alarms.ts`).
 - After the first reminder is saved, the app explains the permission and offers **Open settings** or **Not now**. It asks only once. When reminders may be late, each reply says so. **Settings → On-time reminders** opens the switch later.
 - It uses Expo's classes, so check that it still builds, and repeat the device checks below, after every `expo-notifications` update.
@@ -118,6 +119,7 @@ Measured on the foldable emulator (Android 16):
 3. Force stop the app, then open it. Its reminders should come back.
 4. Let a reminder pass while its alarm is cancelled, then open the app twice. It should appear only once.
 5. Restart the phone. Reminders should still be set before the app is opened.
+6. Set a 2-minute reminder, then turn the phone off until its time has passed. Turn it on again without opening the app. The reminder should appear once. Check that it wasn't shown before the phone was turned off. Repeat this with an app update.
 
 `adb shell dumpsys alarm` shows each alarm's time and window (0 means exact). `adb shell cmd appops set --uid com.offlinemate.app SCHEDULE_EXACT_ALARM allow` (or `deny`) switches the permission.
 
@@ -337,6 +339,7 @@ If a field has a character limit, keep the first sentences.
 |---|---|---|
 | React Native 0.88.1 and OkHttp 4.9.2 | `modules/connect-timeout` sets a 4-second connection timeout, and shares one web cache between the clients it makes ([details](#requests-can-get-stuck-on-an-address-that-doesnt-answer)) | Check OkHttp's version and timeout, then repeat the dead address test |
 | React Native 0.88.1 | `plugins/with-text-line-breaking.js` turns off `useBoundsForWidth` in the app's theme ([details](#text-can-lose-its-last-word)) | Remove it once React Native includes [#58280](https://github.com/react/react-native/pull/58280) |
+| `expo-notifications` | `plugins/with-reminder-restart.js` sends restart and update events to our code instead, because Expo deletes missed reminders ([details](#exact-alarms-schedule_exact_alarm)) | Compare the events in Expo's manifest, then repeat device check 6 |
 | `@fugood/react-native-audio-pcm-stream` 1.1.4 | A patch gives each recording its own recorder ([crash 2](./CRASHES.md#2-voice-recorder-released-twice)) | Check that the new version has the fix, or update the patch |
 | `react-native-keyboard-controller` 1.22.7 | A patch removes the old `package` name from its Android manifest and renames two method parameters to match Android's | Check whether the patch is still needed |
 | OpenMP in `react-native-executorch` | `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` ([crash 3](./CRASHES.md#3-openmp-stopped-the-app-on-a-chromebook)) | Keep it until a Chromebook works without it. Emulators don't have this crash |

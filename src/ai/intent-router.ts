@@ -1,3 +1,5 @@
+import { placeInTimeQuestion } from "@/utils/place-time";
+
 export type IntentType = "direct" | "context" | "tool" | "datetime";
 
 /**
@@ -236,6 +238,17 @@ export function wantsWeatherIntent(normalizedLower: string): boolean {
   return normalizedLower.split(/\s+/).filter(Boolean).length <= 4;
 }
 
+/**
+ * Clearly asks for a web search: "Search the web for…", "Look it up online". The planner's model can plan no
+ * search and then make up the answer, so these always search. Bare "search", "search for" and "look up" don't
+ * count ("How does binary search work?"), so that text isn't sent online unless the model plans a search.
+ */
+export function asksToSearchWeb(normalizedLower: string): boolean {
+  return /^(?:(?:hey|hi|ok|okay|please|can you|could you|would you)[\s,]+)*(?:search|check|look|find|google)\b[^.?!]{0,60}\b(?:online|(?:the|from the|on the) (?:web|internet|net))\b/.test(
+    normalizedLower.trim(),
+  );
+}
+
 export function wantsReminderRelativeTimeIntent(normalizedLower: string): boolean {
   if (/\bremind me in \d/.test(normalizedLower)) return true;
   if (/\bremind me after \d/.test(normalizedLower)) return true;
@@ -258,7 +271,7 @@ export function asksWhatTimeItIs(normalizedLower: string): boolean {
 }
 
 function wantsLocalDateTimeIntent(normalizedLower: string): boolean {
-  if (asksWhatTimeItIs(normalizedLower)) return true;
+  if (asksWhatTimeItIs(normalizedLower) || placeInTimeQuestion(normalizedLower)) return true;
   return /\b(today('| i)?s date|date today|current date|what('?s| is) the date|what day is it|current time|time now|what('?s| is) the time|local time)\b/.test(
     normalizedLower,
   );
