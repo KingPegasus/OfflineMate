@@ -28,6 +28,8 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 
 **Crashes 6 and 7 came from 32-bit installs.** The AI models can't run there. 0.14.0 explains this and doesn't load them. See [32-bit Android](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models).
 
+**0.14.0 release:** the maintainer reported on 2026-12-01 that it's on Google Play as version code 20. The release date and whether everyone can get it yet aren't known. **The 0.14.0 fixes still aren't confirmed:** check that people are using it and that these crashes haven't come back there.
+
 **ANRs:** none reported as of 2026-11-29. Only reports passed on by the maintainer are listed. Play Console wasn't checked directly, so check it before each release.
 
 ## Reported by users
