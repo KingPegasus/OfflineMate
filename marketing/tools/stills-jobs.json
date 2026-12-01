@@ -87,11 +87,8 @@
     "out": "../out/store/feature-graphic-1024x500.png",
     "w": 1024,
     "h": 500,
-    "params": {
-      "layout": "feature",
-      "shot": "notes",
-      "sub": "Chat, photos, notes and reminders on your phone. No cloud, no account."
-    }
+    "page": "feature.html",
+    "params": {}
   },
   {
     "out": "../out/web/og-image.png",

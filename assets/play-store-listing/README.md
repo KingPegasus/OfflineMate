@@ -5,12 +5,29 @@ Upload these in **Play Console → Grow users → Store presence → Main store 
 | Play Console slot | File | Size | Notes |
 | --- | --- | --- | --- |
 | App icon | `store-icon-512.png` | 512×512 PNG | Made by `scripts/generate-play-store-assets.ps1` from `assets/icon.png` (full-bleed tile; Play adds the rounded mask). |
-| Feature graphic | `feature-graphic-1024x500.png` | 1024×500 PNG | Logo, name and tagline sit well inside the edges; the phones bleed off the bottom on purpose. |
+| Feature graphic | `feature-graphic-1024x500.png` | 1024×500 PNG | "AI that works in airplane mode", with a chat in front of an airplane window. Made from `marketing/video/feature.html`. See [Feature graphic](#feature-graphic). **On 2026-12-01, Play was still showing the plain one from April 2026.** |
 | Phone screenshots | `screenshots/phone/phone-01-…phone-07-*.png` | 1080×1920 (9:16) | Upload in number order; the first three show in search results. Delete the old set in Play Console first. |
 | 7-inch tablet screenshots | `screenshots/tablet/tablet7/*.png` | 1920×1080 (16:9) | Plain screens. Taken on the Pixel Tablet emulator with `wm size 1920x1080` and `wm density 280` (about 1097×617 dp), so the tablet layout still shows. |
 | 10-inch tablet screenshots | `screenshots/tablet/tablet10/*.png` | 2560×1440 (16:9) | Plain screens. Taken on the Pixel Tablet emulator with `wm size 2560x1440` and `wm density 320` (1280×720 dp). |
 | Foldable screenshots | `screenshots/foldable/fold-01-…fold-07-*.png` | See below | **Foldable Screenshots** section. Delete the 7 old images (0.13.0) first. |
 | Promo video | New video: not on YouTube yet | 1920×1080, 48.6 s | Upload `marketing/out/offlinemate-demo-1920x1080.mp4` to YouTube as a new video, with the thumbnail `marketing/out/demo-thumb-youtube-1280x720.png` and the captions `marketing/out/offlinemate-demo.en.srt`. Paste its link in Play Console and here. Keep it public or unlisted, with ads off. The old video, https://youtu.be/_3OGRtLmc1U, shows the old app and "Coming soon to Google Play". |
+
+## Feature graphic
+
+**Alt text** (140 characters at most): `A chat in front of an airplane window. Asked to add a note to pick up bread, OfflineMate replies that the note is saved.`
+
+After uploading it, search for OfflineMate on Play and check that the new one shows. On 2026-12-01, Play was still showing the first one, even though newer ones had been in this repo since November.
+
+**Google's advice**, checked on 2026-12-02 ([Google's page](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en)). Only the size and format are required, but Google says not following the rest can limit where it shows the app:
+- **Required:** 1024×500, JPEG or 24-bit PNG with no transparency.
+- **Show what the app does.** Don't use branding too similar to the app icon, because they can appear together. Avoid pictures of devices and small details.
+- **Use vivid colours,** not pure white, black or dark grey.
+- **Keep the main parts near the centre,** and only background near the edges. The page doesn't mention search results or a crop size. In our screenshot of Play search on 2026-12-01, the graphic was cropped to about 16:9, which removes about 67 px from each side.
+- **Leave room for a play button.** Play puts one over the graphic when there's a promo video.
+- **Don't use** words about rankings, awards, prices or promotions (such as "Best", "#1", "New" or "Free"), testimonials, store badges, or anything that will go out of date.
+- **Don't repeat the same message** in the description, screenshots, graphic and video.
+
+`marketing/tools/check-feature-graphic.mjs` checks the text's position and size, the space for the play button, and the image's size and format. **Look at the finished image too**, at full size, cropped and small. Weather and web search need the internet, so don't say or show that they work offline. The chat in it is real: "Add a note to pick up bread" got exactly "Note saved: pick up bread" in airplane mode (0.15.0, Pixel emulator, Balanced).
 
 ## Phone screenshot order
 

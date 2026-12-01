@@ -103,3 +103,35 @@ describe("Play store listing text", () => {
     expect(listing.slice(0, listing.indexOf("## Keyword plan"))).not.toMatch(/ChatGPT|Gemini|Copilot|DeepSeek|Perplexity|Grok/);
   });
 });
+
+// On 2026-12-01, Play was still showing the first feature graphic: the icon and one line of text.
+describe("Play feature graphic", () => {
+  const listing = "assets/play-store-listing";
+
+  it("is a 1024x500, 24-bit PNG with no transparency", () => {
+    const png = fs.readFileSync(`${listing}/feature-graphic-1024x500.png`);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1024, 500]);
+    // Bit depth 8 and colour type 2 (RGB).
+    expect([png[24], png[25]]).toEqual([8, 2]);
+  });
+
+  it("has alt text that fits Play's limit", () => {
+    const readme = fs.readFileSync(`${listing}/README.md`, "utf8");
+    const alt = /\*\*Alt text\*\*[^`]*`([^`]+)`/.exec(readme)?.[1] ?? "";
+    expect(alt.length).toBeGreaterThan(0);
+    expect(alt.length).toBeLessThanOrEqual(140);
+    expect(alt).not.toMatch(/^(photo|image) of/i);
+  });
+
+  it("avoids words Google advises against, and features that need the internet", () => {
+    const page = fs.readFileSync("marketing/video/feature.html", "utf8").split("<body>")[1]!.replace(/<[^>]+>/g, " ");
+    expect(page).toContain("airplane");
+    expect(page).not.toMatch(/\b(best|top|new|free|sale|discount|download|install|weather|search)\b|#1/i);
+  });
+
+  it("is made only from feature.html, so the old ones can't replace it", () => {
+    const jobs = JSON.parse(fs.readFileSync("marketing/tools/stills-jobs.json", "utf8")) as { out: string; page?: string }[];
+    expect(jobs.filter((j) => j.out.includes("feature-graphic")).map((j) => j.page)).toEqual(["feature.html"]);
+    expect(fs.readFileSync("scripts/generate-play-store-assets.ps1", "utf8")).not.toMatch(/feature-graphic|Private AI on your phone/);
+  });
+});

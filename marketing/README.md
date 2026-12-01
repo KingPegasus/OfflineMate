@@ -7,7 +7,8 @@ Source and build scripts for the demo video, website images and Play Store graph
 | Path | What it is |
 | --- | --- |
 | `video/overlay.html` | The video's branded background, phone frame, captions and end card. Open it with `?f=vertical`, `?f=landscape` or `?f=square`, plus `&t=12` to see a moment. The screen area is transparent; the recording goes underneath. |
-| `video/stills.html` | Template for store screenshots (`layout=store`, `tablet`), the feature graphic (`feature`), the social image (`og`), framed phone screens (`device`) and framed tablet screens (`tablet-device`). |
+| `video/stills.html` | Template for store screenshots (`layout=store`, `tablet`), the social image (`og`), framed phone screens (`device`) and framed tablet screens (`tablet-device`). |
+| `video/feature.html` | The Play feature graphic. Its layout rules are at the top of the file, and `tools/check-feature-graphic.mjs` checks most of them. |
 | `video/shots/` | Clean emulator screenshots (1080×2400) used by the stills. |
 | `video/shots/tools-chat.png` | One Lite chat using four tools (reminder, calendar, note, note search), for the website's "One chat, four tools" block. Captured with the emulator's display size reduced (`adb shell wm density 360`; undo with `wm density reset`) so all four exchanges fit, and status bar demo mode (9:41, battery only). It needs a calendar event tomorrow and a saved note that mentions "dentist". |
 | `video/vo/` | Voiceover lines (Kokoro `af_heart`, Apache-2.0). |
@@ -71,6 +72,7 @@ python tools/check_flashes.py out/offlinemate-demo-*.mp4   # must find no flashe
 rm -rf out/store   # stale renders with old file names would otherwise be copied below
 cd tools && node stills.mjs stills-jobs.json && cd ..
 # If a file was renamed or removed, delete its old copy from ../assets/play-store-listing/screenshots/ too.
+(cd tools && node check-feature-graphic.mjs)   # must say OK; look at the image too
 cp out/store/feature-graphic-1024x500.png ../assets/play-store-listing/
 cp out/store/phone/*.png ../assets/play-store-listing/screenshots/phone/
 # The tablet and foldable screenshots aren't made here: they're plain screens in ../assets/play-store-listing/screenshots/.
