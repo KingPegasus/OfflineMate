@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Alert } from "react-native";
 import { llmEngine, turnSendsImage } from "@/ai/llm-engine";
 import {
@@ -13,6 +13,7 @@ import { retrieveContextForQuery } from "@/ai/rag-pipeline";
 import { buildKeywordNotesReply, searchNotesByKeywords } from "@/context/keyword-notes";
 import { buildPrompt } from "@/ai/prompt-builder";
 import { noteQuestionStandsAlone, repeatsEarlierReply, withoutHistory } from "@/ai/repeat-guard";
+import { ReplyQueue } from "@/ai/reply-queue";
 import {
   FIRST_TEXT_TIMEOUT_MS,
   FIRST_TEXT_WITH_PHOTO_TIMEOUT_MS,
@@ -57,6 +58,9 @@ import type {
   ModelTier,
   ToolResult,
 } from "@/types/assistant";
+
+/** Outside the hook, so a reply keeps its place in the queue if the Chat screen is recreated. */
+const replyQueue = new ReplyQueue((ids) => useChatStore.getState().setReplyQueue(ids));
 
 /** Cold load from storage + runtime init can take several minutes on mid-range phones; partial downloads also stall until complete. */
 const MODEL_INIT_TIMEOUT_MS = 300_000;
@@ -376,6 +380,8 @@ function summarizeToolResult(toolResult?: string): string | null {
   return firstNonPlan;
 }
 
+const NO_THINKING: string[] = [];
+
 export function useLLMChat() {
   const conversations = useChatStore((s) => s.conversations);
   const activeConversationId = useChatStore((s) => s.activeConversationId);
@@ -386,22 +392,25 @@ export function useLLMChat() {
   const renameConversation = useChatStore((s) => s.renameConversation);
   const clearMessages = useChatStore((s) => s.clearMessages);
   const pushMessage = useChatStore((s) => s.pushMessage);
-  const setLoading = useChatStore((s) => s.setLoading);
   const setError = useChatStore((s) => s.setError);
-  const error = useChatStore((s) => s.error);
-  const isLoading = useChatStore((s) => s.isLoading);
-  const streamingResponse = useChatStore((s) => s.streamingResponse);
-  const streamingThinking = useChatStore((s) => s.streamingThinking);
-  const streamingHasThinkTag = useChatStore((s) => s.streamingHasThinkTag);
-  const streamingThinkClosed = useChatStore((s) => s.streamingThinkClosed);
+  const error = useChatStore((s) => (s.activeConversationId ? (s.errors[s.activeConversationId] ?? null) : null));
+  const queuedIds = useChatStore((s) => s.replyQueue);
+  // Where the open chat is in the queue: 0 is being answered, more is waiting, and -1 is neither.
+  const queuePosition = activeConversationId ? queuedIds.indexOf(activeConversationId) : -1;
+  const isLoading = queuePosition !== -1;
+  const isWaiting = queuePosition > 0;
+  // Only the chat being answered shows its text. Other chats get constant values, so they don't redraw for it.
+  const isAnswering = (s: { replyQueue: string[]; activeConversationId: string | null }) =>
+    s.activeConversationId !== null && s.replyQueue[0] === s.activeConversationId;
+  const streamingResponse = useChatStore((s) => (isAnswering(s) ? s.streamingResponse : ""));
+  const streamingThinking = useChatStore((s) => (isAnswering(s) ? s.streamingThinking : NO_THINKING));
+  const streamingHasThinkTag = useChatStore((s) => isAnswering(s) && s.streamingHasThinkTag);
+  const streamingThinkClosed = useChatStore((s) => isAnswering(s) && s.streamingThinkClosed);
   const setStreamingResponse = useChatStore((s) => s.setStreamingResponse);
   const setStreamingThinking = useChatStore((s) => s.setStreamingThinking);
   const setStreamingHasThinkTag = useChatStore((s) => s.setStreamingHasThinkTag);
   const setStreamingThinkClosed = useChatStore((s) => s.setStreamingThinkClosed);
-  const tier = useSettingsStore((s) => s.selectedTier);
-  const tierModelIds = useSettingsStore((s) => s.tierModelIds);
   const setTier = useSettingsStore((s) => s.setSelectedTier);
-  const voiceEnabled = useSettingsStore((s) => s.voiceEnabled);
   const messages = useMemo(
     () => (activeConversationId ? allMessages.filter((m) => m.conversationId === activeConversationId) : []),
     [activeConversationId, allMessages],
@@ -411,15 +420,18 @@ export function useLLMChat() {
     createConversation(seedTitle);
   }, [createConversation]);
 
-  /** Set when the user taps Stop, so a cut-off reply doesn't count toward the review prompt. */
-  const stoppedByUserRef = useRef(false);
-  /** The reply being written, so Stop also works before its first words or if the model is stuck. */
-  const activeReplyRef = useRef<ReturnType<typeof startReply> | null>(null);
+  /** Stops only the open chat's reply, or takes its question out of the queue. */
   const stopGeneration = useCallback(() => {
-    stoppedByUserRef.current = true;
-    if (activeReplyRef.current) activeReplyRef.current.stop();
-    else llmEngine.interrupt();
+    const id = useChatStore.getState().activeConversationId;
+    if (id) replyQueue.stop(id);
   }, []);
+
+  // A deleted chat's reply would only keep the others waiting.
+  useEffect(() => {
+    for (const id of queuedIds) {
+      if (!conversations.some((c) => c.id === id)) replyQueue.stop(id);
+    }
+  }, [conversations, queuedIds]);
 
   const sendMessage = useCallback(
     async (content: string, options?: SendMessageOptions) => {
@@ -427,26 +439,40 @@ export function useLLMChat() {
       // An image on its own still needs a question; ask for a description by default.
       const cleaned = content.trim() || (imageUri ? DEFAULT_IMAGE_PROMPT : "");
       if (!cleaned) return;
-      if (isLoading) {
-        setError("The model is currently generating. Please wait for the current response to finish.");
-        return;
-      }
-      const requestConversationId = activeConversationId ?? createConversation(cleaned);
+      const requestConversationId =
+        useChatStore.getState().activeConversationId ?? createConversation(cleaned);
+      // Already being answered or waiting. Send is Stop then, so this is only for a double tap.
+      if (useChatStore.getState().replyQueue.includes(requestConversationId)) return;
       const userMessage: ChatMessage = imageUri
         ? { ...createMessage("user", cleaned), imageUri }
         : createMessage("user", cleaned);
       pushMessage(userMessage, requestConversationId);
       const memory = rememberedText(cleaned);
       if (memory) saveImportantMemory(memory);
-      setLoading(true);
-      setError(null);
+      setError(requestConversationId, null);
+      // Join only after everything above, which can fail: a place in the queue that's never finished would
+      // block every chat. From `try` on, `finally` always finishes it.
+      const ticket = replyQueue.join(requestConversationId);
+      if (!ticket) return;
+      if (!(await ticket.turn)) {
+        // Stopped while waiting, so there's nothing to clean up.
+        pushMessage(createAssistantMessage("Stopped before the answer started.", null), requestConversationId);
+        return;
+      }
+      // Read now, not when it was sent: the model or voice setting may have changed while this waited.
+      const { selectedTier: tier, tierModelIds, voiceEnabled } = useSettingsStore.getState();
+      /** The reply being written, so Stop also works before its first words or if the model is stuck. */
+      let activeReply: ReturnType<typeof startReply> | null = null;
+      ticket.onStop = () => {
+        if (activeReply) activeReply.stop();
+        else llmEngine.interrupt();
+      };
       setStreamingResponse("");
       setStreamingThinking([]);
       setStreamingHasThinkTag(false);
       setStreamingThinkClosed(false);
       // Only clean replies count toward the review prompt: no error, failed tool, tier fallback or canned fallback copy.
       let replyWasClean = true;
-      stoppedByUserRef.current = false;
       /** Every tool call goes through here, so a failed or timed-out tool always marks the reply as not clean. */
       const runTool = async (tool: Tool, args: Record<string, string>, timeoutMessage: string): Promise<ToolResult> => {
         try {
@@ -912,7 +938,10 @@ export function useLLMChat() {
             ? buildSearchSynthesisMessages(cleaned, toolResult)
             : buildPrompt({
                 tier: activeTier,
-                messages: [...messages, userMessage],
+                // Ends with this question: nothing can be sent in this chat until it's answered.
+                messages: useChatStore
+                  .getState()
+                  .messages.filter((m) => m.conversationId === requestConversationId),
                 contextSnippets,
                 contextLookupEmpty: intent === "context" && contextSnippets.length === 0,
                 toolResult,
@@ -930,7 +959,7 @@ export function useLLMChat() {
         try {
           const runGenerate = async (messagesForGenerate: ChatMessage[]): Promise<ReplyResult> => {
             // Stop was pressed while the model was loading or planning, or between two tries.
-            if (stoppedByUserRef.current) return { text: "", end: "stopped" };
+            if (ticket.stopped) return { text: "", end: "stopped" };
             let rawStreamedSoFar = "";
             const startedAt = Date.now();
             const sendsImage = turnSendsImage(messagesForGenerate);
@@ -959,12 +988,12 @@ export function useLLMChat() {
                 }
               },
             });
-            activeReplyRef.current = run;
+            activeReply = run;
             let ended: ReplyResult;
             try {
               ended = await run.result;
             } finally {
-              if (activeReplyRef.current === run) activeReplyRef.current = null;
+              if (activeReply === run) activeReply = null;
             }
             const result = ended.text;
             if (ended.end !== "done") {
@@ -1150,35 +1179,30 @@ export function useLLMChat() {
         const message = errorValue instanceof Error ? errorValue.message : "Unknown chat error";
         console.error("[OfflineMate] Chat error:", message, errorValue);
         setError(
+          requestConversationId,
           message,
           errorValue instanceof ModelSetupError ? errorValue.tier : null,
           errorValue instanceof ModelSetupError ? errorValue.kind : null,
         );
       } finally {
-        setLoading(false);
+        // Before `finish`, which starts the next chat's turn.
         setStreamingResponse("");
         setStreamingThinking([]);
         setStreamingHasThinkTag(false);
         setStreamingThinkClosed(false);
-        if (replyWasClean && !stoppedByUserRef.current) noteSuccessfulReply(() => useChatStore.getState().isLoading);
+        replyQueue.finish(ticket);
+        if (replyWasClean && !ticket.stopped) noteSuccessfulReply(() => useChatStore.getState().isLoading);
       }
     },
     [
-      messages,
-      activeConversationId,
       createConversation,
       pushMessage,
-      setLoading,
       setError,
       setStreamingResponse,
       setStreamingThinking,
       setStreamingHasThinkTag,
       setStreamingThinkClosed,
       setTier,
-      tier,
-      tierModelIds,
-      voiceEnabled,
-      isLoading,
     ],
   );
 
@@ -1198,6 +1222,7 @@ export function useLLMChat() {
     streamingHasThinkTag,
     streamingThinkClosed,
     isLoading,
+    isWaiting,
     error,
   };
 }

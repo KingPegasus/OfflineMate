@@ -15,20 +15,32 @@ function normalizeConversationTitle(input?: string) {
   return `${trimmed.slice(0, MAX_TITLE_LENGTH - 3).trimEnd()}...`;
 }
 
+/** A problem with a chat's last question, shown only in that chat. */
+export interface ChatError {
+  message: string;
+  /** Tier whose model must be downloaded/fixed in Settings to clear this error, if any. */
+  tier: ModelTier | null;
+  /** What kind of setup problem this is, so Chat can word and style it (see ModelSetupKind). */
+  kind: ModelSetupKind | null;
+}
+
 interface ChatState {
   conversations: ChatConversation[];
   activeConversationId: string | null;
   messages: ChatMessage[];
+  /**
+   * Chats with a question being answered (the first) or waiting (`ReplyQueue`). The streaming text below
+   * belongs to the first, so show it only in that chat.
+   */
+  replyQueue: string[];
   streamingResponse: string;
   streamingThinking: string[];
   streamingHasThinkTag: boolean;
   streamingThinkClosed: boolean;
+  /** True while any chat is being answered, not just the open one. */
   isLoading: boolean;
-  error: string | null;
-  /** Tier whose model must be downloaded/fixed in Settings to clear `error`, if any. */
-  errorTier: ModelTier | null;
-  /** What kind of setup problem `error` is, so Chat can word and style it (see ModelSetupKind). */
-  errorKind: ModelSetupKind | null;
+  /** By conversation id. */
+  errors: Record<string, ChatError>;
   createConversation: (seedTitle?: string) => string;
   selectConversation: (conversationId: string) => void;
   deleteConversation: (conversationId: string) => void;
@@ -41,8 +53,17 @@ interface ChatState {
   setStreamingThinking: (steps: string[]) => void;
   setStreamingHasThinkTag: (value: boolean) => void;
   setStreamingThinkClosed: (value: boolean) => void;
-  setLoading: (value: boolean) => void;
-  setError: (error: string | null, errorTier?: ModelTier | null, errorKind?: ModelSetupKind | null) => void;
+  setReplyQueue: (conversationIds: string[]) => void;
+  setError: (
+    conversationId: string,
+    message: string | null,
+    tier?: ModelTier | null,
+    kind?: ModelSetupKind | null,
+  ) => void;
+}
+
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 }
 
 const secureStorage = {
@@ -57,14 +78,13 @@ export const useChatStore = create<ChatState>()(
       conversations: [],
       activeConversationId: null,
       messages: [],
+      replyQueue: [],
       streamingResponse: "",
       streamingThinking: [],
       streamingHasThinkTag: false,
       streamingThinkClosed: false,
       isLoading: false,
-      error: null,
-      errorTier: null,
-      errorKind: null,
+      errors: {},
       createConversation: (seedTitle) => {
         const now = Date.now();
         const id = `conv-${now}-${Math.random().toString(36).slice(2, 8)}`;
@@ -72,29 +92,13 @@ export const useChatStore = create<ChatState>()(
         set((state) => ({
           conversations: [{ id, title, createdAt: now, updatedAt: now }, ...state.conversations],
           activeConversationId: id,
-          streamingResponse: "",
-          streamingThinking: [],
-          streamingHasThinkTag: false,
-          streamingThinkClosed: false,
-          error: null,
-          errorTier: null,
-          errorKind: null,
         }));
         return id;
       },
       selectConversation: (conversationId) => {
         set((state) => {
           if (!state.conversations.some((it) => it.id === conversationId)) return {};
-          return {
-            activeConversationId: conversationId,
-            streamingResponse: "",
-            streamingThinking: [],
-            streamingHasThinkTag: false,
-            streamingThinkClosed: false,
-            error: null,
-            errorTier: null,
-            errorKind: null,
-          };
+          return { activeConversationId: conversationId };
         });
       },
       deleteConversation: (conversationId) => {
@@ -112,13 +116,7 @@ export const useChatStore = create<ChatState>()(
             conversations: nextConversations,
             messages: nextMessages,
             activeConversationId: nextActive,
-            streamingResponse: "",
-            streamingThinking: [],
-            streamingHasThinkTag: false,
-            streamingThinkClosed: false,
-            error: null,
-            errorTier: null,
-            errorKind: null,
+            errors: withoutKey(state.errors, conversationId),
           };
         });
       },
@@ -198,13 +196,7 @@ export const useChatStore = create<ChatState>()(
             conversations: state.conversations.filter((c) => c.id !== active),
             activeConversationId:
               state.conversations.find((c) => c.id !== active)?.id ?? null,
-            streamingResponse: "",
-            streamingThinking: [],
-            streamingHasThinkTag: false,
-            streamingThinkClosed: false,
-            error: null,
-            errorTier: null,
-            errorKind: null,
+            errors: withoutKey(state.errors, active),
           };
         }),
       clearAllConversations: () => {
@@ -214,21 +206,19 @@ export const useChatStore = create<ChatState>()(
           conversations: [],
           messages: [],
           activeConversationId: null,
-          streamingResponse: "",
-          streamingThinking: [],
-          streamingHasThinkTag: false,
-          streamingThinkClosed: false,
-          error: null,
-          errorTier: null,
-          errorKind: null,
+          errors: {},
         });
       },
       setStreamingResponse: (streamingResponse) => set({ streamingResponse }),
       setStreamingThinking: (streamingThinking) => set({ streamingThinking }),
       setStreamingHasThinkTag: (streamingHasThinkTag) => set({ streamingHasThinkTag }),
       setStreamingThinkClosed: (streamingThinkClosed) => set({ streamingThinkClosed }),
-      setLoading: (isLoading) => set({ isLoading }),
-      setError: (error, errorTier = null, errorKind = null) => set({ error, errorTier, errorKind }),
+      setReplyQueue: (replyQueue) => set({ replyQueue, isLoading: replyQueue.length > 0 }),
+      setError: (conversationId, message, tier = null, kind = null) =>
+        set((state) => {
+          if (message !== null) return { errors: { ...state.errors, [conversationId]: { message, tier, kind } } };
+          return conversationId in state.errors ? { errors: withoutKey(state.errors, conversationId) } : {};
+        }),
     }),
     {
       name: "offlinemate-chat",

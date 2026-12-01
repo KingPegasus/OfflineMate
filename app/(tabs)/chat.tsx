@@ -15,6 +15,7 @@ import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { aiModelsSupported } from "@/ai/ai-support";
 import { StreamingText } from "@/components/StreamingText";
 import { useBreakpoint, useHingeSplit } from "@/hooks/useBreakpoint";
+import { useChatDraft } from "@/hooks/useChatDraft";
 import { useChatScroll } from "@/hooks/useChatScroll";
 import { useLLMChat } from "@/hooks/useLLMChat";
 import { useChatStore } from "@/stores/chat-store";
@@ -57,8 +58,10 @@ export default function ChatScreen() {
   // Wide layouts already leave space for the navigation bar (`edges` below), and the keyboard's height
   // includes it. Counting it twice left a gap above the keyboard.
   const spaceBelow = spaceBelowComposer(isWide ? insets.bottom : 0, tabletopSplit, composerHeight);
-  const [prompt, setPrompt] = useState("");
-  const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
+  const activeConversationId = useChatStore((s) => s.activeConversationId);
+  const { draft, setDraft } = useChatDraft(activeConversationId);
+  const { text: prompt, imageUri: pendingImageUri } = draft;
+  const setPrompt = (text: string) => setDraft({ text });
   // Help tab examples open Chat with ?prompt=…; put the text in the box so the user can send or edit it.
   const { prompt: promptParam, at: promptParamAt } = useLocalSearchParams<{ prompt?: string; at?: string }>();
   useEffect(() => {
@@ -80,11 +83,11 @@ export default function ChatScreen() {
     streamingHasThinkTag,
     streamingThinkClosed,
     isLoading,
+    isWaiting,
     error,
   } = useLLMChat();
-  const activeConversationId = useChatStore((s) => s.activeConversationId);
-  const errorTier = useChatStore((s) => s.errorTier);
-  const errorKind = useChatStore((s) => s.errorKind);
+  const errorTier = error?.tier ?? null;
+  const errorKind = error?.kind ?? null;
   const selectedTier = useSettingsStore((s) => s.selectedTier);
   const selectedModelId = useSettingsStore((s) => s.tierModelIds[selectedTier] ?? null);
   const tierSpec = getTierSpec(selectedTier);
@@ -124,7 +127,7 @@ export default function ChatScreen() {
     if (result.status === "picked") {
       // Replacing an unsent image: its copy is no longer needed.
       if (pendingImageUri) void deleteChatImages([pendingImageUri]);
-      setPendingImageUri(result.image.uri);
+      setDraft({ imageUri: result.image.uri });
     } else if (result.status === "error") {
       Alert.alert("Image not added", result.message);
     }
@@ -132,7 +135,7 @@ export default function ChatScreen() {
 
   const handleRemoveImage = () => {
     if (pendingImageUri) void deleteChatImages([pendingImageUri]);
-    setPendingImageUri(null);
+    setDraft({ imageUri: null });
   };
   const handleNewChat = () => {
     resetLiveThinkingOverride();
@@ -193,7 +196,7 @@ export default function ChatScreen() {
 
   const { scrollRef, scrollProps, overlap, goToEnd } = useChatScroll(
     activeConversationId,
-    [messages.length, streamingResponse.length, streamingThinking.length, isLoading, error ?? ""].join("|"),
+    [messages.length, streamingResponse.length, streamingThinking.length, isLoading, isWaiting, error?.message ?? ""].join("|"),
     messages.length === 0 && !isLoading && !error,
     spaceBelow,
   );
@@ -260,10 +263,15 @@ export default function ChatScreen() {
               }
             />
             {streamingResponse ? <StreamingText text={streamingResponse} /> : null}
+            {isWaiting ? (
+              <Text style={styles.waiting} accessibilityLiveRegion="polite">
+                Another chat is being answered. This one will be answered after it.
+              </Text>
+            ) : null}
             {/* Below the messages: it's about the one just sent. */}
             {error && errorBanner ? (
               <ErrorBanner
-                message={error}
+                message={error.message}
                 title={errorBanner.title}
                 tone={errorBanner.tone}
                 action={
@@ -309,8 +317,7 @@ export default function ChatScreen() {
                 resetLiveThinkingOverride();
                 goToEnd();
                 void sendMessage(prompt.trim(), pendingImageUri ? { imageUri: pendingImageUri } : undefined);
-                setPrompt("");
-                setPendingImageUri(null);
+                setDraft({ text: "", imageUri: null });
               }}
               onStop={() => {
                 resetLiveThinkingOverride();
@@ -322,7 +329,7 @@ export default function ChatScreen() {
               onAttachImage={() => void handleAttachImage()}
               onRemoveImage={handleRemoveImage}
               onVoiceTranscript={(text) => {
-                setPrompt((prev) => (prev ? `${prev} ${text}` : text));
+                setDraft((prev) => ({ text: prev.text ? `${prev.text} ${text}` : text }));
               }}
             />
           </ComposerKeyboardView>
@@ -367,6 +374,7 @@ const styles = StyleSheet.create({
   },
   secondaryBtnText: { color: "#93c5fd", fontWeight: "600", fontSize: 12 },
   messages: { flex: 1 },
+  waiting: { color: "#9ca3af", fontSize: 13, lineHeight: 18, marginBottom: 8 },
   headerActions: { flexDirection: "row", gap: 8, marginRight: 12 },
   headerBtn: {
     flexDirection: "row",
