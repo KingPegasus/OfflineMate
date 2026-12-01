@@ -44,6 +44,28 @@ export function repeatsEarlierReply(reply: string, prompt: ChatMessage[]): boole
   return false;
 }
 
+/**
+ * Asks about saved notes. The note search also handles questions about the chat, such as "Summarize the
+ * story" or "What did I ask?" (`CONTEXT_KEYWORDS`), and those need the history.
+ */
+const ASKS_ABOUT_SAVED_NOTES =
+  /\b(?:did|have|had)\s+i\s+(?:ever\s+)?(?:save|saved|note|noted)\b|\bmy\s+(?:saved\s+)?notes?\b|\bsaved\s+notes?\b/i;
+
+/** Refers to something earlier in the chat: "What else did I save about it?", "And what did I save about bread?" */
+const REFERS_BACK =
+  /^\s*(?:and|but|or|so|then|what about|how about)\b|\b(?:it|its|that|those|these|this|them|they|he|him|his|she|her|hers|one|ones|else|again|another|other|others|more|also|too|same|instead|previous|previously|earlier|before|last|first|second|third|chat|chats|conversation|discussed|talked|told|reply|replies|answer|answers|we|our|above)\b/i;
+
+/**
+ * True for a question about saved notes that makes sense on its own, such as "What did I save about the
+ * dentist?". It's asked without the chat history. The note search doesn't use the history, and with it,
+ * Balanced copied the pattern of earlier replies: after "1 event tomorrow: …" and "Note saved: …", note
+ * answers began "1 event saved: …" (0.14.0) or "1 note saved: …" (testing 0.15.0). Checking the answers
+ * for copied words missed some of these. When in doubt, the history is kept.
+ */
+export function noteQuestionStandsAlone(question: string): boolean {
+  return ASKS_ABOUT_SAVED_NOTES.test(question) && !REFERS_BACK.test(question);
+}
+
 /** The prompt without earlier turns: the system message(s) and the user's latest message. */
 export function withoutHistory(prompt: ChatMessage[]): ChatMessage[] {
   const lastUserIndex = prompt.map((m) => m.role).lastIndexOf("user");

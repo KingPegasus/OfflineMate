@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { repeatsEarlierReply, withoutHistory } from "@/ai/repeat-guard";
+import { noteQuestionStandsAlone, repeatsEarlierReply, withoutHistory } from "@/ai/repeat-guard";
 import type { ChatMessage } from "@/types/assistant";
 
 const SLEEP_TIP =
@@ -41,6 +42,68 @@ describe("repeatsEarlierReply", () => {
   it("accepts the same answer when the same question is asked again", () => {
     const p = [...prompt.slice(0, 3), msg("user", "give me a tip for sleeping better!")];
     expect(repeatsEarlierReply(SLEEP_TIP, p)).toBe(false);
+  });
+});
+
+describe("noteQuestionStandsAlone", () => {
+  it.each([
+    "What did I save about the dentist?",
+    "what did i save about bread",
+    "Did I save a note about the dentist?",
+    "Have I saved anything about the car?",
+    "What do my notes say about Friday?",
+    "Summarize my notes",
+    "Show my saved notes about the trip",
+  ])("is true for a full question about saved notes: %j", (question) => {
+    expect(noteQuestionStandsAlone(question)).toBe(true);
+  });
+
+  it.each([
+    "What else did I save about it?",
+    "Did I save a note about that event?",
+    "What did I save about the first one?",
+    "What other notes did I save about the dentist?",
+    "And what did I save about bread?",
+    "What about my notes on the car?",
+    "Did I also save a note about bread?",
+    "Show my notes again",
+  ])("keeps the history when it refers back: %j", (question) => {
+    expect(noteQuestionStandsAlone(question)).toBe(false);
+  });
+
+  it.each([
+    "Summarize the story",
+    "Summarize our chat about my notes",
+    "What did I ask about tomorrow?",
+    "What did I write about my experience?",
+    "What should I bring?",
+    "When is the meeting?",
+    "Write a short thank-you note to my neighbor",
+    "",
+  ])("keeps the history when it isn't only about saved notes: %j", (question) => {
+    expect(noteQuestionStandsAlone(question)).toBe(false);
+  });
+
+  // The chat where this was found, with LFM 2.5 VL 1.6B on the Pixel emulator.
+  it("leaves nothing to copy in the prompt, but keeps the notes and the question", () => {
+    const asked = "What did I save about the dentist?";
+    const chat = [
+      msg("system", "Context:\nDentist appointment is Friday at 3pm. Bring the insurance card."),
+      msg("user", "What is on my calendar tomorrow?"),
+      msg("assistant", "1 event tomorrow:\n- Team lunch, 1:00 PM – 2:00 PM"),
+      msg("user", "Add a note to pick up bread"),
+      msg("assistant", "Note saved: pick up bread"),
+      msg("user", asked),
+    ];
+    expect(noteQuestionStandsAlone(asked)).toBe(true);
+    expect(withoutHistory(chat)).toEqual([chat[0], chat[5]]);
+  });
+
+  it("is used for note questions in Chat", () => {
+    const hook = readFileSync("src/hooks/useLLMChat.ts", "utf8").replace(/\r\n/g, "\n");
+    expect(hook).toContain(
+      'intent === "context" && noteQuestionStandsAlone(cleaned) ? withoutHistory(fullPrompt) : fullPrompt',
+    );
   });
 });
 
