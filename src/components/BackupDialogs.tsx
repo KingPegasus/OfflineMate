@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
@@ -118,18 +118,34 @@ function Buttons({ cancel, primary, onPrimary, busy, disabled }: { cancel: () =>
 
 /** "Where to keep it?": the cloud apps on this phone, the phone itself, or anywhere else. */
 function PlacePicker({ onPick, onBack, busy }: { onPick: (option: PlaceOption) => void; onBack: () => void; busy: boolean }) {
-  const [options] = useState(availablePlaces);
+  const [options, setOptions] = useState(availablePlaces);
+  // After installing an app from the Play Store, coming back shows it as installed.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") setOptions(availablePlaces());
+    });
+    return () => sub.remove();
+  }, []);
+  const choose = (o: PlaceOption) => {
+    if (o.installed || !o.storePackage) return onPick(o);
+    const pkg = o.storePackage;
+    void Linking.openURL(`market://details?id=${pkg}`).catch(() =>
+      Linking.openURL(`https://play.google.com/store/apps/details?id=${pkg}`).catch(() =>
+        Alert.alert(`Get ${o.label}`, `Install ${o.label} from the Play Store, then come back.`),
+      ),
+    );
+  };
   return (
     <>
       <Text style={styles.title}>Where to keep it?</Text>
       {options.map((o) => (
-        <Pressable key={o.choice} style={styles.placeChoice} onPress={() => onPick(o)} disabled={busy} accessibilityRole="button">
-          <Ionicons name={o.icon} size={22} color="#93c5fd" />
+        <Pressable key={o.choice} style={styles.placeChoice} onPress={() => choose(o)} disabled={busy} accessibilityRole="button">
+          <Ionicons name={o.icon} size={22} color={o.installed ? "#93c5fd" : "#4b5563"} />
           <View style={styles.placeText}>
-            <Text style={styles.choiceLabel}>{o.label}</Text>
+            <Text style={[styles.choiceLabel, !o.installed && styles.choiceDim]}>{o.label}</Text>
             {o.hint ? <Text style={styles.hint}>{o.hint}</Text> : null}
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#6b7280" />
+          <Ionicons name={o.installed ? "chevron-forward" : "download-outline"} size={18} color="#6b7280" />
         </Pressable>
       ))}
       {busy ? <ActivityIndicator color="#93c5fd" /> : null}
@@ -485,6 +501,7 @@ const styles = StyleSheet.create({
   linkText: { color: "#93c5fd", fontWeight: "700" },
   center: { alignSelf: "center" },
   choiceLabel: { color: "#e5e7eb", fontSize: 15, fontWeight: "600" },
+  choiceDim: { color: "#9ca3af" },
   placeChoice: {
     flexDirection: "row",
     alignItems: "center",

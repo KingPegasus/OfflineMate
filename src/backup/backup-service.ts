@@ -328,9 +328,7 @@ const NOT_BACKUP = "This file isn't an OfflineMate backup. Choose the file Offli
 
 export async function pickBackup(): Promise<PickResult> {
   try {
-    // On a new phone the backup is usually in the cloud, so start on Google Drive when it's there.
-    const drive = availablePlaces().find((p) => p.choice === "drive");
-    const uri = await native().chooseBackupFile(drive?.initialUri ?? null);
+    const uri = await native().chooseBackupFile(null);
     if (!uri) return { status: "cancelled" };
     let text: string;
     try {
