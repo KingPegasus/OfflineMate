@@ -2,7 +2,7 @@ import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { getDb, isSqliteVecReady } from "@/db/database";
 import { listAllNotes } from "@/db/notes-repository";
-import { listAllMemories } from "@/context/long-term-memory";
+import { listAllMemories, removeDuplicateMemories } from "@/context/long-term-memory";
 import { indexNoteForRetrieval } from "@/context/context-indexer";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -418,6 +418,13 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
       ]);
     }
   });
+  // A memory said again on this phone has a different id from the one in the backup: keep one of each.
+  let duplicates = 0;
+  try {
+    duplicates = removeDuplicateMemories();
+  } catch {
+    // Not fatal: the extra copy can be deleted in Notes → Memories.
+  }
   // Search finds notes by meaning; indexing runs in the background, like for a new note.
   for (const n of plan.notes) indexNoteForRetrieval(n.id, n.title, n.content);
 
@@ -448,5 +455,6 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
     if (s.voiceEnabled !== undefined) settings.setVoiceEnabled(s.voiceEnabled);
     if (s.showTechnicalDetails !== undefined) settings.setShowTechnicalDetails(s.showTechnicalDetails);
   }
-  return { added: summarize({ ...plan, images: Object.fromEntries(Object.keys(paths).map((k) => [k, ""])) }), turnedOnKeepChats };
+  const added = summarize({ ...plan, images: Object.fromEntries(Object.keys(paths).map((k) => [k, ""])) });
+  return { added: { ...added, memories: Math.max(0, added.memories - duplicates) }, turnedOnKeepChats };
 }

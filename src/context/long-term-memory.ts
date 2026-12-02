@@ -39,6 +39,22 @@ export function listAllMemories() {
   );
 }
 
+/**
+ * Keeps one of each memory (the newest), ignoring case and spacing, like `saveImportantMemory`. Older versions saved
+ * a copy every time something was said again, and a restore can add one, so this runs at startup and after restores.
+ * Returns how many copies were removed.
+ */
+export const REMOVE_DUPLICATE_MEMORIES_SQL = `DELETE FROM conversation_memory WHERE EXISTS (
+  SELECT 1 FROM conversation_memory AS newer
+  WHERE lower(trim(newer.content)) = lower(trim(conversation_memory.content))
+    AND (newer.created_at > conversation_memory.created_at
+      OR (newer.created_at = conversation_memory.created_at AND newer.rowid > conversation_memory.rowid))
+)`;
+
+export function removeDuplicateMemories(): number {
+  return getDb().runSync(REMOVE_DUPLICATE_MEMORIES_SQL).changes;
+}
+
 /** Deletes one memory (Notes tab → Memories). */
 export function deleteImportantMemory(id: string) {
   getDb().runSync("DELETE FROM conversation_memory WHERE id = ?", [id]);

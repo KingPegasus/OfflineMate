@@ -20,6 +20,7 @@ vi.mock("@/db/database", () => ({
       } else if (sql === "DELETE FROM notes") db.notes = [];
       else if (sql === "DELETE FROM conversation_memory") db.memories = [];
       else if (sql.startsWith("DELETE FROM vectors")) db.deletedNoteVectors++;
+      else if (sql.startsWith("DELETE FROM conversation_memory WHERE EXISTS")) return { changes: 0, lastInsertRowId: 0 };
       return { changes: 1, lastInsertRowId: 0 };
     },
     getAllSync: (sql: string) => {
