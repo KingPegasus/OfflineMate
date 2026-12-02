@@ -261,6 +261,21 @@ export async function deleteReminders(
   return `${reply}.${remaining(reminders.length - matches.length)}`;
 }
 
+/** A scheduled reminder with the same words due within a minute of `due`, or null (also when they can't be read). */
+async function sameReminder(text: string, due: number): Promise<ScheduledReminder | null> {
+  try {
+    const words = text.trim().toLowerCase();
+    return (
+      (await upcomingReminders()).find(
+        (r) => r.text.trim().toLowerCase() === words && r.due !== null && Math.abs(r.due - due) < 60000,
+      ) ?? null
+    );
+  } catch (err) {
+    console.warn("[OfflineMate] Couldn't check for the same reminder:", err);
+    return null;
+  }
+}
+
 /** The reminder set last in this run of the app, so "I said 10 am" can move it. */
 let lastReminder: { id: string; text: string; due: Date } | null = null;
 
@@ -359,6 +374,14 @@ export const setReminderTool: Tool = {
     // after a minute on the prompt) and "in 10 minutes" means 10 minutes from asking.
     const waitedSeconds = Math.round((Date.now() - requestedAt) / 1000);
     const remaining = Math.max(1, seconds - waitedSeconds);
+    // The same reminder already set: asking again (a slow reply, a "took too long" that had worked, a plan with the
+    // step twice) set it twice.
+    const same = await sameReminder(text, Date.now() + remaining * 1000);
+    if (same) {
+      lastReminder = { id: same.id, text: same.text, due: new Date(Math.round((same.due ?? 0) / 60000) * 60000) };
+      console.log("[OfflineMate] Reminder already set, not set again:", text);
+      return { ok: true, message: `That reminder is already set. ${confirmation(text, remaining)}` };
+    }
     await scheduleReminder(text, remaining);
     console.log("[OfflineMate] Reminder scheduled in", remaining, "seconds:", text);
     // After the reminder is set, so it exists whatever they choose. If they turn the permission on,

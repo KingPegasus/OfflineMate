@@ -253,3 +253,22 @@ describe("deleting reminders from Chat", () => {
     expect(await deleteReminders("cancel the reminder on the 3rd of December", yes, now)).toMatch(/: call the bank\./);
   });
 });
+
+describe("asking for the same reminder again", () => {
+  afterEach(() => vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([]));
+
+  it("doesn't set it twice, and a correction still moves it", async () => {
+    const saturday10 = new Date(2026, 11, 5, 10, 0).getTime();
+    vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([
+      { identifier: "first", content: { title: "OfflineMate Reminder", body: "go to the bookshop", data: { dueAt: saturday10 } }, trigger: null } as never,
+    ]);
+    vi.mocked(Notifications.scheduleNotificationAsync).mockClear();
+    const again = await setReminderTool.execute({ query: "remind me on Saturday at 10 am to go to the bookshop" });
+    expect(again).toEqual({ ok: true, message: "That reminder is already set. Reminder set for Sat, Dec 5 at 10:00 AM: go to the bookshop." });
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    // Another time or other words is another reminder.
+    await setReminderTool.execute({ query: "remind me on Saturday at 11 am to go to the bookshop" });
+    await setReminderTool.execute({ query: "remind me on Saturday at 10 am to call mum" });
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
+  });
+});

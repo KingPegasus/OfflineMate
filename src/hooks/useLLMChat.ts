@@ -337,6 +337,20 @@ async function assertChatAssetsReady(tier: ModelTier, modelId?: string | null): 
   throw new ModelSetupError(tier, notDownloadedMessage(tier), "not-downloaded");
 }
 
+/**
+ * What to say when a tool takes too long. The tool keeps going, so a reminder or event can still be added: asking again
+ * then added it twice. Both now skip one that's already there, so asking again is safe.
+ */
+function toolTimeoutMessage(toolName: string): string {
+  if (toolName === "reminders.set") {
+    return 'Setting the reminder took too long, but it may have been set. To check, ask "What reminders do I have?" Asking again won\'t set it twice.';
+  }
+  if (toolName === "calendar.createEvent") {
+    return "Adding the event took too long, but it may have been added. Check your calendar. Asking again won't add it twice.";
+  }
+  return `${toolTitle(toolName)} took too long. Please try a simpler request.`;
+}
+
 /** Asks before deleting more than one reminder: they can't be brought back. */
 function confirmDeleteReminders(count: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -603,7 +617,7 @@ export function useLLMChat() {
             .getState()
             .messages.filter((m) => m.conversationId === requestConversationId && m.id !== userMessage.id);
           const previous = earlier[earlier.length - 1];
-          if (previous?.role === "assistant" && /^(?:Changed\. |It's already set for that time\. )?Reminder set\b/.test(previous.content)) {
+          if (previous?.role === "assistant" && /^(?:Changed\. |It's already set for that time\. |That reminder is already set\. )?Reminder set\b/.test(previous.content)) {
             const changed = await changeLastReminder(cleaned);
             if (changed) {
               setStreamingResponse(changed);
@@ -1002,7 +1016,7 @@ export function useLLMChat() {
               console.log("[OfflineMate] Tool execute:", correlationId, toolName);
               let result;
               try {
-                result = await runTool(tool, filtered, `${toolTitle(tool.name)} took too long. Please try a simpler request.`);
+                result = await runTool(tool, filtered, toolTimeoutMessage(tool.name));
               } catch (err) {
                 const msg = err instanceof Error ? err.message : "Tool execution failed.";
                 console.warn("[OfflineMate] Tool failed:", correlationId, toolName, msg);

@@ -47,6 +47,37 @@ export function describeCreatedEvent(title: string, start: Date, end: Date, now:
 }
 
 /**
+ * An event with the same title starting within a minute of `start` in one of these calendars, or null. Asking again
+ * (a reply that was slow, a "took too long" that had worked, a plan with the step twice) added the event twice.
+ */
+export async function findSameEvent(
+  calendarIds: string[],
+  title: string,
+  start: Date,
+): Promise<{ id: string; end: Date } | null> {
+  const name = title.trim().toLowerCase();
+  // On Android, expo-calendar only returns events that start and end inside the range, so it runs 2 days on: a
+  // one-minute range missed every event, and the duplicate was added (`docs/PLATFORM_ISSUES.md`).
+  const events = await Calendar.getEventsAsync(
+    calendarIds,
+    new Date(start.getTime() - 60000),
+    new Date(start.getTime() + 2 * 24 * 3600000),
+  );
+  const same = events.find(
+    (e) =>
+      (e.title ?? "").trim().toLowerCase() === name &&
+      Math.abs(new Date(e.startDate).getTime() - start.getTime()) < 60000,
+  );
+  return same ? { id: same.id, end: new Date(same.endDate) } : null;
+}
+
+/** The reply when the event is already there: says so, and that nothing was added. */
+export function describeExistingEvent(title: string, start: Date, end: Date, now: Date = new Date()): string {
+  const day = describeDateRange({ start, end: start }, now);
+  return `"${title}" is already in your calendar ${day}, ${timeOf(start)} – ${timeOf(end)}, so it wasn't added again.`;
+}
+
+/**
  * "Dentist appointment, 3:00 PM – 4:00 PM" (the day too when the range spans several days), with
  * " · Google Meet" when the event has a meeting link (its Join button sits under the reply).
  */
@@ -313,6 +344,15 @@ export const createCalendarTool: Tool = {
     const notes = params.notes?.trim();
 
     try {
+      const existing = await findSameEvent([calendar.id], title || "Event", start).catch((err: unknown) => {
+        // Can't tell: add it, as before.
+        console.warn("[OfflineMate] Couldn't check for the same event:", err);
+        return null;
+      });
+      if (existing) {
+        console.log("[OfflineMate] Event already in the calendar, not added again");
+        return { ok: true, message: describeExistingEvent(title || "Event", start, existing.end), payload: { eventId: existing.id } };
+      }
       const id = await Calendar.createEventAsync(calendar.id, {
         title: title || "Event",
         startDate: start,
