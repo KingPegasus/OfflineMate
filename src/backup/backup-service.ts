@@ -258,6 +258,22 @@ export interface BackupRun {
 
 let running: Promise<BackupRun> | null = null;
 
+/** Saved chats load asynchronously. Waits for them (up to `ms`), so a backup never replaces the files with no chats. */
+function chatsLoaded(ms = 10_000): Promise<boolean> {
+  if (useChatStore.persist.hasHydrated()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      unsubscribe();
+      resolve(useChatStore.persist.hasHydrated());
+    }, ms);
+    const unsubscribe = useChatStore.persist.onFinishHydration(() => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(true);
+    });
+  });
+}
+
 /** Writes a new copy to every place. The result is returned, not kept: nothing watches the files afterwards. */
 export function backUpNow(): Promise<BackupRun> {
   if (running) return running;
@@ -268,6 +284,7 @@ export function backUpNow(): Promise<BackupRun> {
     if (!backup || !backupFiles) return run;
     const key = backup.encrypted ? await loadKey() : null;
     if (backup.encrypted && !key) return { ...run, failed: backup.places.map(placeName), missingPassword: true };
+    if (backup.includeChats && !(await chatsLoaded())) return { ...run, failed: backup.places.map(placeName) };
     let text: string;
     try {
       text = (await backupText(backup, key)).text;
@@ -300,8 +317,6 @@ export function backUpNow(): Promise<BackupRun> {
 export async function runWeeklyBackupIfDue(now = Date.now()) {
   const backup = useBackupStore.getState().backup;
   if (!backup?.weekly || !autoBackupDue(backup.lastBackupAt, now)) return;
-  // Saved chats load asynchronously: backing up before then would replace the files with copies without them.
-  if (backup.includeChats && !useChatStore.persist.hasHydrated()) return;
   await backUpNow();
 }
 
@@ -321,7 +336,10 @@ export async function pickBackup(): Promise<PickResult> {
     let text: string;
     try {
       text = await native().readText(uri, MAX_BACKUP_BYTES);
-    } catch {
+    } catch (e) {
+      if ((e as { code?: string })?.code === "TOO_BIG_FOR_MEMORY") {
+        return { status: "failed", message: "This backup is too big to open with the memory free now. Close other apps, then try again." };
+      }
       return { status: "failed", message: "That file couldn't be opened. If it's in Google Drive, check you're online, then try again." };
     }
     const parsed = parseBackup(text);
@@ -378,7 +396,8 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
   const chats = useChatStore.getState();
   if (mode === "replace") {
     clearNotesAndMemories();
-    chats.clearAllConversations();
+    // Wait for the old photos to go: a restored photo can have the same name, and deleting it late would lose it.
+    await chats.clearAllConversations();
   }
   const existing = {
     noteIds: new Set(db.getAllSync<{ id: string }>("SELECT id FROM notes").map((r) => r.id)),
@@ -386,6 +405,10 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
     conversationIds: new Set(useChatStore.getState().conversations.map((c) => c.id)),
   };
   const plan = planRestore(content, mode, existing);
+  // Memories are kept once per text (see removeDuplicateMemories), so count only text that's new to this phone.
+  const norm = (t: string) => t.trim().toLowerCase();
+  const knownMemories = new Set(db.getAllSync<{ content: string }>("SELECT content FROM conversation_memory").map((r) => norm(r.content)));
+  const newMemories = new Set(plan.memories.map((m) => norm(m.content)).filter((t) => !knownMemories.has(t))).size;
 
   db.withTransactionSync(() => {
     for (const n of plan.notes) {
@@ -405,9 +428,8 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
     }
   });
   // A memory said again on this phone has a different id from the one in the backup: keep one of each.
-  let duplicates = 0;
   try {
-    duplicates = removeDuplicateMemories();
+    removeDuplicateMemories();
   } catch {
     // Not fatal: the extra copy can be deleted in Notes → Memories.
   }
@@ -442,5 +464,5 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
     if (s.showTechnicalDetails !== undefined) settings.setShowTechnicalDetails(s.showTechnicalDetails);
   }
   const added = summarize({ ...plan, images: Object.fromEntries(Object.keys(paths).map((k) => [k, ""])) });
-  return { added: { ...added, memories: Math.max(0, added.memories - duplicates) }, turnedOnKeepChats };
+  return { added: { ...added, memories: newMemories }, turnedOnKeepChats };
 }

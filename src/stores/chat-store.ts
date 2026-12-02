@@ -49,7 +49,8 @@ interface ChatState {
   pushMessage: (message: ChatMessage, conversationId?: string) => void;
   clearMessages: () => void;
   /** Delete every chat (Settings "Delete data", and turning off chat history). */
-  clearAllConversations: () => void;
+  /** Returns when the chat photos are deleted too (a restore waits for that before saving its own). */
+  clearAllConversations: () => Promise<void>;
   /** Adds chats from a backup. Chats with an id that's already here are skipped. */
   addConversations: (conversations: ChatConversation[], messages: ChatMessage[]) => void;
   setStreamingResponse: (text: string) => void;
@@ -210,13 +211,14 @@ export const useChatStore = create<ChatState>()(
         }),
       clearAllConversations: () => {
         // Only photos in chats: one attached in the message box but not sent yet must survive.
-        void deleteChatImages(get().messages.map((m) => m.imageUri));
+        const deleting = deleteChatImages(get().messages.map((m) => m.imageUri));
         set({
           conversations: [],
           messages: [],
           activeConversationId: null,
           errors: {},
         });
+        return deleting;
       },
       addConversations: (conversations, messages) =>
         set((state) => {

@@ -23,6 +23,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | **Target SDK:** read the Contacts policy before moving to API 37 | [Contacts](#contacts-policy-from-api-37) |
 | **32-bit phones:** 0.14.0 includes 32-bit on purpose, so those phones can get its message. **0.15.0 is set to build 64-bit only** ([KingPegasus/OfflineMate#30](https://github.com/KingPegasus/OfflineMate/issues/30)). **Don't release it until 0.14.0 is available to everyone and people have had time to update.** Check which phone types (ABIs) the final app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
 | **Web search:** check that results still have descriptions and real web addresses | [DuckDuckGo's results page](#duckduckgos-results-page-can-change) |
+| **Backups:** on a real phone, back up to Google Drive and Dropbox, then restore; check OneDrive appears once signed in | [Backups and Android's Save screen](#backups-and-androids-save-screen) |
 | **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
 | **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
 
@@ -353,6 +354,15 @@ If a field has a character limit, keep the first sentences.
 | `@fugood/react-native-audio-pcm-stream` 1.1.4 | A patch gives each recording its own recorder ([crash 2](./CRASHES.md#2-voice-recorder-released-twice)) | Check that the new version has the fix, or update the patch |
 | `react-native-keyboard-controller` 1.22.7 | A patch removes the old `package` name from its Android manifest and renames two method parameters to match Android's | Check whether the patch is still needed |
 | OpenMP in `react-native-executorch` | `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` ([crash 3](./CRASHES.md#3-openmp-stopped-the-app-on-a-chromebook)) | Keep it until a Chromebook works without it. Emulators don't have this crash |
+
+## Backups and Android's Save screen
+
+Checked 2026-12-02 on Android 16 (Pixel emulator) and a Samsung S23 Ultra.
+
+- **Apps can't open the Save screen straight on a cloud service.** `DocumentsContract.EXTRA_INITIAL_URI` accepts a provider's root, but root ids differ per phone and per account: Google Drive was `1` on an emulator with one account and `3`, `4` and `6` on a phone with three. Only the system's file screen can read them, because document providers are protected by `MANAGE_DOCUMENTS`. A wrong root silently opens Downloads. So "Where to keep it?" has one **Cloud** choice that says to tap ☰ and pick the account, and the screen remembers the last place used ([Open files using the Storage Access Framework](https://developer.android.com/training/data-storage/shared/documents-files)).
+- **How services appear there:** each Google account's Drive is listed with its email; Dropbox is listed by the account's name (such as "Personal"); **OneDrive only appears after it's opened and signed in**.
+- **Writing again later:** the app keeps permission with `takePersistableUriPermission`. Some apps don't accept the `"wt"` (write and empty) mode, so the module falls back to `"w"` and cuts the file to the new length where it can (`modules/backup-files`).
+- **Next check:** before each release, on a real phone, back up to Google Drive and Dropbox and restore from them, and check OneDrive once it's signed in. Re-check whether a future Android version lets apps open a chosen cloud service directly.
 
 ## Google Play warnings
 

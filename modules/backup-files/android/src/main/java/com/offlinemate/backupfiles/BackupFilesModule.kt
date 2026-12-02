@@ -1,6 +1,7 @@
 package com.offlinemate.backupfiles
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -12,6 +13,7 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.FileOutputStream
 import java.security.SecureRandom
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
@@ -92,16 +94,37 @@ class BackupFilesModule : Module() {
     AsyncFunction("writeText") { uri: String, text: String ->
       val target = Uri.parse(uri)
       val resolver = context.contentResolver
-      // "wt" empties the file first. A few apps only accept "w", which Google Drive also treats as a new version.
-      val stream = try {
-        resolver.openOutputStream(target, "wt")
+      val bytes = text.toByteArray(Charsets.UTF_8)
+      // "wt" empties the file first. Some apps only accept "w", which may leave the end of a longer old backup
+      // behind; so the file is cut to the new length afterwards, where the app allows it (a stream that's
+      // uploaded as a whole, as cloud apps often give, starts empty anyway).
+      val pfd = try {
+        resolver.openFileDescriptor(target, "wt")
       } catch (_: Exception) {
-        resolver.openOutputStream(target, "w")
-      } ?: throw FileException("Couldn't open the backup file for writing.")
-      stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        null
+      } ?: resolver.openFileDescriptor(target, "w") ?: throw FileException("Couldn't open the backup file for writing.")
+      pfd.use {
+        FileOutputStream(it.fileDescriptor).use { out ->
+          out.write(bytes)
+          out.flush()
+          try {
+            out.channel.truncate(bytes.size.toLong())
+          } catch (_: Exception) {
+          }
+        }
+      }
+      // Return nothing: the last expression above is a FileChannel, which can't be sent back to JavaScript.
+      Unit
     }
 
     AsyncFunction("readText") { uri: String, maxBytes: Int ->
+      // The text is held several times while it's read and parsed, so refuse a file that would need more than about
+      // a quarter of the memory free now, instead of letting Android close the app.
+      val size = fileSize(Uri.parse(uri))
+      val memory = ActivityManager.MemoryInfo().also {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
+      }
+      if (size != null && size * 4 > memory.availMem) throw TooBigException()
       val stream = context.contentResolver.openInputStream(Uri.parse(uri))
         ?: throw FileException("Couldn't open the backup file.")
       stream.use { input ->
@@ -207,6 +230,17 @@ class BackupFilesModule : Module() {
     }
     return out.toByteArray()
   }
+
+  private fun fileSize(uri: Uri): Long? =
+    try {
+      context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+        if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+      }
+    } catch (_: Exception) {
+      null
+    }
+
+  private class TooBigException : CodedException("TOO_BIG_FOR_MEMORY", "This backup is too big for this phone's free memory.", null)
 
   private class FileException(message: String) : CodedException("ERR_BACKUP_FILE", message, null)
 

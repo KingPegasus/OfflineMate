@@ -43,11 +43,15 @@ vi.mock("@/utils/chat-images", () => ({
     if (data === undefined) throw new Error("missing");
     return data;
   },
+  // Like the real ones: an existing photo isn't written again, and deleting finishes a little later.
   writeChatImageBase64: async (name: string, data: string) => {
-    photos.set(name, data);
+    if (!photos.has(name)) photos.set(name, data);
     return `file:///docs/chat-images/${name}`;
   },
-  deleteChatImages: async () => {},
+  deleteChatImages: async (uris: (string | undefined)[]) => {
+    await new Promise((r) => setTimeout(r, 5));
+    for (const uri of uris) if (uri) photos.delete(uri.slice("file:///docs/chat-images/".length));
+  },
   pruneUnreferencedChatImages: async () => 0,
 }));
 
@@ -198,6 +202,24 @@ describe("restoring on a phone that already has things", () => {
     expect((await restoreBackup(opened.content, "add")).added).toEqual({ notes: 1, memories: 0, chats: 0, photos: 0 });
     expect(db.notes.map((n) => n.id).sort()).toEqual(["note-1", "note-2", "note-3"]);
     expect((await restoreBackup(opened.content, "add")).added).toEqual({ notes: 0, memories: 0, chats: 0, photos: 0 });
+  });
+
+  it("Replace on the same phone keeps the photos it restores", async () => {
+    const { picked } = await saveAndPick(null);
+    const opened = await unlockBackup(picked.envelope, null);
+    if (!opened.ok) throw new Error("no");
+    await restoreBackup(opened.content, "replace");
+    await new Promise((r) => setTimeout(r, 20)); // any late deletion has happened by now
+    expect(photos.get("img-1-a.jpg")).toBe("/9j/PHOTO");
+    expect(useChatStore.getState().messages.find((m) => m.id === "m1")?.imageUri).toBe("file:///docs/chat-images/img-1-a.jpg");
+  });
+
+  it("counts restored memories by text that's new to the phone", async () => {
+    const { picked } = await saveAndPick(null);
+    db.memories = [{ id: "mem-other-id", content: "My locker code is 42 ", created_at: 9 }];
+    const opened = await unlockBackup(picked.envelope, null);
+    if (!opened.ok) throw new Error("no");
+    expect((await restoreBackup(opened.content, "add")).added.memories).toBe(0);
   });
 
   it("Replace deletes notes, memories and chats first, and restores settings", async () => {

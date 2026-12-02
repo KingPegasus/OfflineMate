@@ -73,6 +73,9 @@ All notable changes to this project are documented in this file.
 ### Removed
 - The `audit-ci` exception for `picomatch` (GHSA-fc5q-39xc-vjpf). The security check passes without it.
 
+### Fixed (backup review)
+- "Replace everything" could delete restored chat photos that had the same name as old ones; it now waits for the old photos to be deleted first. A backup written with the fallback `"w"` mode is now cut to its new length, so a shorter backup can't leave the end of an older one behind. **Back up now** waits for saved chats to load, like weekly backups, so it can't save a copy without them. The "Added …" count after a restore counts only memories that are new to the phone. A backup too big for the phone's free memory is refused with a message instead of the app closing. The Save screen's limits are recorded in `docs/PLATFORM_ISSUES.md`.
+
 ### Known issues
 - **Don't release this version until 0.14.0 is available to everyone and people have had time to update.** We suggest 2–3 weeks, but that isn't a Google rule. We expect people on 32-bit phones to stop getting updates, so anyone there who doesn't have 0.14.0 could miss its explanation. Google's pages don't confirm what happens to them. Before publishing, also check the final `.aab`, compare supported devices in Play Console with 0.14.0, and finish the other checks in [KingPegasus/OfflineMate#30](https://github.com/KingPegasus/OfflineMate/issues/30).
 - Not checked yet: these changes on a real phone, tablet, foldable, iPhone or iPad. They've only been tested on emulators and simulators, and not all of them on each one. The Play and website images haven't been compared with this version either ("Play Listing Rule" in `AGENTS.md`).
