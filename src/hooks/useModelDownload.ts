@@ -5,6 +5,10 @@ import { getDownloadedModels } from "@/ai/downloaded-models";
 import { checkDownloadPreflight, DownloadCancelledError, type AssetToDownload } from "@/ai/model-manager";
 import { currentAssistantChoice } from "@/hooks/useDeleteModel";
 import { downloadFailureMessage, formatBytes, notEnoughSpaceMessage } from "@/utils/download-format";
+import { getDeviceRamGb } from "@/utils/device-profiler";
+import { checkModelDownload, mayDownload } from "@/utils/ram-rules";
+import type { ModelSpec } from "@/ai/model-registry";
+import type { ModelTier } from "@/types/assistant";
 
 /** Above this, a download on mobile data asks first (model files are hundreds of MB to several GB). */
 const MOBILE_DATA_CONFIRM_BYTES = 50 * 1024 * 1024;
@@ -42,6 +46,8 @@ export function useModelDownload() {
         replacing?: AssetToDownload[];
         /** Opens the downloaded models; offered when there isn't enough space and some can be deleted. */
         onFreeUpSpace?: () => void;
+        /** The size and chat model being downloaded, to check the phone has enough RAM (`ram-rules.ts`). */
+        ram?: { tier: ModelTier; model: ModelSpec };
       },
     ): Promise<DownloadOutcome> => {
       if (busy.current) return "declined";
@@ -51,6 +57,18 @@ export function useModelDownload() {
       }
       busy.current = true;
       try {
+        if (options?.ram) {
+          const ram = await getDeviceRamGb().catch(() => null);
+          const allowed = await mayDownload(
+            checkModelDownload(options.ram.tier, options.ram.model, ram),
+            (options.replacing?.length ?? 0) > 0,
+            {
+              alert: (title, message) => Alert.alert(title, message),
+              confirm: (title, message) => confirm(title, message, "Download anyway", "Not now"),
+            },
+          );
+          if (!allowed) return "declined";
+        }
         // Each pass is one try; offline and failed downloads offer Try again, which loops.
         for (;;) {
           const outcome = await attempt();

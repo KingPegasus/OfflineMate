@@ -39,6 +39,7 @@ import type { ModelTier } from "@/types/assistant";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { DIALOG_MAX_WIDTH, READABLE_MAX_WIDTH } from "@/utils/layout";
 import { getDeviceRamGb } from "@/utils/device-profiler";
+import { checkModelDownload, tierInUseWarning, tierNeedsLabel, tierTooBig } from "@/utils/ram-rules";
 import { describePhoneRam } from "@/utils/tier-recommendation";
 
 function safeMemoryCount(): number {
@@ -389,7 +390,7 @@ export default function SettingsScreen() {
     setPickedModelId(modelId);
   };
 
-  const handleDownloadModalModel = async (redownload = false) => {
+  const handleDownloadModalModel = async (redownload = false, ramChecked = false) => {
     if ((modalSelectedReady && !redownload) || isDownloadingSelected) return;
     const tier = modalTier;
     const model = modalActiveModel;
@@ -409,7 +410,11 @@ export default function SettingsScreen() {
       },
       // A re-download fetches the chat files again beside the old ones, so the storage and mobile-data
       // checks count them.
-      { replacing: redownload ? getTierChatAssets(tier, modelId) : [], onFreeUpSpace: openDownloadedModels },
+      {
+        replacing: redownload ? getTierChatAssets(tier, modelId) : [],
+        onFreeUpSpace: openDownloadedModels,
+        ram: ramChecked ? undefined : { tier, model },
+      },
     );
     await refreshReadinessForTier(tier);
     await refreshDownloadedModels();
@@ -425,17 +430,27 @@ export default function SettingsScreen() {
     }
   };
 
-  /** Asks before a download starts: what it is, how big, and that nothing changes until it's done. */
+  /**
+   * Asks before a download starts: what it is, how big, and that nothing changes until it's done. The RAM
+   * check comes first, so nobody agrees to a big download and is then told it won't run.
+   */
   const confirmDownload = () => {
+    const ram = checkModelDownload(modalTier, modalActiveModel, phoneRamGb);
+    if (ram.kind === "blocked") {
+      Alert.alert(ram.title, ram.message);
+      return;
+    }
     const size = formatBytes(
       modalBytesLeft ?? (modalActiveModel.estimatedSizeMb + getTierVoiceDownloadMb(modalTier)) * 1024 * 1024,
     );
+    const about = `${modelDisplayName(modalActiveModel)} is about ${size}, including voice typing. Your current assistant stays in use until the download finishes. Wi-Fi works best.`;
     Alert.alert(
-      `Download ${modalTierSpec.label}?`,
-      `${modelDisplayName(modalActiveModel)} is about ${size}, including voice typing. Your current assistant stays in use until the download finishes. Wi-Fi works best.`,
+      ram.kind === "warn" ? ram.title : `Download ${modalTierSpec.label}?`,
+      ram.kind === "warn" ? `${ram.message}\n\n${about}` : about,
       [
         { text: "Not now", style: "cancel" },
-        { text: "Download", onPress: () => void handleDownloadModalModel() },
+        // Already checked here, so the download doesn't ask again.
+        { text: ram.kind === "warn" ? "Download anyway" : "Download", onPress: () => void handleDownloadModalModel(false, true) },
       ],
     );
   };
@@ -565,7 +580,11 @@ export default function SettingsScreen() {
               >
                 <Text style={styles.itemTitle}>{tier.label}</Text>
                 <Text style={styles.itemSubtitle}>{tier.ramLabel}</Text>
-                {inUse ? <Text style={styles.inUseTag}>In use</Text> : null}
+                {inUse ? (
+                  <Text style={styles.inUseTag}>In use</Text>
+                ) : tierTooBig(tier.key, phoneRamGb) ? (
+                  <Text style={styles.tooBigTag}>{tierNeedsLabel(tier.key)}</Text>
+                ) : null}
               </Pressable>
             );
           })}
@@ -574,6 +593,9 @@ export default function SettingsScreen() {
           {tierSpec.summary} Uses {modelDisplayName(activeModel)}
           {activeModel.id === tierSpec.primary.id ? " (recommended)." : " (your choice)."}
         </Text>
+        {tierInUseWarning(selectedTier, phoneRamGb) ? (
+          <Text style={styles.ramWarning}>{tierInUseWarning(selectedTier, phoneRamGb)}</Text>
+        ) : null}
         </>
         ) : null}
 
@@ -861,6 +883,8 @@ const styles = StyleSheet.create({
   settingRowLast: { borderBottomWidth: 0 },
   settingLabel: { flex: 1 },
   infoButton: { padding: 2 },
+  tooBigTag: { color: "#fcd34d", fontSize: 11, fontWeight: "700", marginTop: 4, textAlign: "center" },
+  ramWarning: { color: "#fcd34d", fontSize: 13, lineHeight: 18, marginTop: 6 },
   // React Native puts switches at the top of the row by default.
   switch: { alignSelf: "center" },
   disabledLink: { color: "#64748b" },
