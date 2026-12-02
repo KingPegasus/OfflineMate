@@ -1,4 +1,5 @@
 import { createDuckDuckGoProvider } from "@/tools/providers/duckduckgo-provider";
+import { webResultLinks } from "@/tools/web-results";
 import { buildLocalDateTimeAnswer } from "@/utils/local-datetime";
 
 const provider = createDuckDuckGoProvider();
@@ -87,6 +88,7 @@ export async function runWebSearchPipeline(params: Record<string, string>) {
     return {
       ok: true as const,
       message: summary,
+      links: webResultLinks((result.results ?? []).slice(0, 4)),
       payload: { query, hasAbstract: !!result.abstract, resultCount: result.results?.length ?? 0 },
     };
   } catch (e) {

@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { MarkdownText } from "@/components/MarkdownText";
 import { meetingServiceFor } from "@/tools/meeting-link";
+import { isSafeWebUrl } from "@/tools/web-results";
 import type { IncompleteReason, MessageLink } from "@/types/assistant";
 import { formatTokPerSec, hasMeasuredTokPerSec } from "@/utils/tok-per-sec";
 
@@ -15,7 +16,7 @@ interface Props {
   tokensPerSecond?: number | null;
   /** User messages: gallery image sent with the prompt. */
   imageUri?: string;
-  /** Assistant replies: buttons such as "Join Google Meet" (meeting links only). */
+  /** Assistant replies: buttons such as "Join Google Meet" or "Open bbc.co.uk". */
   links?: MessageLink[];
   /** Assistant replies that ended early: shows why under the text. */
   incomplete?: IncompleteReason;
@@ -28,13 +29,21 @@ const INCOMPLETE_NOTES: Record<IncompleteReason, string> = {
   "cut-off": "The assistant stopped before finishing, so this reply isn't complete. Ask again to get a full answer.",
 };
 
-/** Opens a meeting link in its app (Zoom, Teams, Meet) or the browser. Checked again here: messages are stored. */
-async function openMeetingLink(url: string) {
-  if (!meetingServiceFor(url)) return;
+/** Meetings on known services, and secure pages from a web search. */
+function canOpen(link: MessageLink): boolean {
+  return link.kind === "web" ? isSafeWebUrl(link.url) : meetingServiceFor(link.url) !== null;
+}
+
+/** Opens a meeting in its app (Zoom, Teams, Meet) or the browser, or a web page. Checked again here: messages are stored. */
+async function openLink(link: MessageLink) {
+  if (!canOpen(link)) return;
   try {
-    await Linking.openURL(url);
+    await Linking.openURL(link.url);
   } catch {
-    Alert.alert("Couldn't open the meeting", "Long-press the button to copy the link instead.");
+    Alert.alert(
+      link.kind === "web" ? "Couldn't open the page" : "Couldn't open the meeting",
+      "Long-press the button to copy the link instead.",
+    );
   }
 }
 
@@ -106,21 +115,21 @@ export const ChatBubble = memo(function ChatBubble({
         {isAssistant && links?.length ? (
           <View style={styles.links}>
             {links
-              .filter((l) => meetingServiceFor(l.url))
+              .filter(canOpen)
               .map((l) => (
                 <TouchableOpacity
                   key={l.url}
                   style={styles.linkBtn}
-                  onPress={() => void openMeetingLink(l.url)}
+                  onPress={() => void openLink(l)}
                   onLongPress={() => {
                     void Clipboard.setStringAsync(l.url);
                     Alert.alert("Link copied", l.url);
                   }}
                   accessibilityRole="link"
                   accessibilityLabel={l.label}
-                  accessibilityHint="Opens the meeting. Long-press to copy the link."
+                  accessibilityHint={`Opens the ${l.kind === "web" ? "page in your browser" : "meeting"}. Long-press to copy the link.`}
                 >
-                  <Ionicons name="videocam-outline" size={18} color="#f9fafb" />
+                  <Ionicons name={l.kind === "web" ? "open-outline" : "videocam-outline"} size={18} color="#f9fafb" />
                   <Text style={styles.linkText} numberOfLines={1}>
                     {l.label}
                   </Text>

@@ -1,6 +1,6 @@
 # OfflineMate Privacy Policy
 
-**Effective date:** November 29, 2026 (app version 0.14.0)  
+**Effective date:** December 2, 2026 (app version 0.15.0)  
 
 **Applies to:** the OfflineMate mobile application for **Android** (package identifier `com.offlinemate.app`), distributed by the project maintainers (“we”, “us”). The source code also builds for iOS, but **no iOS version is distributed yet**; if one is released, this policy covers it in the same way.
 
@@ -40,7 +40,7 @@ This processing is performed **on the device** to provide the assistant. Voice i
 When the device is online, the app contacts these services. All connections use HTTPS (encrypted in transit).
 
 - **Model downloads (Hugging Face).** Setup and the model picker download AI models, tokenizers and speech models from Hugging Face (`src/ai/model-manager.ts`, `src/ai/model-registry.ts`). No personal content is sent; like any download, the host receives standard technical data such as your IP address, user agent and request time.
-- **Web search (DuckDuckGo).** When a message asks to search or for current information (for example “search for…”, “look up…”, “latest news on…”, “what’s the current…”, “is it true that…”), the app sends a search query to DuckDuckGo (`src/tools/providers/duckduckgo-provider.ts`). **The query can be the whole message you typed.** DuckDuckGo also receives your IP address.
+- **Web search (DuckDuckGo).** When a message asks to search or for current information (for example “search for…”, “look up…”, “latest news on…”, “what’s the current…”, “is it true that…”), the app sends a search query to DuckDuckGo (`src/tools/providers/duckduckgo-provider.ts`). **The query can be the whole message you typed.** DuckDuckGo also receives your IP address. Replies can have buttons for the pages that were found (`src/tools/web-results.ts`). The app doesn't open or load these pages itself. **If you tap a button, the page opens outside OfflineMate, usually in your browser.** That website then handles your visit under its own policy, and receives your IP address.
 - **Weather (Open-Meteo).** When you ask about the weather, the app sends **only the place name** you asked about to Open-Meteo’s geocoding service to find it, then that place’s coordinates to its forecast service (`src/tools/weather.ts`). The app **never reads your device’s location**, but the place you ask about may be where you are, so it can reveal your **approximate location**. Open-Meteo also receives your IP address.
 - **Ratings (Google Play).** After a few good replies the app may show Google Play’s rating prompt. Google runs that prompt; the app does not see whether or how you rated it.
 - **Text-to-speech.** Spoken replies (off by default) use your phone’s built-in voices. Depending on your device and voice settings, the voice provider may process the text online under its own policy.

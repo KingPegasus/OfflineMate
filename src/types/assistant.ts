@@ -24,10 +24,14 @@ export interface ChatMessage {
  */
 export type IncompleteReason = "stopped" | "repeating" | "cut-off";
 
-/** A button under a chat reply that opens a link (only meeting links on known services, see meeting-link.ts). */
+/**
+ * A button under a chat reply that opens a link: a meeting on a known service (meeting-link.ts), or with
+ * `kind: "web"`, a page from a web search (web-results.ts).
+ */
 export interface MessageLink {
   label: string;
   url: string;
+  kind?: "web";
 }
 
 export interface ChatConversation {

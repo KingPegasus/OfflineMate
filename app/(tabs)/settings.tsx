@@ -61,7 +61,7 @@ const SETTING_INFO = {
   },
   webSearch: {
     title: "Web search and weather",
-    body: "When on, questions that need current information are looked up online. Web searches go to DuckDuckGo, and the query can be your whole message. Weather questions send only the place name to Open-Meteo. On by default. Turn it off to keep every request on this device.",
+    body: "When on, questions that need current information are looked up online. Web searches go to DuckDuckGo, and the query can be your whole message. Pages you tap open outside the app. Weather questions send only the place name to Open-Meteo. On by default. Turn it off to keep every request on this device.",
   },
   history: {
     title: "Keep chat history",
@@ -81,7 +81,7 @@ const SETTING_INFO = {
   },
   privacy: {
     title: "Privacy and internet use",
-    body: "Chat, notes, reminders and the other phone actions work on this phone once the download is done. The internet is used for downloads, web search (your question goes to DuckDuckGo) and weather (only the place name goes to Open-Meteo). Turn off \u201cWeb search and weather\u201d to keep everything on this phone. Reading replies aloud uses your phone's built-in voice, which may use an online service.",
+    body: "Chat, notes, reminders and the other phone actions work on this phone once the download is done. The internet is used for downloads, web search (your question goes to DuckDuckGo, and pages you tap open outside the app) and weather (only the place name goes to Open-Meteo). Turn off \u201cWeb search and weather\u201d to keep everything on this phone. Reading replies aloud uses your phone's built-in voice, which may use an online service.",
   },
   technical: {
     title: "Show technical details",

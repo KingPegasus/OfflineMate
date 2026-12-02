@@ -22,6 +22,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-stays-at-58014) |
 | **Target SDK:** read the Contacts policy before moving to API 37 | [Contacts](#contacts-policy-from-api-37) |
 | **32-bit phones:** 0.14.0 includes 32-bit on purpose, so those phones can get its message. **0.15.0 is set to build 64-bit only** ([KingPegasus/OfflineMate#30](https://github.com/KingPegasus/OfflineMate/issues/30)). **Don't release it until 0.14.0 is available to everyone and people have had time to update.** Check which phone types (ABIs) the final app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
+| **Web search:** check that results still have descriptions and real web addresses | [DuckDuckGo's results page](#duckduckgos-results-page-can-change) |
 | **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
 | **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
 
@@ -318,6 +319,15 @@ If a field has a character limit, keep the first sentences.
 **How to test this properly:** **clear the app's web cache before every request** (`cache/http-cache`). The place search is cached, so without this, even weather in airplane mode gets past that step. Our first emulator tests missed the bug because of this. Put a dead address first, and count the packets sent to it. If the count doesn't go up, the test is invalid.
 
 **Check next:** after every React Native or Expo update, check which OkHttp version the app uses (`app:dependencyInsight`) and its connection timeout, then repeat the test above. If another report comes in, ask for the network (Wi-Fi or mobile), any VPN, ad blocker or Private DNS, the app version, and the lines that start with `[OfflineMate] Weather failed` in a bug report. A bug report can contain personal data, so don't add the file to the repo.
+
+## DuckDuckGo's results page can change
+
+**Status:** fixed in 0.15.0. **0.14.0 doesn't have the fix.** **Checked:** 2026-12-02.
+
+- Web search reads the normal results page (`html.duckduckgo.com/html/`) when DuckDuckGo has no direct answer. It isn't an API, so its layout can change at any time.
+- **If the layout changes, searches can still seem to work.** The page now has each result's web address before its description. Our code stopped there, so it lost every description but still found the titles. The unit test used an older layout, so it still passed. We don't know when the page changed.
+- **What the user sees:** replies with only page titles, facts that aren't in the results, or "I don't have the capability to search the web".
+- **Check next, before each release:** search for "population of Iceland" and look at the results sent to the model. Each should have a title, a description and the site's own address. If not, save the page and add its layout to `tests/unit/duckduckgo-provider.test.ts` before fixing the code. Don't use real users' searches.
 
 ## Text can lose its last word
 

@@ -22,6 +22,23 @@ describe("duckduckgo html parser", () => {
     });
   });
 
+  // The real page's layout. The web address closes two <div>s before the description, and the old code
+  // stopped there, so every description was lost.
+  it("reads descriptions and real web addresses from the current page layout", () => {
+    const result = (site: string, title: string, text: string) => `
+      <div class="result results_links results_links_deep web-result "> <div class="links_main links_deep result__body">
+        <h2 class="result__title"> <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2F${site}%2Fpage%3Fa%3D1%26b%3D2&amp;rut=6a98">${title}</a> </h2>
+        <div class="result__extras"> <div class="result__extras__url"> <a class="result__url" href="//duckduckgo.com/l/?uddg=x"> ${site} </a> </div> </div>
+        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=x">${text}</a> <div class="clear"></div> </div> </div>`;
+    const ad = `<div class="result result--ad"> <div class="links_main result__body"><a class="result__a" href="//duckduckgo.com/y.js?ad_domain=shop.example&amp;x=1">Buy now</a>
+      <a class="result__snippet">An advert</a></div></div>`;
+    const html = ad + result("a.example.com", "First", "It has <b>394,324</b> people.") + result("b.example.com", "Second", "Latest <b>Scores</b>, <b>Results</b>: more<br>text.");
+    expect(parseDuckHtmlResults(html)).toEqual([
+      { title: "First", snippet: "It has 394,324 people.", url: "https://a.example.com/page?a=1&b=2" },
+      { title: "Second", snippet: "Latest Scores, Results: more text.", url: "https://b.example.com/page?a=1&b=2" },
+    ]);
+  });
+
   // Found testing 0.15.0: a result's title was shown as "The world&#x27;s 100 tallest buildings".
   it("decodes number codes and decodes each code only once", () => {
     const title = (text: string) =>

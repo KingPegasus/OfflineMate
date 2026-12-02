@@ -53,7 +53,8 @@ import { cleanModelOutput, looksLikeToolEcho, stripControlCodes } from "@/ai/out
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
 import { parseThinkTaggedContent, toThinkingLines } from "@/ai/think-parser";
-import { buildSearchSynthesisMessages, runAgenticSearchFlow } from "@/ai/agentic-search-flow";
+import { runAgenticSearchFlow } from "@/ai/agentic-search-flow";
+import { buildWebAnswerMessages, checkedWebAnswer, wantsLivePages, webResultsReply } from "@/tools/web-results";
 import { parseToolActionDecision } from "@/ai/tool-action-schema";
 import { isEnabled } from "@/config/feature-flags";
 import { approximateTokenCount } from "@/utils/tokenizer";
@@ -484,17 +485,26 @@ export function useLLMChat() {
       let replyWasClean = true;
       /** The last web search failed, so there are no results to summarise, only a message for the user. */
       let webSearchFailed = false;
+      /** Buttons for the last web search's pages. */
+      let webLinks: MessageLink[] = [];
       /** Every tool call goes through here, so a failed or timed-out tool always marks the reply as not clean. */
       const runTool = async (tool: Tool, args: Record<string, string>, timeoutMessage: string): Promise<ToolResult> => {
         try {
           // Foreground time only: a permission dialog the tool opens doesn't count against it.
           const result = await withForegroundTimeout(tool.execute(args), tool.timeoutMs ?? TOOL_TIMEOUT_MS, timeoutMessage);
           if (!result.ok) replyWasClean = false;
-          if (tool.name === "search.web") webSearchFailed = !result.ok;
+          if (tool.name === "search.web") {
+            webSearchFailed = !result.ok;
+            // Here, because not every path that searches the web sees the tool's links.
+            webLinks = result.ok ? (result.links ?? []) : [];
+          }
           return result;
         } catch (err) {
           replyWasClean = false;
-          if (tool.name === "search.web") webSearchFailed = true;
+          if (tool.name === "search.web") {
+            webSearchFailed = true;
+            webLinks = [];
+          }
           throw err;
         }
       };
@@ -903,7 +913,7 @@ export function useLLMChat() {
                 console.warn("[OfflineMate] Tool failed:", correlationId, toolName, msg);
                 return msg;
               }
-              if (result.links?.length) replyLinks.push(...result.links);
+              if (result.links?.length && tool.name !== "search.web") replyLinks.push(...result.links);
               const payloadText =
                 result.payload && Object.keys(result.payload).length > 0
                   ? `\nPayload: ${JSON.stringify(result.payload)}`
@@ -939,12 +949,24 @@ export function useLLMChat() {
           return;
         }
 
+        replyLinks.push(...webLinks);
+        // Only a web search: other tools' messages must still be shown.
+        const isWebAnswer =
+          intent === "tool" &&
+          !webSearchFailed &&
+          !!toolResult?.startsWith("search.web:") &&
+          !/^(?!search\.web:)[a-z]+\.[a-zA-Z]+:/m.test(toolResult);
+        // The list, for Light, for scores and news, and when the model's answer can't be trusted.
+        const webList = isWebAnswer && toolResult ? webResultsReply(cleaned, toolResult) : null;
+
         // Models garble or drop facts from on-device tool output (all of it on Lite), so show the tool's own sentences.
         // A failed web search is the same: Balanced copied its prompt ("User question: … Tool output: …").
         const liteToolReply =
-          (intent === "tool" && usesDeterministicToolReplies(activeTier, toolResult)) || (webSearchFailed && toolResult)
-            ? buildDeterministicToolReply(toolResult)
-            : null;
+          webList && (activeTier === "lite" || wantsLivePages(cleaned))
+            ? webList
+            : (intent === "tool" && usesDeterministicToolReplies(activeTier, toolResult)) || (webSearchFailed && toolResult)
+              ? buildDeterministicToolReply(toolResult)
+              : null;
         if (liteToolReply) {
           const replyText = cleanModelOutput(liteToolReply);
           setStreamingHasThinkTag(false);
@@ -987,7 +1009,7 @@ export function useLLMChat() {
 
         const fullPrompt =
           intent === "tool" && toolResult?.startsWith("search.web:")
-            ? buildSearchSynthesisMessages(cleaned, toolResult)
+            ? buildWebAnswerMessages(cleaned, toolResult)
             : buildPrompt({
                 tier: activeTier,
                 // Ends with this question: nothing can be sent in this chat until it's answered.
@@ -1038,7 +1060,10 @@ export function useLLMChat() {
                 setStreamingThinkClosed(parsed.isClosed);
                 setStreamingThinking(toThinkingLines(parsed.thinking));
                 // When model uses <think>, only show response after </think> so thinking appears first.
-                if (!parsed.hasThinkTag || parsed.isClosed) {
+                // Web answers are checked first, so a made-up number is never shown.
+                if (webList) {
+                  setStreamingResponse("Reading the results…");
+                } else if (!parsed.hasThinkTag || parsed.isClosed) {
                   setStreamingResponse(stripControlCodes(parsed.response).trimStart());
                 }
               },
@@ -1161,7 +1186,12 @@ export function useLLMChat() {
           );
         }
         let finalOutput = cleanedOutput;
-        if (intent === "tool") {
+        if (webList && toolResult) {
+          // With no text from the model, cleanedOutput is the tool's own result.
+          const answer = reply.text.trim() ? checkedWebAnswer(cleanedOutput, cleaned, toolResult) : null;
+          if (!answer) console.log("[OfflineMate] Web answer not used; showing the results");
+          finalOutput = answer ?? webList;
+        } else if (intent === "tool") {
           if (
             isPlannerLeak(cleanedOutput) ||
             parseToolActionDecision(cleanedOutput) !== null ||

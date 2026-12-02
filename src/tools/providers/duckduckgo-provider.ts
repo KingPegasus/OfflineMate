@@ -31,7 +31,8 @@ function duckDuckGoFetchHeaders(accept: string): Record<string, string> {
 }
 
 function stripTags(input: string): string {
-  return input.replace(/<[^>]+>/g, " ");
+  // Matching words are bold. A space in place of those tags gave "Scores , Results".
+  return input.replace(/<\/?(?:b|strong|em|i)>/gi, "").replace(/<[^>]+>/g, " ");
 }
 
 /** A Map, not an object: "&constructor;" must not find an object's built-in properties. */
@@ -58,14 +59,26 @@ function cleanText(input: string): string {
   return decodeHtmlEntities(stripTags(input)).replace(/\s+/g, " ").trim();
 }
 
+/** The page a result opens. DuckDuckGo wraps it: "//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.bbc.co.uk…". */
+function resultPageUrl(href: string): string | undefined {
+  const link = decodeHtmlEntities(href).trim();
+  const wrapped = /^(?:https?:)?\/\/duckduckgo\.com\/l\/\?(?:[^#]*&)?uddg=([^&#]+)/i.exec(link)?.[1];
+  try {
+    return wrapped ? decodeURIComponent(wrapped) : link;
+  } catch {
+    return undefined;
+  }
+}
+
 export function parseDuckHtmlResults(html: string): { title?: string; snippet?: string; url?: string }[] {
   const results: { title?: string; snippet?: string; url?: string }[] = [];
+  // Each result runs until the next one starts. Looking for its closing tags stopped at the ones after its
+  // web address, which come before the description, so every description was lost until 0.15.0.
   // DuckDuckGo uses multiple classes, e.g. class="links_main links_deep result__body"
-  const blockRegex = /<div[^>]*class="[^"]*result__body[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/g;
-  let blockMatch: RegExpExecArray | null;
+  const blocks = html.split(/<div[^>]*class="[^"]*\bresult__body\b[^"]*"[^>]*>/).slice(1);
 
-  while ((blockMatch = blockRegex.exec(html)) && results.length < 5) {
-    const block = blockMatch[1] ?? "";
+  for (const block of blocks) {
+    if (results.length >= 5) break;
     const linkMatch = block.match(
       /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/,
     );
@@ -73,7 +86,9 @@ export function parseDuckHtmlResults(html: string): { title?: string; snippet?: 
       /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/,
     );
 
-    const rawUrl = linkMatch?.[1]?.trim();
+    const rawUrl = linkMatch?.[1] ? resultPageUrl(linkMatch[1]) : undefined;
+    // Ads open through DuckDuckGo's own page.
+    if (rawUrl && /^(?:https?:)?\/\/duckduckgo\.com\/y\.js/i.test(rawUrl)) continue;
     const title = linkMatch?.[2] ? cleanText(linkMatch[2]) : undefined;
     const snippetCandidate = snippetMatch?.[1] ?? snippetMatch?.[2] ?? "";
     const snippet = snippetCandidate ? cleanText(snippetCandidate) : undefined;
