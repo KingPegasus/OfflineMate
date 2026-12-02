@@ -119,6 +119,7 @@ We do not keep any of your data: there is no account and no OfflineMate server. 
 
 - **One chat:** in the Chat tab, open **Open chats** and swipe left on the chat or tap **Delete**, then confirm. Deleted chats are removed permanently.
 - **A note:** in the **Notes** tab, tap **Delete** on the note. Its search index on the device is removed with it.
+- **A memory:** in the **Notes** tab, switch to **Memories** to see what OfflineMate remembers, and tap **Delete** on one.
 - **A downloaded model:** in **Settings**, choose a size to open its models and tap **Delete** next to one Chat isn't using, then confirm.
 - **All chats, memories or notes:** **Settings → Delete data** lets you tick chats, memories and notes separately, then deletes every one of those you ticked (notes with their search index), after you confirm. Models, settings and backup files stay. Memories are the ones saved from “remember…” messages. (Deleting a single chat does not delete memories saved from it.) Turning off “Keep chats after closing the app” also deletes all saved chats.
 - **Everything** (chats, memories, notes, settings, downloaded models): clear OfflineMate’s storage in your phone’s settings (Apps → OfflineMate → Storage → Clear storage), or uninstall the app.

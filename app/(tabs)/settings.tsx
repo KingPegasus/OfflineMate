@@ -73,7 +73,7 @@ const SETTING_INFO = {
   },
   clear: {
     title: "Delete data",
-    body: "Deletes the chats, memories or notes on this phone; you choose which. Memories are messages that start with \"remember\" (for example \"remember my locker code is 42\"); OfflineMate keeps them for later answers even when chat history is off. Models, settings and backup files aren't deleted. To delete one chat or note, use Open chats in the Chat tab or Delete in Notes.",
+    body: "Deletes the chats, memories or notes on this phone; you choose which. Memories are messages that start with \"remember\" (for example \"remember my locker code is 42\"); OfflineMate keeps them for later answers even when chat history is off; see them in Notes → Memories. Models, settings and backup files aren't deleted. To delete one chat or note, use Open chats in the Chat tab or Delete in Notes.",
   },
   onTimeReminders: {
     title: "On-time reminders",
