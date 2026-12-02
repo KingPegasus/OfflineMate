@@ -68,6 +68,7 @@ import {
   listReminders,
 } from "@/tools/reminders-tool";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
+import { EVENT_REPLY, moveLastEvent } from "@/tools/calendar-tool";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
 import { parseThinkTaggedContent, toThinkingLines } from "@/ai/think-parser";
 import { runAgenticSearchFlow } from "@/ai/agentic-search-flow";
@@ -624,6 +625,17 @@ export function useLLMChat() {
               pushMessage(createAssistantMessage(changed, null), requestConversationId);
               console.log(`[OfflineMate] Reminder correction: ${JSON.stringify(changed)}`);
               if (voiceEnabled) await speak(changed);
+              return;
+            }
+          }
+          // "Make it 4 pm" right after 'Added "Dentist appointment" …': move that event. Before, a second one was added.
+          if (previous?.role === "assistant" && EVENT_REPLY.test(previous.content)) {
+            const moved = await moveLastEvent(cleaned);
+            if (moved) {
+              setStreamingResponse(moved);
+              pushMessage(createAssistantMessage(moved, null), requestConversationId);
+              console.log(`[OfflineMate] Event correction: ${JSON.stringify(moved)}`);
+              if (voiceEnabled) await speak(moved);
               return;
             }
           }

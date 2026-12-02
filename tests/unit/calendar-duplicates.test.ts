@@ -1,5 +1,5 @@
 import * as Calendar from "expo-calendar/legacy";
-import { createCalendarTool, describeExistingEvent, findSameEvent } from "@/tools/calendar-tool";
+import { createCalendarTool, describeExistingEvent, EVENT_REPLY, findSameEvent, moveLastEvent } from "@/tools/calendar-tool";
 
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-calendar/legacy", () => ({
@@ -9,6 +9,7 @@ vi.mock("expo-calendar/legacy", () => ({
   getCalendarsAsync: vi.fn(async () => [{ id: "cal", allowsModifications: true }]),
   getEventsAsync: vi.fn(async () => []),
   createEventAsync: vi.fn(async () => "new"),
+  updateEventAsync: vi.fn(async () => "moved"),
 }));
 
 // Thursday 3 Dec 2026, 09:00.
@@ -54,5 +55,37 @@ describe("adding the same event again", () => {
     vi.mocked(Calendar.getEventsAsync).mockRejectedValueOnce(new Error("no access"));
     expect((await createCalendarTool.execute({ query: "Add dentist appointment on Monday at 3 pm" })).message).toMatch(/^Added/);
     expect(Calendar.createEventAsync).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("correcting the event just added", () => {
+  it("moves it, keeping its day or time and its length, instead of adding another", async () => {
+    vi.mocked(Calendar.createEventAsync).mockResolvedValueOnce("dentist");
+    const added = await createCalendarTool.execute({ query: "Add dentist appointment on Monday at 3 pm" });
+    expect(EVENT_REPLY.test(added.message)).toBe(true);
+    vi.mocked(Calendar.updateEventAsync).mockClear();
+    const moved = await moveLastEvent("make it 4 pm", now);
+    expect(moved).toMatch(/^Moved "Dentist appointment" to Mon, Dec 7, 4:00.+5:00.+\.$/);
+    expect(Calendar.updateEventAsync).toHaveBeenCalledWith("dentist", {
+      startDate: new Date(2026, 11, 7, 16, 0),
+      endDate: new Date(2026, 11, 7, 17, 0),
+    });
+    expect(EVENT_REPLY.test(moved!)).toBe(true);
+    expect(await moveLastEvent("move it to Tuesday", now)).toMatch(/Dec 8.+4:00/);
+    expect(vi.mocked(Calendar.updateEventAsync).mock.calls.at(-1)![1]).toEqual({
+      startDate: new Date(2026, 11, 8, 16, 0),
+      endDate: new Date(2026, 11, 8, 17, 0),
+    });
+    expect(await moveLastEvent("I said 4 pm", now)).toMatch(/^"Dentist appointment" is already at that time: /);
+    expect(Calendar.createEventAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves other messages to chat, and says when it can't move it", async () => {
+    expect(await moveLastEvent("thanks", now)).toBeNull();
+    expect(await moveLastEvent("I said 1 am today", now)).toMatch(/^That time is already over/);
+    vi.mocked(Calendar.updateEventAsync).mockRejectedValueOnce(new Error("gone"));
+    expect(await moveLastEvent("make it 6 pm", now)).toMatch(/^I couldn't move "Dentist appointment"/);
+    // Forgotten after that, so a later correction doesn't try again.
+    expect(await moveLastEvent("make it 7 pm", now)).toBeNull();
   });
 });

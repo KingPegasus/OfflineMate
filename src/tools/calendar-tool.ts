@@ -5,6 +5,7 @@ import type { Tool } from "@/tools/tool-registry";
 import { parseDateRange, parseEventStart, eventEndFromStart } from "@/tools/date-parser";
 import { findMeetingLink, type MeetingLink, type MeetingService } from "@/tools/meeting-link";
 import { permissionOffMessage } from "@/tools/permission-message";
+import { correctedDueDate, reminderCorrection } from "@/tools/reminder-parser";
 import type { MessageLink } from "@/types/assistant";
 import { waitingForUser } from "@/utils/user-wait";
 
@@ -69,6 +70,42 @@ export async function findSameEvent(
       Math.abs(new Date(e.startDate).getTime() - start.getTime()) < 60000,
   );
   return same ? { id: same.id, end: new Date(same.endDate) } : null;
+}
+
+/** The event added (or found already there) last in this run of the app, so "make it 4 pm" can move it. */
+let lastEvent: { id: string; title: string; start: Date; end: Date } | null = null;
+
+/** The start of the replies that name the event just added, which a time correction can move. */
+export const EVENT_REPLY = /^(?:Added "|Moved "|"[^"\n]+" is already (?:in your calendar|at that time))/;
+
+/**
+ * Moves the event just added when the reply corrects its time: "make it 4 pm", "move it to Tuesday", "I said 3 pm".
+ * A new time keeps the day and a new day keeps the time; it keeps its length. Null when the message isn't a
+ * correction or no event was added in this run of the app. Before, the model added a second event.
+ */
+export async function moveLastEvent(message: string, now: Date = new Date()): Promise<string | null> {
+  const when = reminderCorrection(message);
+  const event = lastEvent;
+  if (!when || !event) return null;
+  const start = correctedDueDate(when, event.start, now);
+  if (!start) return `That time is already over, so "${event.title}" wasn't moved. Say a later time, like "Monday at 4 pm".`;
+  const end = new Date(start.getTime() + (event.end.getTime() - event.start.getTime()));
+  // "on Tue, Dec 8" would read "Moved … to on Tue, Dec 8"; "tomorrow" stays.
+  const day = describeDateRange({ start, end: start }, now).replace(/^on /, "");
+  if (Math.abs(start.getTime() - event.start.getTime()) < 60000) {
+    return `"${event.title}" is already at that time: ${day}, ${timeOf(start)} – ${timeOf(end)}.`;
+  }
+  try {
+    await Calendar.updateEventAsync(event.id, { startDate: start, endDate: end });
+  } catch (err) {
+    console.warn("[OfflineMate] Moving the event failed:", err);
+    // Deleted in the calendar app since, say: don't keep trying to move it.
+    lastEvent = null;
+    return `I couldn't move "${event.title}". It may have been deleted. Check your calendar.`;
+  }
+  console.log("[OfflineMate] Event moved:", event.start.toISOString(), "->", start.toISOString());
+  lastEvent = { ...event, start, end };
+  return `Moved "${event.title}" to ${day}, ${timeOf(start)} – ${timeOf(end)}.`;
 }
 
 /** The reply when the event is already there: says so, and that nothing was added. */
@@ -351,6 +388,7 @@ export const createCalendarTool: Tool = {
       });
       if (existing) {
         console.log("[OfflineMate] Event already in the calendar, not added again");
+        lastEvent = { id: existing.id, title: title || "Event", start, end: existing.end };
         return { ok: true, message: describeExistingEvent(title || "Event", start, existing.end), payload: { eventId: existing.id } };
       }
       const id = await Calendar.createEventAsync(calendar.id, {
@@ -360,6 +398,7 @@ export const createCalendarTool: Tool = {
         ...(location && { location }),
         ...(notes && { notes }),
       });
+      lastEvent = { id, title: title || "Event", start, end };
       const msg = describeCreatedEvent(title || "Event", start, end);
       return { ok: true, message: msg, payload: { eventId: id } };
     } catch (e) {
