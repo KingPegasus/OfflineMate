@@ -51,7 +51,14 @@ import { pickDownloadedTier } from "@/utils/tier-recommendation";
 import { withForegroundTimeout } from "@/utils/foreground-timeout";
 import { getImportantMemories, saveImportantMemory } from "@/context/long-term-memory";
 import { executePlanSteps, planStepsFromPrompt } from "@/ai/agent-planner";
-import { cleanModelOutput, looksLikeToolEcho, stripControlCodes } from "@/ai/output-guard";
+import {
+  claimsReminderChange,
+  cleanModelOutput,
+  looksLikeToolEcho,
+  NO_REMINDER_CHANGED,
+  stripControlCodes,
+} from "@/ai/output-guard";
+import { changeLastReminder } from "@/tools/reminders-tool";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
 import { parseThinkTaggedContent, toThinkingLines } from "@/ai/think-parser";
@@ -533,6 +540,23 @@ export function useLLMChat() {
             console.log(`[OfflineMate] Code reply: ${JSON.stringify(text)}`);
             if (voiceEnabled) await speak(text);
             return;
+          }
+        }
+        // "I said 10 am" right after "Reminder set for …": move that reminder. The model only claimed it had.
+        if (!imageUri) {
+          const earlier = useChatStore
+            .getState()
+            .messages.filter((m) => m.conversationId === requestConversationId && m.id !== userMessage.id);
+          const previous = earlier[earlier.length - 1];
+          if (previous?.role === "assistant" && /^(?:Changed\. |It's already set for that time\. )?Reminder set\b/.test(previous.content)) {
+            const changed = await changeLastReminder(cleaned);
+            if (changed) {
+              setStreamingResponse(changed);
+              pushMessage(createAssistantMessage(changed, null), requestConversationId);
+              console.log(`[OfflineMate] Reminder correction: ${JSON.stringify(changed)}`);
+              if (voiceEnabled) await speak(changed);
+              return;
+            }
           }
         }
         // If the selected size isn't downloaded (picked but the download was skipped or cancelled), use
@@ -1225,6 +1249,9 @@ export function useLLMChat() {
               (fallback ?? (toolResult ? toolResult.split("\n")[0]?.replace(/^[^:]+:\s*/, "").trim() : "")) || "Done.";
             console.log("[OfflineMate] Tool: empty model output, using fallback:", (finalOutput ?? "").slice(0, 80));
           }
+        } else if (claimsReminderChange(cleanedOutput)) {
+          finalOutput = NO_REMINDER_CHANGED;
+          console.log("[OfflineMate] Model claimed a reminder change without the tool:", cleanedOutput.slice(0, 80));
         } else if (looksLikeAgenticDecisionLeak(cleanedOutput)) {
           finalOutput =
             "That reply was internal routing text, not an answer. For a reminder in about a minute, try: \"Remind me in 1 minute to get up.\"";

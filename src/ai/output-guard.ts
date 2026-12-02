@@ -77,3 +77,18 @@ export function looksLikeToolEcho(text: string): boolean {
   return /\bpayload:\s*\{/i.test(t);
 }
 
+
+/**
+ * The model says it set or changed a reminder, but no reminder tool ran, so nothing was set. Asked "I said 10 am"
+ * after a reminder at 12:00, LFM 2.5 VL 1.6B replied "Reminder set for 10 am." and the reminder stayed at 12:00.
+ */
+export function claimsReminderChange(text: string): boolean {
+  const t = text.trim();
+  return (
+    /^(?:(?:ok(?:ay)?|sure|done|got it|sorry|changed)[,.!]?\s*)*(?:it'?s\s+already\s+set\b|(?:your\s+|the\s+)?(?:reminder|alarm)s?\s+(?:is\s+|has been\s+)?(?:set|changed|updated|moved|scheduled|rescheduled)\b)/i.test(t) ||
+    /\bI(?:'ve| have|'ll| will)?\s+(?:set|changed|updated|moved|scheduled|rescheduled)\s+(?:a|the|your|it|that)\s*(?:reminder|alarm)?\b/i.test(t) && /\b(?:reminder|alarm)\b/i.test(t)
+  );
+}
+
+export const NO_REMINDER_CHANGED =
+  'I haven\'t set or changed a reminder. Say the whole reminder, for example "Remind me on Saturday at 10 am to go to the bookshop."';
