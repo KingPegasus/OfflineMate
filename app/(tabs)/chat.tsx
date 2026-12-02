@@ -6,6 +6,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "
 import { ChatBubble } from "@/components/ChatBubble";
 import { ChatListPane } from "@/components/ChatListPane";
 import { ChatComposer } from "@/components/ChatComposer";
+import { readPhotoCodes } from "@/utils/photo-codes";
 import { PhotoSourceSheet, type PhotoSource } from "@/components/PhotoSourceSheet";
 import { ChatModelBadge } from "@/components/ChatModelBadge";
 import { ComposerKeyboardView } from "@/components/ComposerKeyboardView";
@@ -136,6 +137,8 @@ export default function ChatScreen() {
       // Replacing an unsent image: its copy is no longer needed.
       if (pendingImageUri) void deleteChatImages([pendingImageUri]);
       setDraft({ imageUri: result.image.uri });
+      // Read any QR code or barcode now, so it's done by the time Send is pressed.
+      void readPhotoCodes(result.image.uri);
     } else if (result.status === "error") {
       Alert.alert("Image not added", result.message);
     }

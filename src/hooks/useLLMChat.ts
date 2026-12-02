@@ -12,6 +12,8 @@ import { buildLocalDateTimeAnswer } from "@/utils/local-datetime";
 import { retrieveContextForQuery } from "@/ai/rag-pipeline";
 import { buildKeywordNotesReply, searchNotesByKeywords } from "@/context/keyword-notes";
 import { buildPrompt } from "@/ai/prompt-builder";
+import type { DecodedCode } from "@/native/code-reader";
+import { asksAboutCode, codesForModel, codesReply, readPhotoCodes } from "@/utils/photo-codes";
 import {
   noteQuestionStandsAlone,
   refersBack,
@@ -519,6 +521,20 @@ export function useLLMChat() {
           if (voiceEnabled) await speak(reply);
           return;
         }
+        // QR codes and barcodes: the vision model can't read them, so the app does (photo-codes.ts). If the question
+        // is about the code, the app answers without loading the model; otherwise the model gets what it says.
+        let photoCodes: DecodedCode[] = [];
+        if (imageUri) {
+          photoCodes = await readPhotoCodes(imageUri);
+          if (photoCodes.length && asksAboutCode(cleaned, DEFAULT_IMAGE_PROMPT)) {
+            const { text, links } = codesReply(photoCodes);
+            setStreamingResponse(text);
+            pushMessage(createAssistantMessage(text, null, links), requestConversationId);
+            console.log(`[OfflineMate] Code reply: ${JSON.stringify(text)}`);
+            if (voiceEnabled) await speak(text);
+            return;
+          }
+        }
         // If the selected size isn't downloaded (picked but the download was skipped or cancelled), use
         // a size that is, and select it so the badge and Settings say what's answering.
         let activeTier = await pickDownloadedTier(tier, (t) =>
@@ -1022,6 +1038,7 @@ export function useLLMChat() {
                 // Light too: with an unrelated memory, LFM 2.5 VL 450M answered "What is the capital of
                 // Canada?" with "You asked me to remember that the capital of Canada is Ottawa."
                 memoriesAbout: modelForgets || activeTier === "lite" ? cleaned : undefined,
+                photoCodes: photoCodes.length ? codesForModel(photoCodes) : undefined,
               });
         // Otherwise the answer can copy the wording of earlier replies.
         const promptMessages =

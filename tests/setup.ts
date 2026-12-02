@@ -81,6 +81,10 @@ vi.mock("expo-image-picker", () => ({
   launchCameraAsync: vi.fn(async () => ({ canceled: true, assets: null })),
   requestCameraPermissionsAsync: vi.fn(async () => ({ granted: true })),
 }));
+// The QR code and barcode reader (modules/code-reader).
+vi.mock("@/native/code-reader", () => ({
+  codeReader: { read: vi.fn(async () => ({ codes: [], ms: 1 })) },
+}));
 // The Android camera module (modules/photo-capture); `photoCapture` is null in tests that set it so (iOS).
 vi.mock("@/native/photo-capture", () => ({
   photoCapture: { takePhoto: vi.fn(async () => null) },

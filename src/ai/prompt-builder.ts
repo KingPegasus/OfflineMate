@@ -15,10 +15,12 @@ interface PromptBuildInput {
   toolResult?: string;
   /** Only include memories that share a word with this question. Unrelated ones confuse smaller models. */
   memoriesAbout?: string;
+  /** What the QR codes or barcodes in the photo say, read by the app (photo-codes.ts). */
+  photoCodes?: string;
 }
 
 export function buildPrompt(input: PromptBuildInput): ChatMessage[] {
-  const { tier, messages, contextSnippets = [], contextLookupEmpty = false, toolResult, memoriesAbout } = input;
+  const { tier, messages, contextSnippets = [], contextLookupEmpty = false, toolResult, memoriesAbout, photoCodes } = input;
   const systemBase =
     tier === "lite"
       ? "You are OfflineMate. Keep answers short and practical."
@@ -63,7 +65,7 @@ export function buildPrompt(input: PromptBuildInput): ChatMessage[] {
     memories.length > 0
       ? `User asked to remember:\n${memories.map((m) => `- ${m.content}`).join("\n")}`
       : "";
-  const systemPrompt = [systemBase, memoryText, emptyContextHint, contextText, toolText]
+  const systemPrompt = [systemBase, memoryText, emptyContextHint, contextText, toolText, photoCodes]
     .filter(Boolean)
     .join("\n\n");
 
