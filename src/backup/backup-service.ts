@@ -12,8 +12,8 @@ import { backupFiles, WRONG_PASSWORD } from "@/native/backup-files";
 import type { ChatMessage } from "@/types/assistant";
 import {
   autoBackupDue,
+  BACKUP_FILE_NAME,
   BACKUP_MIME,
-  backupFileName,
   buildBackup,
   makeBackupKey,
   MAX_BACKUP_BYTES,
@@ -116,7 +116,7 @@ export async function saveBackup(options: BackupOptions, key: BackupKey | null):
   try {
     // Build it first, so a problem shows before the user picks a place, and an empty file is never left behind.
     const { text, summary } = await backupText(options, key);
-    const uri = await native().chooseSaveLocation(backupFileName(new Date()), BACKUP_MIME);
+    const uri = await native().chooseSaveLocation(BACKUP_FILE_NAME, BACKUP_MIME);
     if (!uri) return { status: "cancelled" };
     await native().writeText(uri, text);
     return { status: "saved", uri, name: native().displayName(uri), summary };
@@ -126,7 +126,12 @@ export async function saveBackup(options: BackupOptions, key: BackupKey | null):
   }
 }
 
-// ---------- Weekly backups ----------
+// ---------- The backup the user set up ----------
+
+/** The key saved for the current backup, to keep its password when other settings change. */
+export function savedKey(): Promise<BackupKey | null> {
+  return loadKey();
+}
 
 async function loadKey(): Promise<BackupKey | null> {
   try {
@@ -137,76 +142,166 @@ async function loadKey(): Promise<BackupKey | null> {
   }
 }
 
-/** Turns on weekly backups to a file just saved with `saveBackup`. The key stays on this phone only. */
-export async function startWeekly(
+async function saveKey(key: BackupKey | null) {
+  if (key) await SecureStore.setItemAsync(KEY_STORE, JSON.stringify(key));
+  else await SecureStore.deleteItemAsync(KEY_STORE);
+}
+
+/** Where a place is, from the app that holds the file: "Google Drive", "Downloads", or null if unknown. */
+export function placeLabel(uri: string): string | null {
+  const authority = /^content:\/\/([^/]+)/.exec(uri)?.[1] ?? "";
+  if (authority.startsWith("com.google.android.apps.docs")) return "Google Drive";
+  if (authority === "com.android.providers.downloads.documents") return "Downloads";
+  if (authority === "com.android.externalstorage.documents") return "Phone storage";
+  if (authority.includes("onedrive")) return "OneDrive";
+  if (authority.includes("dropbox")) return "Dropbox";
+  return null;
+}
+
+/** "Google Drive", or the file's name when the app isn't known. */
+export function placeName(place: { uri: string; name: string | null }): string {
+  return placeLabel(place.uri) ?? place.name ?? "Backup file";
+}
+
+/**
+ * Sets up backup with its first place, a file just saved with `saveBackup`. Replaces any earlier setup. The key
+ * stays on this phone only. Returns false when the app the file is in won't let OfflineMate write to it again.
+ */
+export async function setUpBackup(
   saved: { uri: string; name: string | null },
   options: BackupOptions,
   key: BackupKey | null,
+  weekly: boolean,
 ): Promise<boolean> {
   if (!native().canWrite(saved.uri)) return false;
-  if (key) await SecureStore.setItemAsync(KEY_STORE, JSON.stringify(key));
-  else await SecureStore.deleteItemAsync(KEY_STORE);
-  useBackupStore.getState().setWeekly({
-    uri: saved.uri,
-    name: saved.name,
+  for (const old of useBackupStore.getState().backup?.places ?? []) {
+    if (old.uri !== saved.uri) native().forget(old.uri);
+  }
+  await saveKey(key);
+  useBackupStore.getState().setBackup({
     encrypted: key !== null,
     includeChats: options.includeChats,
     includePhotos: options.includePhotos,
-    lastSuccessAt: Date.now(),
-    lastError: null,
+    weekly,
+    places: [{ uri: saved.uri, name: saved.name }],
+    lastBackupAt: Date.now(),
   });
   return true;
 }
 
-export async function stopWeekly() {
-  const weekly = useBackupStore.getState().weekly;
-  if (weekly) native().forget(weekly.uri);
-  useBackupStore.getState().setWeekly(null);
+export type AddPlaceResult = "added" | "cancelled" | "failed" | "not-kept";
+
+/** Adds another place: "Save as", then a copy is saved there with the current settings and password. */
+export async function addPlace(): Promise<AddPlaceResult> {
+  const backup = useBackupStore.getState().backup;
+  if (!backup) return "failed";
+  const key = backup.encrypted ? await loadKey() : null;
+  if (backup.encrypted && !key) return "failed";
+  const result = await saveBackup(backup, key);
+  if (result.status !== "saved") return result.status;
+  if (!native().canWrite(result.uri)) return "not-kept";
+  const store = useBackupStore.getState();
+  const current = store.backup;
+  if (!current) return "failed";
+  store.updateBackup({
+    places: [...current.places.filter((p) => p.uri !== result.uri), { uri: result.uri, name: result.name }],
+    lastBackupAt: Date.now(),
+  });
+  return "added";
+}
+
+/** Stops backing up to one place. The file stays where it is. The last place goes with `turnOffBackup`. */
+export function removePlace(uri: string) {
+  const store = useBackupStore.getState();
+  if (!store.backup || store.backup.places.length <= 1) return;
+  native().forget(uri);
+  store.updateBackup({ places: store.backup.places.filter((p) => p.uri !== uri) });
+}
+
+/** Saves new settings without backing up. `key` undefined keeps the current password; null removes it. */
+export async function applySettings(options: BackupOptions & { weekly: boolean }, key: BackupKey | null | undefined): Promise<boolean> {
+  const store = useBackupStore.getState();
+  if (!store.backup) return false;
+  if (key !== undefined) await saveKey(key);
+  store.updateBackup({
+    encrypted: key === undefined ? store.backup.encrypted : key !== null,
+    includeChats: options.includeChats,
+    includePhotos: options.includePhotos,
+    weekly: options.weekly,
+  });
+  return true;
+}
+
+/** Saves new settings and backs up to every place straight away. */
+export async function changeBackup(
+  options: BackupOptions & { weekly: boolean },
+  key: BackupKey | null | undefined,
+): Promise<BackupRun> {
+  if (!(await applySettings(options, key))) return { saved: [], failed: [], missingPassword: false };
+  return backUpNow();
+}
+
+/** Stops backing up everywhere. The files stay where they are; the app forgets them and the saved key. */
+export async function turnOffBackup() {
+  for (const p of useBackupStore.getState().backup?.places ?? []) native().forget(p.uri);
+  useBackupStore.getState().setBackup(null);
   await SecureStore.deleteItemAsync(KEY_STORE).catch(() => {});
 }
 
-const LOST_FILE = "Couldn't save the weekly backup: the file was moved or deleted, or the app it's in was removed. Save a backup again to choose a file.";
-
-let running: Promise<boolean> | null = null;
-
-/** Writes a new copy to the weekly file. Returns true if it worked; the reason is saved for Settings. */
-export function backUpNow(): Promise<boolean> {
-  if (running) return running;
-  running = (async () => {
-    const store = useBackupStore.getState();
-    const weekly = store.weekly;
-    if (!weekly || !backupFiles) return false;
-    try {
-      if (!backupFiles.canWrite(weekly.uri)) {
-        store.updateWeekly({ lastError: LOST_FILE });
-        return false;
-      }
-      const key = weekly.encrypted ? await loadKey() : null;
-      if (weekly.encrypted && !key) {
-        store.updateWeekly({ lastError: "Couldn't save the weekly backup: its password is missing. Save a backup again to set one." });
-        return false;
-      }
-      const { text } = await backupText(weekly, key);
-      await backupFiles.writeText(weekly.uri, text);
-      store.updateWeekly({ lastSuccessAt: Date.now(), lastError: null });
-      return true;
-    } catch (e) {
-      console.warn("[OfflineMate] Weekly backup failed:", e);
-      store.updateWeekly({ lastError: LOST_FILE });
-      return false;
-    } finally {
-      running = null;
-    }
-  })();
-  return running;
+/** How a backup went, for the message after "Back up now": which places got a copy and which didn't. */
+export interface BackupRun {
+  saved: string[];
+  failed: string[];
+  /** The password's key is missing from this phone, so nothing was saved (rather than saving it unencrypted). */
+  missingPassword: boolean;
 }
 
-/** Called when the app opens or comes back: backs up if a week has passed. */
+let running: Promise<BackupRun> | null = null;
+
+/** Writes a new copy to every place. The result is returned, not kept: nothing watches the files afterwards. */
+export function backUpNow(): Promise<BackupRun> {
+  if (running) return running;
+  const mine = (async (): Promise<BackupRun> => {
+    const store = useBackupStore.getState();
+    const backup = store.backup;
+    const run: BackupRun = { saved: [], failed: [], missingPassword: false };
+    if (!backup || !backupFiles) return run;
+    const key = backup.encrypted ? await loadKey() : null;
+    if (backup.encrypted && !key) return { ...run, failed: backup.places.map(placeName), missingPassword: true };
+    let text: string;
+    try {
+      text = (await backupText(backup, key)).text;
+    } catch (e) {
+      console.warn("[OfflineMate] Backup couldn't be made:", e);
+      return { ...run, failed: backup.places.map(placeName) };
+    }
+    for (const place of backup.places) {
+      try {
+        await backupFiles.writeText(place.uri, text);
+        run.saved.push(placeName(place));
+      } catch (e) {
+        console.warn("[OfflineMate] Backup to one place failed:", e);
+        run.failed.push(placeName(place));
+      }
+    }
+    if (run.saved.length > 0) store.updateBackup({ lastBackupAt: Date.now() });
+    return run;
+  })();
+  running = mine;
+  // Cleared on the promise, not inside it: when it returns before its first await, a `finally` inside would run
+  // before `running` is set, and every later backup would get this finished one back.
+  void mine.finally(() => {
+    if (running === mine) running = null;
+  });
+  return mine;
+}
+
+/** Called when the app opens or comes back: backs up if weekly backups are on and a week has passed. */
 export async function runWeeklyBackupIfDue(now = Date.now()) {
-  const weekly = useBackupStore.getState().weekly;
-  if (!weekly || !autoBackupDue(weekly.lastSuccessAt, now)) return;
-  // Saved chats load asynchronously: backing up before then would replace the file with a copy without them.
-  if (weekly.includeChats && !useChatStore.persist.hasHydrated()) return;
+  const backup = useBackupStore.getState().backup;
+  if (!backup?.weekly || !autoBackupDue(backup.lastBackupAt, now)) return;
+  // Saved chats load asynchronously: backing up before then would replace the files with copies without them.
+  if (backup.includeChats && !useChatStore.persist.hasHydrated()) return;
   await backUpNow();
 }
 
@@ -217,7 +312,7 @@ export type PickResult =
   | { status: "cancelled" }
   | { status: "failed"; message: string };
 
-const NOT_BACKUP = "This file isn't an OfflineMate backup. Choose a file saved with “Save a backup”.";
+const NOT_BACKUP = "This file isn't an OfflineMate backup. Choose the file OfflineMate backed up to, such as “OfflineMate backup.json”.";
 
 export async function pickBackup(): Promise<PickResult> {
   try {

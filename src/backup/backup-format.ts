@@ -284,11 +284,8 @@ export function planRestore(
   };
 }
 
-/** "OfflineMate backup 2026-12-02.json" */
-export function backupFileName(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `OfflineMate backup ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
-}
+/** No date in it: the same file gets a new copy each time you back up. */
+export const BACKUP_FILE_NAME = "OfflineMate backup.json";
 
 /** "3 notes, 2 memories and 1 chat" (or "nothing"). */
 export function describeSummary(s: BackupSummary): string {

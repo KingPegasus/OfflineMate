@@ -233,13 +233,13 @@
             <h2 id="backup">Backup <span class="settings-default">Android</span></h2>
             <div class="prose card">
               <dl class="settings-list">
-                <div id="save-a-backup">
-                  <dt>Save a backup</dt>
+                <div id="set-up-backup">
+                  <dt>Set up backup</dt>
                   <dd>
-                    Saves your notes, memories and, if you choose, your chats and the photos in them as one file. You
+                    Backs up your notes, memories and, if you choose, your chats and the photos in them to one file. You
                     pick where it goes in Android’s own “Save as” screen: <strong>Google Drive</strong>, Downloads or
                     another app. OfflineMate doesn’t upload it; if you pick Google Drive, the Drive app does. Models aren’t
-                    included, because you can download them again.
+                    included, because you can download them again. Once it’s set up, Settings shows when you last backed up.
                   </dd>
                 </div>
                 <div id="backup-password">
@@ -250,12 +250,21 @@
                     nobody can reset it.
                   </dd>
                 </div>
-                <div id="weekly-backups">
-                  <dt>Save a new copy every week <span class="settings-default">Off by default</span></dt>
+                <div id="back-up-now">
+                  <dt>Back up now</dt>
                   <dd>
-                    Once a week, when you open the app, OfflineMate replaces your backup file with a new copy. Google Drive
-                    keeps older versions of the file for a while. <strong>Back up now</strong> saves a copy straight away,
-                    and <strong>Stop weekly backups</strong> stops updating the file without deleting it.
+                    Saves a new copy to every place your backup is kept, straight away, and tells you if a place didn’t
+                    work. Settings shows when you last backed up.
+                  </dd>
+                </div>
+                <div id="backup-settings">
+                  <dt>Backup settings</dt>
+                  <dd>
+                    Choose what’s in the backup, change its password, and turn <strong>Back up every week</strong> on or
+                    off (on by default: when you open the app and a week has passed, it saves a new copy). You can keep the
+                    backup in more than one place with <strong>Add place</strong>, remove a place, or
+                    <strong>Turn off backup</strong>; your files stay where they are. Google Drive keeps older versions of
+                    the file for a while.
                   </dd>
                 </div>
                 <div id="restore-a-backup">

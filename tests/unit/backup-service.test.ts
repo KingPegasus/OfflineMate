@@ -90,14 +90,18 @@ vi.mock("@/native/backup-files", () => ({
 }));
 
 import {
+  addPlace,
   backUpNow,
+  changeBackup,
   makeKey,
   pickBackup,
+  placeLabel,
+  removePlace,
   restoreBackup,
   runWeeklyBackupIfDue,
   saveBackup,
-  startWeekly,
-  stopWeekly,
+  setUpBackup,
+  turnOffBackup,
   unlockBackup,
 } from "@/backup/backup-service";
 import { WEEK_MS } from "@/backup/backup-format";
@@ -138,7 +142,7 @@ beforeEach(() => {
   files.store.clear();
   files.writable.clear();
   indexed.length = 0;
-  useBackupStore.setState({ weekly: null });
+  useBackupStore.setState({ backup: null });
   seed();
 });
 
@@ -212,50 +216,119 @@ describe("restoring on a phone that already has things", () => {
   });
 });
 
-describe("weekly backups", () => {
-  it("write a new copy to the same file once a week, encrypted with the saved key", async () => {
-    files.next = "content://docs/weekly";
-    const key = await makeKey("hunter22");
-    const saved = await saveBackup({ includeChats: true, includePhotos: false }, key);
-    if (saved.status !== "saved") throw new Error("no");
-    expect(await startWeekly(saved, { includeChats: true, includePhotos: false }, key)).toBe(true);
-    const first = files.store.get("content://docs/weekly")!;
+const decryptFile = async (uri: string, password: string) => {
+  files.next = uri;
+  const picked = await pickBackup();
+  if (picked.status !== "picked") throw new Error("not picked");
+  return unlockBackup(picked.envelope, password);
+};
+const summaryOf = (uri: string) => JSON.parse(files.store.get(uri)!).summary;
 
+async function setUp(uri: string, password: string | null, weekly = true, options = { includeChats: true, includePhotos: false }) {
+  files.next = uri;
+  const key = password ? await makeKey(password) : null;
+  const saved = await saveBackup(options, key);
+  if (saved.status !== "saved") throw new Error("not saved");
+  expect(await setUpBackup(saved, options, key, weekly)).toBe(true);
+}
+
+describe("the backup that's set up", () => {
+  it("weekly: a new copy once a week, encrypted with the saved key", async () => {
+    await setUp("content://drive/backup", "hunter22");
+    const first = files.store.get("content://drive/backup")!;
     db.notes.push({ id: "note-3", title: "New", content: "added during the week", created_at: 9 });
     await runWeeklyBackupIfDue(Date.now() + 60_000);
-    expect(files.store.get("content://docs/weekly")).toBe(first); // not a week yet
-
+    expect(files.store.get("content://drive/backup")).toBe(first); // not a week yet
     await runWeeklyBackupIfDue(Date.now() + WEEK_MS + 60_000);
-    const second = files.store.get("content://docs/weekly")!;
+    const second = files.store.get("content://drive/backup")!;
     expect(second).not.toBe(first);
-    expect(JSON.parse(second).summary.notes).toBe(3);
+    expect(summaryOf("content://drive/backup").notes).toBe(3);
     expect(second).not.toContain("added during the week");
-    const picked = await pickBackup();
-    if (picked.status !== "picked") throw new Error("no");
-    expect((await unlockBackup(picked.envelope, "hunter22")).ok).toBe(true);
-    expect(useBackupStore.getState().weekly).toMatchObject({ encrypted: true, lastError: null });
+    expect((await decryptFile("content://drive/backup", "hunter22")).ok).toBe(true);
   });
 
-  it("say so when the file is gone, then work again after choosing a file", async () => {
-    files.next = "content://docs/weekly";
-    const saved = await saveBackup({ includeChats: false, includePhotos: false }, null);
-    if (saved.status !== "saved") throw new Error("no");
-    await startWeekly(saved, { includeChats: false, includePhotos: false }, null);
-    files.writable.delete("content://docs/weekly"); // moved or deleted in Files / Drive
-    expect(await backUpNow()).toBe(false);
-    expect(useBackupStore.getState().weekly?.lastError).toMatch(/moved or deleted/);
-    await stopWeekly();
-    expect(useBackupStore.getState().weekly).toBeNull();
+  it("weekly off: nothing automatic, but Back up now works", async () => {
+    await setUp("content://downloads/backup", null, false);
+    const first = files.store.get("content://downloads/backup");
+    db.notes.push({ id: "note-4", title: "x", content: "y", created_at: 10 });
+    await runWeeklyBackupIfDue(Date.now() + 2 * WEEK_MS);
+    expect(files.store.get("content://downloads/backup")).toBe(first);
+    expect((await backUpNow()).failed).toEqual([]);
+    expect(summaryOf("content://downloads/backup").notes).toBe(3);
   });
 
-  it("aren't turned on when the app the file is in won't let it be updated", async () => {
-    files.next = "content://docs/read-only";
+  it("several places: each gets every copy; a failed place is reported, not remembered", async () => {
+    await setUp("content://drive/backup", "hunter22");
+    files.next = "content://downloads/backup";
+    expect(await addPlace()).toBe("added");
+    expect(useBackupStore.getState().backup?.places.map((p) => p.uri)).toEqual(["content://drive/backup", "content://downloads/backup"]);
+    expect((await decryptFile("content://downloads/backup", "hunter22")).ok).toBe(true);
+
+    db.notes.push({ id: "note-5", title: "x", content: "y", created_at: 11 });
+    files.writable.delete("content://drive/backup"); // writing there fails now
+    const run = await backUpNow();
+    expect(run.saved).toHaveLength(1);
+    expect(run.failed).toHaveLength(1);
+    expect(summaryOf("content://downloads/backup").notes).toBe(3);
+    // Nothing about the failure is kept: the next backup simply tries again.
+    expect(useBackupStore.getState().backup).not.toHaveProperty("problem");
+    files.writable.add("content://drive/backup");
+    expect((await backUpNow()).failed).toEqual([]);
+
+    removePlace("content://drive/backup");
+    expect(useBackupStore.getState().backup?.places.map((p) => p.uri)).toEqual(["content://downloads/backup"]);
+    removePlace("content://downloads/backup"); // the last place stays: Turn off backup removes it
+    expect(useBackupStore.getState().backup?.places).toHaveLength(1);
+  });
+
+  it("after a failure, later backups really run (the stuck-promise bug)", async () => {
+    await setUp("content://downloads/backup", null);
+    files.writable.delete("content://downloads/backup");
+    expect((await backUpNow()).saved).toEqual([]);
+    files.writable.add("content://downloads/backup");
+    expect((await backUpNow()).saved).toHaveLength(1);
+  });
+
+  it("changing settings saves to every place; an empty password keeps the old one", async () => {
+    await setUp("content://drive/backup", "hunter22", true, { includeChats: true, includePhotos: true });
+    expect((await changeBackup({ includeChats: false, includePhotos: false, weekly: false }, undefined)).failed).toEqual([]);
+    expect(summaryOf("content://drive/backup")).toMatchObject({ chats: 0, notes: 2 });
+    expect((await decryptFile("content://drive/backup", "hunter22")).ok).toBe(true);
+    expect(useBackupStore.getState().backup).toMatchObject({ encrypted: true, includeChats: false, weekly: false });
+    await changeBackup({ includeChats: false, includePhotos: false, weekly: false }, null);
+    expect(JSON.parse(files.store.get("content://drive/backup")!).encryption).toBeNull();
+  });
+
+  it("a missing password saves nothing, rather than an unencrypted copy", async () => {
+    await setUp("content://drive/backup", "hunter22");
+    const before = files.store.get("content://drive/backup");
+    const SecureStore = await import("expo-secure-store");
+    await SecureStore.deleteItemAsync("offlinemate-backup-key");
+    expect((await backUpNow()).missingPassword).toBe(true);
+    expect(files.store.get("content://drive/backup")).toBe(before);
+  });
+
+  it("isn't set up when the app the file is in won't let it be updated", async () => {
+    files.next = "content://read-only/backup";
     const saved = await saveBackup({ includeChats: false, includePhotos: false }, null);
     if (saved.status !== "saved") throw new Error("no");
-    files.writable.delete("content://docs/read-only");
-    expect(await startWeekly(saved, { includeChats: false, includePhotos: false }, null)).toBe(false);
-    expect(useBackupStore.getState().weekly).toBeNull();
+    files.writable.delete("content://read-only/backup");
+    expect(await setUpBackup(saved, { includeChats: false, includePhotos: false }, null, true)).toBe(false);
+    expect(useBackupStore.getState().backup).toBeNull();
   });
+
+  it("Turn off backup forgets every place and the key", async () => {
+    await setUp("content://drive/backup", "hunter22");
+    await turnOffBackup();
+    expect(useBackupStore.getState().backup).toBeNull();
+    expect(files.writable.has("content://drive/backup")).toBe(false);
+  });
+});
+
+it("names places by the app that holds them", () => {
+  expect(placeLabel("content://com.google.android.apps.docs.storage/document/acc%3D1%3Bdoc%3Dabc")).toBe("Google Drive");
+  expect(placeLabel("content://com.android.providers.downloads.documents/document/msf%3A12")).toBe("Downloads");
+  expect(placeLabel("content://com.example.cloud/doc/1")).toBeNull();
 });
 
 it("cancelling Save as saves nothing", async () => {

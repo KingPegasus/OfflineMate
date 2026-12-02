@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   autoBackupDue,
   BACKUP_FORMAT,
-  backupFileName,
+  BACKUP_FILE_NAME,
   buildBackup,
   cleanContent,
   describeSummary,
@@ -189,7 +189,8 @@ describe("weekly backups", () => {
 });
 
 it("names and describes backups in plain words", () => {
-  expect(backupFileName(new Date(2026, 11, 2))).toBe("OfflineMate backup 2026-12-02.json");
+  // No date: the same file gets a new copy each time.
+  expect(BACKUP_FILE_NAME).toBe("OfflineMate backup.json");
   expect(describeSummary({ notes: 3, memories: 1, chats: 2, photos: 0 })).toBe("3 notes, 1 memory and 2 chats");
   expect(describeSummary({ notes: 1, memories: 0, chats: 0, photos: 0 })).toBe("1 note");
   expect(describeSummary({ notes: 0, memories: 0, chats: 0, photos: 0 })).toBe("nothing");
