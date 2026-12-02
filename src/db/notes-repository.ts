@@ -1,4 +1,4 @@
-import { getDb } from "@/db/database";
+import { getDb, isSqliteVecReady } from "@/db/database";
 import { indexNoteForRetrieval } from "@/context/context-indexer";
 import { deleteVectorChunksBySource } from "@/context/vector-store";
 
@@ -41,3 +41,25 @@ export function deleteNote(noteId: string) {
   deleteVectorChunksBySource("note", noteId);
 }
 
+
+export function countNotes(): number {
+  return getDb().getFirstSync<{ n: number }>("SELECT COUNT(*) AS n FROM notes")?.n ?? 0;
+}
+
+/** Deletes every note and its search index. Returns how many notes were deleted. */
+export function deleteAllNotes(): number {
+  const db = getDb();
+  let deleted = 0;
+  db.withTransactionSync(() => {
+    deleted = db.runSync("DELETE FROM notes").changes;
+    db.runSync("DELETE FROM vectors WHERE source_type = 'note'");
+    if (isSqliteVecReady()) {
+      try {
+        db.runSync("DELETE FROM vectors_idx WHERE source_type = 'note'");
+      } catch {
+        // The fallback table above is what's used then.
+      }
+    }
+  });
+  return deleted;
+}

@@ -32,7 +32,8 @@ import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { useModelDownload } from "@/hooks/useModelDownload";
 import { formatBytes } from "@/utils/download-format";
 import { useChatStore } from "@/stores/chat-store";
-import { clearImportantMemories, countImportantMemories } from "@/context/long-term-memory";
+import { countImportantMemories } from "@/context/long-term-memory";
+import { DeleteDataDialog } from "@/components/DeleteDataDialog";
 import { getStoreListingUrl, openStoreListingForRating } from "@/stores/review-store";
 import { llmEngine } from "@/ai/llm-engine";
 import type { ModelTier } from "@/types/assistant";
@@ -71,8 +72,8 @@ const SETTING_INFO = {
     body: "When on, your chats are saved on this device and are still there after you close the app. When off (the default), chats are cleared when the app closes, and turning it off deletes saved chats. Nothing is uploaded either way.",
   },
   clear: {
-    title: "Clear chats and memories",
-    body: "Deletes all chats and every saved memory on this device. Memories are messages that start with \"remember\" (for example \"remember my locker code is 42\"); OfflineMate keeps them for later answers even when chat history is off. Notes aren't affected. To delete one chat, use Open chats in the Chat tab.",
+    title: "Delete data",
+    body: "Deletes the chats, memories or notes on this phone; you choose which. Memories are messages that start with \"remember\" (for example \"remember my locker code is 42\"); OfflineMate keeps them for later answers even when chat history is off. Models, settings and backup files aren't deleted. To delete one chat or note, use Open chats in the Chat tab or Delete in Notes.",
   },
   onTimeReminders: {
     title: "On-time reminders",
@@ -191,6 +192,7 @@ export default function SettingsScreen() {
   const clearAllConversations = useChatStore((s) => s.clearAllConversations);
   const canBackUp = backupsSupported();
   const [memoryCount, setMemoryCount] = useState(0);
+  const [deleting, setDeleting] = useState(false);
   const [phoneRamGb, setPhoneRamGb] = useState<number | null>(null);
   useEffect(() => {
     void getDeviceRamGb()
@@ -458,27 +460,6 @@ export default function SettingsScreen() {
     );
   };
 
-  const handleClearChatsAndMemories = () => {
-    const memories = safeMemoryCount();
-    const what = memories > 0 ? `all chats and ${memories} saved ${memories === 1 ? "memory" : "memories"}` : "all chats";
-    Alert.alert("Clear chats and memories", `Delete ${what} on this device? Notes aren't affected. This can't be undone.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          clearAllConversations();
-          try {
-            clearImportantMemories();
-            setMemoryCount(0);
-          } catch (e) {
-            console.warn("[OfflineMate] Settings: clearing memories failed", e);
-            setMemoryCount(safeMemoryCount());
-          }
-        },
-      },
-    ]);
-  };
   const handleTogglePersistHistory = () => {
     if (persistChatHistory) {
       Alert.alert(
@@ -624,11 +605,15 @@ export default function SettingsScreen() {
               onPress={() => void handleOnTimeReminders()}
             />
           )}
-          <SettingRow
-            label={memoryCount > 0 ? `Clear chats and memories (${memoryCount} saved)` : "Clear chats and memories"}
-            info={SETTING_INFO.clear}
-            onPress={handleClearChatsAndMemories}
-          />
+          <SettingRow label="Delete data" info={SETTING_INFO.clear} onPress={() => setDeleting(true)} />
+          {deleting ? (
+            <DeleteDataDialog
+              onClose={() => {
+                setDeleting(false);
+                setMemoryCount(safeMemoryCount());
+              }}
+            />
+          ) : null}
           <SettingRow
             label="Privacy and internet use"
             info={SETTING_INFO.privacy}

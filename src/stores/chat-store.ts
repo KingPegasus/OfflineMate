@@ -48,7 +48,7 @@ interface ChatState {
   renameConversation: (conversationId: string, nextTitle: string) => void;
   pushMessage: (message: ChatMessage, conversationId?: string) => void;
   clearMessages: () => void;
-  /** Delete every chat (Settings "Clear chats and memories", and turning off chat history). */
+  /** Delete every chat (Settings "Delete data", and turning off chat history). */
   clearAllConversations: () => void;
   /** Adds chats from a backup. Chats with an id that's already here are skipped. */
   addConversations: (conversations: ChatConversation[], messages: ChatMessage[]) => void;

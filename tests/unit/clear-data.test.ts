@@ -19,7 +19,7 @@ vi.mock("@/db/database", () => ({
   }),
 }));
 
-describe('Settings "Clear chats and memories"', () => {
+describe("Settings \"Delete data\": chats and memories", () => {
   beforeEach(() => {
     table.rows = [];
   });

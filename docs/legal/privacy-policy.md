@@ -30,7 +30,7 @@ Depending on how you use OfflineMate, the app may process:
 - **Notes or documents** you choose to index for retrieval (RAG) features, and **derived data** such as embeddings or index entries stored locally.
 - **Files and model weights** downloaded for on-device models (stored in app storage).
 
-This processing is performed **on the device** to provide the assistant. Voice is turned into text on the device; recordings are not sent anywhere. Contacts, calendar entries and notes are read and stored only on the device. A photo you attach is copied into the app's private storage as a smaller JPEG without its metadata (such as GPS location), read by the model on the device and never uploaded; deleting the chat, or **Clear chats and memories**, deletes the copy. **Chat history** is not kept after you close the app unless you turn on “Keep chats after closing the app” in Settings (off by default); when on, it is stored only on the device. A message that starts with **“remember”** (for example “remember my locker code is 42”) is saved as a **memory** on the device and used in later answers, whether or not chat history is kept.
+This processing is performed **on the device** to provide the assistant. Voice is turned into text on the device; recordings are not sent anywhere. Contacts, calendar entries and notes are read and stored only on the device. A photo you attach is copied into the app's private storage as a smaller JPEG without its metadata (such as GPS location), read by the model on the device and never uploaded; deleting the chat, or deleting chats in **Delete data**, deletes the copy. **Chat history** is not kept after you close the app unless you turn on “Keep chats after closing the app” in Settings (off by default); when on, it is stored only on the device. A message that starts with **“remember”** (for example “remember my locker code is 42”) is saved as a **memory** on the device and used in later answers, whether or not chat history is kept.
 
 **Uninstalling the app** removes app-specific data subject to your operating system’s rules (some residual data may remain until the OS reclaims storage). Backup files you saved elsewhere are not removed.
 
@@ -107,7 +107,7 @@ OfflineMate is **not directed at children under 13** (or the minimum age require
 - **Permissions:** Grant or revoke in system settings.
 - **Web search and weather:** Turn off **“Web search and weather”** in OfflineMate’s Settings tab (it is on by default). Nothing is then sent to DuckDuckGo or Open-Meteo.
 - **Chat history and spoken replies:** Both are off by default; turn them on or off in Settings.
-- **Chats and memories:** delete them all with **Settings → Clear chats and memories**. Each option in Settings has an ⓘ button that explains what it does.
+- **Chats, memories and notes:** delete any of them, each on its own, with **Settings → Delete data**. Each option in Settings has an ⓘ button that explains what it does.
 - **Backups:** saving a backup, adding a password and weekly backups are all up to you; see [Backups](#backups).
 - **Data on device:** Clear app data or uninstall to remove locally stored app content (subject to OS behavior).
 
@@ -120,10 +120,10 @@ We do not keep any of your data: there is no account and no OfflineMate server. 
 - **One chat:** in the Chat tab, open **Open chats** and swipe left on the chat or tap **Delete**, then confirm. Deleted chats are removed permanently.
 - **A note:** in the **Notes** tab, tap **Delete** on the note. Its search index on the device is removed with it.
 - **A downloaded model:** in **Settings**, choose a size to open its models and tap **Delete** next to one Chat isn't using, then confirm.
-- **All chats and memories:** **Settings → Clear chats and memories** deletes every chat and every memory saved from “remember…” messages, after you confirm. (Deleting a single chat does not delete memories saved from it.) Turning off “Keep chats after closing the app” also deletes all saved chats.
+- **All chats, memories or notes:** **Settings → Delete data** lets you tick chats, memories and notes separately, then deletes every one of those you ticked (notes with their search index), after you confirm. Models, settings and backup files stay. Memories are the ones saved from “remember…” messages. (Deleting a single chat does not delete memories saved from it.) Turning off “Keep chats after closing the app” also deletes all saved chats.
 - **Everything** (chats, memories, notes, settings, downloaded models): clear OfflineMate’s storage in your phone’s settings (Apps → OfflineMate → Storage → Clear storage), or uninstall the app.
 
-- **Backups you saved:** delete the file where you saved it (for example in Google Drive or Files). Turning off weekly backups stops OfflineMate updating the file but doesn't delete it.
+- **Backups you saved:** delete the file where you saved it (for example in Google Drive or Files). Turning off backup stops OfflineMate updating the file but doesn't delete it.
 
 Because nothing is stored by us, there is nothing for us to delete on request. Data sent to DuckDuckGo, Open-Meteo or Hugging Face is handled under their policies, linked above.
 
