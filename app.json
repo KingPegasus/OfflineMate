@@ -44,7 +44,7 @@
         "expo-image-picker",
         {
           "photosPermission": "OfflineMate opens the photo you pick so an on-device vision model can answer questions about it. Photos never leave your device.",
-          "cameraPermission": false
+          "cameraPermission": "OfflineMate opens the camera when you tap it, so an on-device vision model can answer questions about the photo. Photos never leave your device."
         }
       ],
       "expo-asset",

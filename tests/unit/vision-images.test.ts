@@ -10,7 +10,8 @@ import {
   resolveModelForTier,
   visionUnsupportedMessage,
 } from "@/ai/model-registry";
-import { deleteChatImages, pickChatImage, pruneUnreferencedChatImages, resizeForVision } from "@/utils/chat-images";
+import { deleteChatImages, pickChatImage, pruneUnreferencedChatImages, resizeForVision, takeChatPhoto } from "@/utils/chat-images";
+import { photoCapture } from "@/native/photo-capture";
 import type { ChatMessage } from "@/types/assistant";
 
 const msg = (role: ChatMessage["role"], content: string, imageUri?: string): ChatMessage => ({
@@ -110,6 +111,25 @@ describe("chat images", () => {
     if (result.status === "picked") {
       expect(result.image.uri).toMatch(/^file:\/\/\/docs\/chat-images\/img-.+\.jpg$/);
     }
+  });
+
+  it("takes a photo with the camera app on Android, without the camera permission, and deletes the camera's copy", async () => {
+    vi.mocked(photoCapture!.takePhoto).mockResolvedValueOnce({ uri: "file:///cache/camera/photo-1.jpg", width: 3024, height: 4032 });
+    const result = await takeChatPhoto();
+    expect(ImagePicker.requestCameraPermissionsAsync).not.toHaveBeenCalled();
+    expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
+    expect(manipulateAsync).toHaveBeenCalledWith("file:///cache/camera/photo-1.jpg", [{ resize: { height: 1024 } }], {
+      compress: 0.85,
+      format: "jpeg",
+    });
+    expect(result.status).toBe("picked");
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith("file:///cache/camera/photo-1.jpg", { idempotent: true });
+  });
+
+  it("treats closing the camera as cancelled, and explains a phone with no camera app", async () => {
+    await expect(takeChatPhoto()).resolves.toEqual({ status: "cancelled" });
+    vi.mocked(photoCapture!.takePhoto).mockRejectedValueOnce(Object.assign(new Error("none"), { code: "NO_CAMERA_APP" }));
+    await expect(takeChatPhoto()).resolves.toEqual({ status: "error", message: "This phone has no camera app." });
   });
 
   it("deletes only files inside the chat-images folder", async () => {

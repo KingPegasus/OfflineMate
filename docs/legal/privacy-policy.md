@@ -82,7 +82,7 @@ The app requests OS permissions only for stated features (see `app.json` and in-
 
 On Android, a model download can continue while you use other apps. The app runs a **foreground service** and keeps the phone's processor awake while it downloads, with a notification. Android doesn't ask you to allow the service itself. It is used only for these downloads and sends nothing beyond the model download described above.
 
-Attaching a photo uses the system photo picker (Android Photo Picker, iOS photo picker), which needs no photo, media or storage permission; on Android the app declares none. The app does not use the camera.
+Attaching a photo uses the system photo picker (Android Photo Picker, iOS photo picker), which needs no photo, media or storage permission; on Android the app declares none. Choosing **Take a photo** opens your phone's camera app, which hands back only that one photo. On Android this needs no camera permission, and the app declares none; on iOS, iOS asks for camera access the first time. The photo is kept in the app's private storage and isn't added to your gallery. Like attached photos, it's read on the device and never uploaded, and its location and other details (EXIF) are removed.
 
 You can refuse permissions; features that depend on them may not work.
 

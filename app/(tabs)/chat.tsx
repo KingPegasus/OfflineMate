@@ -6,6 +6,7 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "
 import { ChatBubble } from "@/components/ChatBubble";
 import { ChatListPane } from "@/components/ChatListPane";
 import { ChatComposer } from "@/components/ChatComposer";
+import { PhotoSourceSheet, type PhotoSource } from "@/components/PhotoSourceSheet";
 import { ChatModelBadge } from "@/components/ChatModelBadge";
 import { ComposerKeyboardView } from "@/components/ComposerKeyboardView";
 import { ErrorBanner } from "@/components/ErrorBanner";
@@ -27,7 +28,7 @@ import {
   resolveModelForTier,
   visionUnsupportedMessage,
 } from "@/ai/model-registry";
-import { deleteChatImages, pickChatImage } from "@/utils/chat-images";
+import { deleteChatImages, pickChatImage, takeChatPhoto } from "@/utils/chat-images";
 import { CHAT_MAX_WIDTH, LIST_PANE_WIDTH, spaceBelowComposer } from "@/utils/layout";
 
 /** In tabletop posture the bottom half only needs room for the composer. */
@@ -54,6 +55,7 @@ export default function ChatScreen() {
     split: tabletopSplit,
   } = useHingeSplit(hinge?.posture === "tabletop" ? hinge : null, TABLETOP_MIN_PANE);
   const [composerHeight, setComposerHeight] = useState<number | null>(null);
+  const [choosingPhoto, setChoosingPhoto] = useState(false);
   const insets = useSafeAreaInsets();
   // Wide layouts already leave space for the navigation bar (`edges` below), and the keyboard's height
   // includes it. Counting it twice left a gap above the keyboard.
@@ -114,7 +116,8 @@ export default function ChatScreen() {
       params: { tier: selectedTier, at: String(Date.now()) },
     } as never);
 
-  const handleAttachImage = async () => {
+  // The photo button and "Ask about a photo" both ask: camera, or the phone's photos?
+  const openPhotoChoice = () => {
     const visionError = visionUnsupportedMessage(selectedTier, selectedModelId);
     if (visionError) {
       Alert.alert("This model can't see images", visionError, [
@@ -123,7 +126,12 @@ export default function ChatScreen() {
       ]);
       return;
     }
-    const result = await pickChatImage();
+    setChoosingPhoto(true);
+  };
+
+  const handleAttachImage = async (source: PhotoSource) => {
+    setChoosingPhoto(false);
+    const result = source === "camera" ? await takeChatPhoto() : await pickChatImage();
     if (result.status === "picked") {
       // Replacing an unsent image: its copy is no longer needed.
       if (pendingImageUri) void deleteChatImages([pendingImageUri]);
@@ -206,6 +214,9 @@ export default function ChatScreen() {
   return (
     // The header already covers the status bar; padding the top again left an empty band above the chat.
     <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
+      {choosingPhoto ? (
+        <PhotoSourceSheet onPick={(source) => void handleAttachImage(source)} onClose={() => setChoosingPhoto(false)} />
+      ) : null}
       <View style={styles.panes} ref={bookRef} onLayout={onBookLayout}>
         {isTwoPane ? (
           <View style={[styles.listPane, bookSplit && { width: bookSplit.leading }]}>
@@ -294,7 +305,7 @@ export default function ChatScreen() {
             {showSuggestions ? (
               <ChatSuggestions
                 onPick={setPrompt}
-                onAskAboutPhoto={modelSupportsVision(activeModel) ? () => void handleAttachImage() : undefined}
+                onAskAboutPhoto={modelSupportsVision(activeModel) ? openPhotoChoice : undefined}
               />
             ) : null}
           </ScrollView>
@@ -328,7 +339,7 @@ export default function ChatScreen() {
               isLoading={isLoading}
               canSubmit={canSubmit}
               attachedImageUri={pendingImageUri}
-              onAttachImage={() => void handleAttachImage()}
+              onAttachImage={openPhotoChoice}
               onRemoveImage={handleRemoveImage}
               onVoiceTranscript={(text) => {
                 setDraft((prev) => ({ text: prev.text ? `${prev.text} ${text}` : text }));

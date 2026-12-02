@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
+import { NO_CAMERA_APP, photoCapture } from "@/native/photo-capture";
 
 const CHAT_IMAGES_DIR = `${FileSystem.documentDirectory}chat-images`;
 /** Vision encoders downscale to a few hundred px anyway; this keeps memory and storage small. */
@@ -26,6 +27,19 @@ export function resizeForVision(width: number, height: number): { width: number 
   return width >= height ? { width: MAX_IMAGE_SIDE_PX } : { height: MAX_IMAGE_SIDE_PX };
 }
 
+/** Re-encodes a photo as a smaller JPEG in our chat-images folder. JPEG re-encoding also drops EXIF, such as GPS. */
+async function saveChatImage(uri: string, width: number, height: number): Promise<PickedChatImage> {
+  const resize = resizeForVision(width, height);
+  const encoded = await manipulateAsync(uri, resize ? [{ resize }] : [], {
+    compress: 0.85,
+    format: SaveFormat.JPEG,
+  });
+  await ensureChatImagesDirectory();
+  const destination = `${CHAT_IMAGES_DIR}/img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  await FileSystem.moveAsync({ from: encoded.uri, to: destination });
+  return { uri: destination, width: encoded.width, height: encoded.height };
+}
+
 /**
  * Opens the system photo picker (Android Photo Picker / iOS PHPicker). Neither needs a storage or
  * photo-library permission: the user chooses one image and the app only gets that file, so no
@@ -43,21 +57,46 @@ export async function pickChatImage(): Promise<PickChatImageResult> {
     });
     if (result.canceled || !result.assets?.[0]) return { status: "cancelled" };
     const asset = result.assets[0];
-    const resize = resizeForVision(asset.width, asset.height);
-    const encoded = await manipulateAsync(asset.uri, resize ? [{ resize }] : [], {
-      compress: 0.85,
-      format: SaveFormat.JPEG,
-    });
-    await ensureChatImagesDirectory();
-    const destination = `${CHAT_IMAGES_DIR}/img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-    await FileSystem.moveAsync({ from: encoded.uri, to: destination });
-    return { status: "picked", image: { uri: destination, width: encoded.width, height: encoded.height } };
+    return { status: "picked", image: await saveChatImage(asset.uri, asset.width, asset.height) };
   } catch (err) {
     console.warn("[OfflineMate] Image pick failed:", err);
     return {
       status: "error",
       message: "Could not open that image. Try a different photo (JPEG or PNG work best).",
     };
+  }
+}
+
+const CAMERA_FAILED = "Could not take a photo. Try again, or pick one from your photos.";
+
+/**
+ * Takes a photo for the chat. On Android the phone's camera app takes it and saves it to a file shared for that one
+ * photo, so no camera permission is needed (`modules/photo-capture`). On iOS the camera needs the camera permission,
+ * which iOS asks for the first time. The photo is re-encoded like a picked one and isn't saved to the gallery.
+ */
+export async function takeChatPhoto(): Promise<PickChatImageResult> {
+  try {
+    if (photoCapture) {
+      const photo = await photoCapture.takePhoto();
+      if (!photo) return { status: "cancelled" };
+      try {
+        return { status: "picked", image: await saveChatImage(photo.uri, photo.width, photo.height) };
+      } finally {
+        void FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined);
+      }
+    }
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      return { status: "error", message: "Allow camera access in Settings to take photos for the chat." };
+    }
+    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, exif: false, quality: 1 });
+    if (result.canceled || !result.assets?.[0]) return { status: "cancelled" };
+    const asset = result.assets[0];
+    return { status: "picked", image: await saveChatImage(asset.uri, asset.width, asset.height) };
+  } catch (err) {
+    console.warn("[OfflineMate] Taking a photo failed:", err);
+    const code = (err as { code?: string } | null)?.code;
+    return { status: "error", message: code === NO_CAMERA_APP ? "This phone has no camera app." : CAMERA_FAILED };
   }
 }
 

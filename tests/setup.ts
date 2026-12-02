@@ -78,6 +78,13 @@ vi.mock("react-native-executorch/legacy", () => {
 // Gallery images (src/utils/chat-images.ts): native pickers and file I/O are stubbed in Node.
 vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: null })),
+  launchCameraAsync: vi.fn(async () => ({ canceled: true, assets: null })),
+  requestCameraPermissionsAsync: vi.fn(async () => ({ granted: true })),
+}));
+// The Android camera module (modules/photo-capture); `photoCapture` is null in tests that set it so (iOS).
+vi.mock("@/native/photo-capture", () => ({
+  photoCapture: { takePhoto: vi.fn(async () => null) },
+  NO_CAMERA_APP: "NO_CAMERA_APP",
 }));
 vi.mock("expo-image-manipulator", () => ({
   SaveFormat: { JPEG: "jpeg", PNG: "png" },
