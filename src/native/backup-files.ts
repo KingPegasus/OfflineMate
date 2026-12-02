@@ -7,7 +7,6 @@ import { requireOptionalNativeModule } from "expo";
  */
 export interface BackupFilesNative {
   chooseSaveLocation(suggestedName: string, mimeType: string, initialUri: string | null): Promise<string | null>;
-  documentProviderPackages(): string[];
   chooseBackupFile(initialUri: string | null): Promise<string | null>;
   writeText(uri: string, text: string): Promise<void>;
   readText(uri: string, maxBytes: number): Promise<string>;

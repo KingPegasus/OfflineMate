@@ -7,7 +7,6 @@ import { indexNoteForRetrieval } from "@/context/context-indexer";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useBackupStore } from "@/stores/backup-store";
-import { placeOptions } from "@/backup/backup-places";
 import { chatImageName, readChatImageBase64, writeChatImageBase64 } from "@/utils/chat-images";
 import { backupFiles, WRONG_PASSWORD } from "@/native/backup-files";
 import type { ChatMessage } from "@/types/assistant";
@@ -157,17 +156,6 @@ export function placeLabel(uri: string): string | null {
   if (authority.includes("onedrive")) return "OneDrive";
   if (authority.includes("dropbox")) return "Dropbox";
   return null;
-}
-
-/** The places "Where to keep it?" offers on this phone. */
-export function availablePlaces() {
-  let packages: string[] = [];
-  try {
-    packages = backupFiles?.documentProviderPackages() ?? [];
-  } catch {
-    // Older builds of the module: offer the phone and "Somewhere else" only.
-  }
-  return placeOptions(packages);
 }
 
 /** "Google Drive", or the file's name when the app isn't known. */

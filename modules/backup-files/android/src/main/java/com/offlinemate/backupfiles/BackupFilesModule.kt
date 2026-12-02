@@ -55,12 +55,6 @@ class BackupFilesModule : Module() {
       start(intent, REQUEST_SAVE, promise)
     }
 
-    /** Packages of the apps that offer files to "Save as" (Google Drive, Dropbox, OneDrive…). */
-    Function("documentProviderPackages") {
-      val intent = Intent(DocumentsContract.PROVIDER_INTERFACE)
-      context.packageManager.queryIntentContentProviders(intent, 0).map { it.providerInfo.packageName }.distinct()
-    }
-
     /** Opens "Open". Resolves with the chosen file's content:// address, or null if cancelled. */
     AsyncFunction("chooseBackupFile") { initialUri: String?, promise: Promise ->
       // Any type: Google Drive and other apps often label a backup as application/octet-stream.

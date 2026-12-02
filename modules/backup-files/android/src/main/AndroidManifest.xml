@@ -1,8 +1,1 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <!-- To see which apps (Google Drive, Dropbox, OneDrive) can hold a backup. -->
-  <queries>
-    <intent>
-      <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
-    </intent>
-  </queries>
-</manifest>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
