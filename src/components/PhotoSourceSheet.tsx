@@ -24,6 +24,8 @@ export function PhotoSourceSheet({ onPick, onClose }: { onPick: (source: PhotoSo
               style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
               onPress={() => onPick(c.source)}
               accessibilityRole="button"
+              // Without it, the icon's character is read as part of the name.
+              accessibilityLabel={c.label}
             >
               <Ionicons name={c.icon} size={24} color="#93c5fd" />
               <Text style={styles.label}>{c.label}</Text>
