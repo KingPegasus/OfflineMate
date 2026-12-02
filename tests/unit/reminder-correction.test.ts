@@ -7,7 +7,7 @@ import {
   resolveReminderSeconds,
   resolveReminderText,
 } from "@/tools/reminder-parser";
-import { changeLastReminder, setReminderTool } from "@/tools/reminders-tool";
+import { asksForReminderList, changeLastReminder, listReminders, setReminderTool } from "@/tools/reminders-tool";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, Alert: { alert: vi.fn() } }));
 vi.mock("expo-notifications", () => ({
@@ -16,6 +16,7 @@ vi.mock("expo-notifications", () => ({
   requestPermissionsAsync: async () => ({ granted: true, status: "granted" }),
   scheduleNotificationAsync: vi.fn(async () => "id"),
   cancelScheduledNotificationAsync: vi.fn(async () => undefined),
+  getAllScheduledNotificationsAsync: vi.fn(async () => []),
 }));
 vi.mock("@/utils/reminder-alarms", () => ({
   REMINDER_CHANNEL_ID: "reminders",
@@ -99,5 +100,33 @@ describe("a model that claims it changed a reminder", () => {
     expect(claimsReminderChange("Changed. Reminder set for Sun at 10:00 AM.")).toBe(true);
     expect(claimsReminderChange("A reminder is a note that tells you to do something.")).toBe(false);
     expect(claimsReminderChange("You can set a reminder by saying 'remind me'.")).toBe(false);
+  });
+});
+
+describe("what reminders do I have?", () => {
+  it("recognises the question, and not setting or deleting one", () => {
+    for (const q of ["What reminders do I have?", "show my reminders", "Do I have any reminders", "list reminders"]) {
+      expect(asksForReminderList(q)).toBe(true);
+    }
+    for (const q of ["remind me at 9 to call Sam", "set a reminder for Saturday", "delete my reminders", "what is a reminder app?"]) {
+      expect(asksForReminderList(q)).toBe(q === "what is a reminder app?");
+    }
+  });
+
+  it("lists OfflineMate's reminders, soonest first, from the saved time or Android's date", async () => {
+    const reminder = (body: string, data: object | null, trigger: object | null, title = "OfflineMate Reminder") =>
+      ({ identifier: body, content: { title, body, data }, trigger }) as never;
+    vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValueOnce([
+      reminder("go to Raman book", { dueAt: new Date(2026, 11, 5, 10, 0).getTime() }, null),
+      reminder("call the bank", null, { type: "date", value: new Date(2026, 11, 3, 9, 0).getTime() }),
+      reminder("download", null, null, "Downloading model"),
+    ]);
+    const list = await listReminders(now);
+    expect(list.split("\n")[0]).toBe("You have 2 reminders:");
+    expect(list).toMatch(/^• Today at 9:00.+: call the bank$/m);
+    expect(list).toMatch(/^• Sat, Dec 5 at 10:00.+: go to Raman book$/m);
+    expect(list.indexOf("call the bank")).toBeLessThan(list.indexOf("Raman"));
+    expect(list).not.toContain("download");
+    await expect(listReminders(now)).resolves.toMatch(/^You have no reminders set\./);
   });
 });

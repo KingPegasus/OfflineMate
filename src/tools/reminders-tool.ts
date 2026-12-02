@@ -49,6 +49,42 @@ async function lateWarning(): Promise<string> {
   return " Android may show it late. For on-time reminders, turn on On-time reminders in OfflineMate's Settings tab.";
 }
 
+const REMINDER_TITLE = "OfflineMate Reminder";
+const MAX_LISTED = 10;
+
+/** "What reminders do I have?", "show my reminders", "do I have any reminders?" (not setting or deleting one). */
+export function asksForReminderList(message: string): boolean {
+  const t = message.trim().toLowerCase();
+  if (!/\breminders?\b/.test(t) || /\bremind me\b|\b(?:set|add|create|make|cancel|delete|remove|clear|change|move)\b/.test(t)) {
+    return false;
+  }
+  return /\b(?:what|which|show|list|see|any|all|my|upcoming|pending|have)\b/.test(t) && t.split(/\s+/).length <= 10;
+}
+
+/** When a scheduled reminder is due: saved with it, or Android's date trigger for older ones. */
+function dueTime(request: Notifications.NotificationRequest): number | null {
+  const saved = (request.content.data as { dueAt?: unknown } | null)?.dueAt;
+  if (typeof saved === "number") return saved;
+  const trigger = request.trigger as { type?: string; value?: unknown } | null;
+  return trigger?.type === "date" && typeof trigger.value === "number" ? trigger.value : null;
+}
+
+/** The app's answer to "What reminders do I have?": every reminder still to come, soonest first. */
+export async function listReminders(now: Date = new Date()): Promise<string> {
+  const reminders = (await Notifications.getAllScheduledNotificationsAsync())
+    .filter((r) => r.content.title === REMINDER_TITLE)
+    .map((r) => ({ text: r.content.body || "Reminder", due: dueTime(r) }))
+    .sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
+  if (reminders.length === 0) return 'You have no reminders set. To set one, say for example "Remind me tomorrow at 9 am to call the bank."';
+  const lines = reminders.slice(0, MAX_LISTED).map(({ text, due }) => {
+    const when = due ? describeReminderTime(Math.max(1, Math.round((due - now.getTime()) / 1000)), now) : "time not known";
+    return `• ${when[0].toUpperCase()}${when.slice(1)}: ${text}`;
+  });
+  const more = reminders.length > MAX_LISTED ? `\n…and ${reminders.length - MAX_LISTED} more.` : "";
+  const count = reminders.length === 1 ? "You have 1 reminder:" : `You have ${reminders.length} reminders:`;
+  return `${count}\n${lines.join("\n")}${more}`;
+}
+
 /** The reminder set last in this run of the app, so "I said 10 am" can move it. */
 let lastReminder: { id: string; text: string; due: Date } | null = null;
 
@@ -57,7 +93,8 @@ async function scheduleReminder(text: string, seconds: number): Promise<void> {
   // Kept to the nearest minute, so moving it to another day keeps "10:00" rather than drifting to 9:59.
   const remembered = new Date(Math.round(due.getTime() / 60000) * 60000);
   const id = await Notifications.scheduleNotificationAsync({
-    content: { title: "OfflineMate Reminder", body: text },
+    // `dueAt`: iOS keeps only the delay, so "What reminders do I have?" reads when it's due from here.
+    content: { title: REMINDER_TITLE, body: text, data: { dueAt: due.getTime() } },
     trigger:
       Platform.OS === "android"
         ? {

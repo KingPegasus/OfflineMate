@@ -58,7 +58,7 @@ import {
   NO_REMINDER_CHANGED,
   stripControlCodes,
 } from "@/ai/output-guard";
-import { changeLastReminder } from "@/tools/reminders-tool";
+import { asksForReminderList, changeLastReminder, listReminders } from "@/tools/reminders-tool";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
 import { parseThinkTaggedContent, toThinkingLines } from "@/ai/think-parser";
@@ -541,6 +541,22 @@ export function useLLMChat() {
             if (voiceEnabled) await speak(text);
             return;
           }
+        }
+        // "What reminders do I have?": read from the phone. Otherwise the word "reminder" sends it to the set-a-reminder
+        // tool, and the model can't know what's set.
+        if (!imageUri && asksForReminderList(cleaned)) {
+          let list: string;
+          try {
+            list = await listReminders();
+          } catch (err) {
+            console.warn("[OfflineMate] Reading reminders failed:", err);
+            list = "I couldn't read your reminders. Please try again.";
+          }
+          setStreamingResponse(list);
+          pushMessage(createAssistantMessage(list, null), requestConversationId);
+          console.log(`[OfflineMate] Reminder list: ${JSON.stringify(list)}`);
+          if (voiceEnabled) await speak(list);
+          return;
         }
         // "I said 10 am" right after "Reminder set for …": move that reminder. The model only claimed it had.
         if (!imageUri) {
