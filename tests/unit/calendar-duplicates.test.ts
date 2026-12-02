@@ -10,6 +10,7 @@ vi.mock("expo-calendar/legacy", () => ({
   getEventsAsync: vi.fn(async () => []),
   createEventAsync: vi.fn(async () => "new"),
   updateEventAsync: vi.fn(async () => "moved"),
+  getEventAsync: vi.fn(async () => ({ id: "dentist", title: "Dentist appointment", location: "Main St", notes: "Bring X-rays", allDay: false, availability: "busy" })),
 }));
 
 // Thursday 3 Dec 2026, 09:00.
@@ -66,13 +67,20 @@ describe("correcting the event just added", () => {
     vi.mocked(Calendar.updateEventAsync).mockClear();
     const moved = await moveLastEvent("make it 4 pm", now);
     expect(moved).toMatch(/^Moved "Dentist appointment" to Mon, Dec 7, 4:00.+5:00.+\.$/);
+    // Its own title, place and notes go back with the new times: iOS sets every field from what's passed.
     expect(Calendar.updateEventAsync).toHaveBeenCalledWith("dentist", {
+      title: "Dentist appointment",
+      location: "Main St",
+      notes: "Bring X-rays",
+      allDay: false,
+      availability: "busy",
       startDate: new Date(2026, 11, 7, 16, 0),
       endDate: new Date(2026, 11, 7, 17, 0),
     });
     expect(EVENT_REPLY.test(moved!)).toBe(true);
     expect(await moveLastEvent("move it to Tuesday", now)).toMatch(/Dec 8.+4:00/);
-    expect(vi.mocked(Calendar.updateEventAsync).mock.calls.at(-1)![1]).toEqual({
+    expect(vi.mocked(Calendar.updateEventAsync).mock.calls.at(-1)![1]).toMatchObject({
+      title: "Dentist appointment",
       startDate: new Date(2026, 11, 8, 16, 0),
       endDate: new Date(2026, 11, 8, 17, 0),
     });

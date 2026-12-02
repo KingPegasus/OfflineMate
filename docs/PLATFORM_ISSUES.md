@@ -373,11 +373,12 @@ Checked 2026-12-03 on Android 16 (Pixel emulator), the iOS 26 Simulator and macO
 - **Apple's Vision found no codes in the iOS Simulator**, while the same code read them on macOS in 61–79 ms (1.2 s the first time). Probably the Simulator, but QR reading on iOS **isn't tested on an iPhone** ([VNDetectBarcodesRequest](https://developer.apple.com/documentation/vision/vndetectbarcodesrequest)).
 - **Next check:** before each release, on a real Android phone, take a photo, cancel the camera, and read a QR code; once on a phone with "Don't keep activities" on or after `adb shell am kill com.offlinemate.app` while the camera is open. On a real iPhone, take a photo and read a QR code.
 
-## expo-calendar's event search on Android
+## expo-calendar on Android and iOS
 
 Checked 2026-12-03 in `node_modules/expo-calendar` (`EventRepository.kt`, `buildSelectionForEventsQuery`) and on Android 16 (Pixel emulator).
 
 - **`getEventsAsync` on Android only returns events that start and end inside the range** (`BEGIN >= start AND END <= end`). iOS returns events that overlap it. A one-minute search for the event just asked for found nothing, so the duplicate check added it again; `findSameEvent` now searches 2 days on ([expo-calendar](https://docs.expo.dev/versions/latest/sdk/calendar/)).
+- **`updateEventAsync` on iOS sets the title, location, notes, all-day and availability from what's passed**, so passing only new times left the event with no title (seen on the iOS 27.2 Simulator, 2026-12-03; `CalendarModule.swift`). Android keeps fields that aren't passed. `moveLastEvent` reads the event first and passes its details back.
 - **Still affected:** reading a day's events misses one that runs past the end of the range (say, past midnight). Not fixed yet.
 - **Next check:** when expo-calendar is updated, see whether the Android search includes overlapping events.
 

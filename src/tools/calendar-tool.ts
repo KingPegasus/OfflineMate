@@ -96,7 +96,18 @@ export async function moveLastEvent(message: string, now: Date = new Date()): Pr
     return `"${event.title}" is already at that time: ${day}, ${timeOf(start)} – ${timeOf(end)}.`;
   }
   try {
-    await Calendar.updateEventAsync(event.id, { startDate: start, endDate: end });
+    // On iOS, expo-calendar's update also sets the title, location, notes and all-day from what's passed, so passing
+    // only the times left the event with no title. Pass its own details back (`docs/PLATFORM_ISSUES.md`).
+    const current = await Calendar.getEventAsync(event.id);
+    await Calendar.updateEventAsync(event.id, {
+      title: current.title || event.title,
+      location: current.location ?? "",
+      notes: current.notes ?? "",
+      allDay: current.allDay ?? false,
+      ...(current.availability ? { availability: current.availability } : {}),
+      startDate: start,
+      endDate: end,
+    });
   } catch (err) {
     console.warn("[OfflineMate] Moving the event failed:", err);
     // Deleted in the calendar app since, say: don't keep trying to move it.
