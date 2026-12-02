@@ -38,7 +38,7 @@ export const BACKUP_HELP = {
   },
   password: {
     title: "Password",
-    body: "Encrypts the backup on your phone, so only your password opens it. Without one, anyone who gets the file can read it.\n\nIf you forget the password, the backup can't be opened. Nobody can reset it.",
+    body: "Encrypts the backup on your phone, so only your password opens it. Without one, anyone who gets the file can read it.\n\nOne password covers every place. If you change it and tap Save, a new copy is saved over each file, so only the new password opens them. Older versions that Google Drive keeps still need the old one.\n\nIf you forget the password, the backup can't be opened. Nobody can reset it.",
   },
   places: {
     title: "Places",
