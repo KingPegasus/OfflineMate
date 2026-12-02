@@ -4,7 +4,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
   addPlace,
-  applySettings,
   availablePlaces,
   changeBackup,
   currentSummary,
@@ -208,10 +207,8 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
   const add = async (place: PlaceOption) => {
     setBusy(true);
     try {
-      // The new place gets a copy with the settings shown here, so save them first.
-      await applySettings(options, await keyChoice());
-      setPassword("");
-      setAgain("");
+      // The new place gets a copy with the saved settings. Edits in this dialog are only kept if you press Save,
+      // which then backs up to every place, the new one included.
       const result = await addPlace(place.initialUri);
       if (result !== "cancelled") setPicking(null);
       if (result === "failed") Alert.alert("Not added", "The backup couldn't be saved there. Try another place.");
@@ -303,7 +300,7 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
               ) : null}
             </View>
           ))}
-          <Pressable onPress={() => setPicking("add")} disabled={busy || passwordProblem !== null} accessibilityRole="button" style={styles.linkButton}>
+          <Pressable onPress={() => setPicking("add")} disabled={busy} accessibilityRole="button" style={styles.linkButton}>
             <Text style={styles.linkText}>+ Add place</Text>
           </Pressable>
         </View>
