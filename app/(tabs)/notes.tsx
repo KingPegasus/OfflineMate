@@ -81,6 +81,7 @@ export default function NotesScreen() {
         onChangeText={setTitle}
         placeholder="Title (optional)"
         placeholderTextColor="#6b7280"
+        disableFullscreenUI
         style={styles.input}
       />
       <TextInput
@@ -88,6 +89,7 @@ export default function NotesScreen() {
         onChangeText={setContent}
         placeholder="Write your note…"
         placeholderTextColor="#6b7280"
+        disableFullscreenUI
         style={[styles.input, styles.multiline]}
         multiline
       />

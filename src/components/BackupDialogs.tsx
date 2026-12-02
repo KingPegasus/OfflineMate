@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import {
   addPlace,
   changeBackup,
@@ -84,9 +84,10 @@ function Dialog({ onClose, children }: { onClose: () => void; children: React.Re
     <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <View style={styles.card}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.cardContent}>
+          {/* Scrolls the box being typed in into view, so a small phone's keyboard doesn't hide it. */}
+          <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.cardContent} bottomOffset={24}>
             {children}
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -261,6 +262,8 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
             placeholder={changing && current?.encrypted ? "New password (optional)" : "Password"}
             placeholderTextColor="#6b7280"
             secureTextEntry
+            // On wide screens (foldables, tablets in landscape), keep the dialog visible while typing.
+            disableFullscreenUI
             autoCapitalize="none"
             autoCorrect={false}
             accessibilityLabel="Backup password"
@@ -272,11 +275,18 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
             placeholder="Type it again"
             placeholderTextColor="#6b7280"
             secureTextEntry
+            // On wide screens (foldables, tablets in landscape), keep the dialog visible while typing.
+            disableFullscreenUI
             autoCapitalize="none"
             autoCorrect={false}
             accessibilityLabel="Backup password again"
           />
-          {password.length > 0 && passwordProblem ? <Text style={styles.warn}>{passwordProblem}</Text> : null}
+          {/* Mismatch only once the second box has something in it; until then, say what's needed. */}
+          {password.length > 0 && passwordProblem && (password.length < MIN_PASSWORD_LENGTH || again.length > 0) ? (
+            <Text style={styles.warn}>{passwordProblem}</Text>
+          ) : passwordProblem && password.length === 0 ? (
+            <Text style={styles.hint}>Type a password, or turn Password off.</Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -399,6 +409,8 @@ export function RestoreBackupDialog({ envelope, onClose }: { envelope: BackupEnv
             placeholder="Password"
             placeholderTextColor="#6b7280"
             secureTextEntry
+            // On wide screens (foldables, tablets in landscape), keep the dialog visible while typing.
+            disableFullscreenUI
             autoCapitalize="none"
             autoCorrect={false}
             autoFocus
