@@ -39,7 +39,7 @@ const items = await page.evaluate(() =>
   }),
 );
 const missingFonts = await page.evaluate(() =>
-  ['800 67px Outfit', '600 25px Inter'].filter((font) => !document.fonts.check(font)),
+  ['800 72px Outfit'].filter((font) => !document.fonts.check(font)),
 );
 await browser.close();
 

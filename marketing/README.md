@@ -69,6 +69,7 @@ tools/build-screen.sh                               # needs raw/v1.mp4 to v5.mp4
 python tools/audio.py video/vo raw/soundtrack.wav
 tools/build-video.sh
 python tools/check_flashes.py out/offlinemate-demo-*.mp4   # must find no flashes or dark blinks
+python tools/logo_white.py   # the feature graphic's white logo, from ../assets/icon.png
 rm -rf out/store   # stale renders with old file names would otherwise be copied below
 cd tools && node stills.mjs stills-jobs.json && cd ..
 # If a file was renamed or removed, delete its old copy from ../assets/play-store-listing/screenshots/ too.

@@ -3,65 +3,66 @@
 <head>
 <meta charset="utf-8" />
 <title>OfflineMate feature graphic</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=Outfit:wght@700;800&display=block" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800&display=block" rel="stylesheet" />
 <!--
   Google Play feature graphic, 1024x500. Rendered by tools/stills.mjs ("page": "feature.html").
 
+  One message, one picture. The headline says it; the picture shows it without words: Wi-Fi off, no bars,
+  airplane mode, and in the middle our logo, still lit. Chosen by the owner (draft T, 0.15.0).
+
   Layout rules (tools/check-feature-graphic.mjs checks text position and size, and the image format):
-  - Text and speech bubbles stay between x = 80 and x = 944. Play's search results crop the graphic to about 16:9, which
-    cuts 67 px from each side.
+  - Text stays between x = 80 and x = 944. Play's search results crop the graphic to about 16:9, which cuts 67 px
+    from each side.
   - No text under the play button. Play puts one in the middle when there's a promo video.
-  - No phones, icon tile, prices or tiny text, following Google's advice. Google also says to use vivid
-    colours, not black or dark grey.
-  The chat is a real exchange: "Add a note to pick up bread" gets exactly "Note saved: pick up bread".
+  - Readable when small: navy (#0b1a6e) on gold is 10.3:1 and blue (#1436c9) on gold 5.9:1. Don't put white or
+    light text on the gold.
+  - No devices, icon tile, prices or tiny text, following Google's advice. Google also says to use vivid colours,
+    not black or dark grey. Gold stands out among other offline chat apps, which are mostly dark, blue or purple.
+  - The white logo in the middle is the app icon's bubble and lock. Google advises against branding similar to the
+    app icon, because the two can appear together; the owner chose it anyway, so people learn to recognise it.
+  - Everything else is drawn here, so there's no outside artwork to license. The airplane is the Material "flight"
+    symbol (Apache 2.0).
 -->
 <style>
-  :root { --blue: #1557e6; --blue-deep: #0d3fb8; --sky: #2f9bff; --glow: #ffd18a; --coral: #ff8f5c; --ink: #0b1f4d; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 1024px; height: 500px; overflow: hidden; }
-  body { position: relative; background: linear-gradient(100deg, var(--blue-deep), var(--blue) 46%, #2471f5); font-family: Inter, system-ui, sans-serif; }
-
-  .copy { position: absolute; left: 104px; top: 98px; color: #fff; }
-  h1 { font: 800 67px/1.02 Outfit, sans-serif; letter-spacing: -0.03em; }
-  .copy p { margin-top: 22px; font: 600 25px/1.32 Inter, sans-serif; color: #dbe9ff; }
-
-  /* The window: a moulded frame, a shaded inner edge, then the sky. */
-  .frame { position: absolute; left: 606px; top: -34px; width: 324px; height: 568px; border-radius: 148px;
-    background: linear-gradient(105deg, #f6faff, #c5dafb 70%, #9fc1f3);
-    box-shadow: 0 0 0 2px rgba(255,255,255,.35), -18px 24px 60px rgba(4,22,84,.42); }
-  .glass { position: absolute; inset: 24px; border-radius: 126px; overflow: hidden;
-    background: linear-gradient(180deg, #0f62e8 0%, var(--sky) 34%, #9fd6ff 56%, var(--glow) 70%, var(--coral) 84%); }
-  .glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 14px 18px 30px rgba(6,32,102,.5), inset -4px -6px 14px rgba(255,255,255,.35); }
-  .sun { position: absolute; left: 146px; top: 336px; width: 78px; height: 78px; border-radius: 50%;
-    background: #fff3cf; box-shadow: 0 0 60px 34px rgba(255,226,158,.75); }
-  svg { position: absolute; left: 0; top: 0; }
-
-  .bubble { position: absolute; font: 600 24px/1.28 Inter, sans-serif; border-radius: 26px; padding: 17px 22px; box-shadow: 0 16px 36px rgba(4,22,84,.34); }
-  .ask { left: 672px; top: 84px; width: 266px; background: #1d5cf0; color: #fff; border-bottom-right-radius: 8px; }
-  .answer { left: 586px; top: 202px; width: 246px; background: #fff; color: var(--ink); border-bottom-left-radius: 8px; }
+  body { position: relative; font-family: Outfit, sans-serif; color: #0b1a6e;
+    background: radial-gradient(circle at 712px 250px, #fff2b0 0, #ffe27a 120px, rgba(255,226,122,0) 300px), #ffcf3f; }
+  h1 { position: absolute; left: 112px; top: 84px; font: 800 72px/.95 Outfit, sans-serif; letter-spacing: -0.035em; }
+  h1 span { color: #1436c9; }
+  svg.art { position: absolute; left: 0; top: 0; }
 </style>
 </head>
 <body>
-  <div class="copy">
-    <h1 data-text>AI that works<br>in airplane<br>mode</h1>
-    <p data-text>Chat, photos,<br>notes and reminders</p>
-  </div>
-
-  <div class="frame"><div class="glass">
-    <div class="sun"></div>
-    <svg width="276" height="520" viewBox="0 0 276 520" aria-hidden="true">
-      <!-- Clouds below, lit by the sunrise, then the wing over them. -->
-      <g fill="#fff">
-        <path opacity=".62" d="M-20 432c18-26 52-28 68-8 14-26 54-28 68-2 18-18 48-12 56 8 22-16 58-8 66 18 14-6 40-4 58 12v90H-20z"/>
-        <path opacity=".92" d="M-20 468c24-24 58-20 72 0 20-22 58-20 70 2 22-16 54-10 64 10 20-12 60-6 110 18v60H-20z"/>
-      </g>
-      <path fill="#e9f2ff" d="M300 408 104 372c-9-2-12 7-4 11l200 62z"/>
-      <path fill="#1557e6" d="M104 372c-9-2-12 7-4 11l26 8-2-34c-.4-7-9-8-11-1z"/>
-    </svg>
-  </div></div>
-
-  <div class="bubble ask" data-text>Add a note to pick up bread</div>
-  <div class="bubble answer" data-text>Note saved: pick up bread</div>
+  <svg class="art" width="1024" height="500" viewBox="0 0 1024 500" aria-hidden="true">
+    <defs>
+      <radialGradient id="orb" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#5a9bff"/><stop offset=".55" stop-color="#1f5ef0"/><stop offset="1" stop-color="#1238c9"/></radialGradient>
+      <filter id="lift" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#8a5a00" flood-opacity=".35"/></filter>
+      <filter id="small" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#8a5a00" flood-opacity=".3"/></filter>
+      <symbol id="x" viewBox="0 0 24 24"><path d="M4 20L20 4" stroke="#f0342c" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    </defs>
+    <!-- orbit -->
+    <circle cx="712" cy="250" r="176" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-dasharray="2 12" stroke-linecap="round"/>
+    <!-- the circle that holds the logo -->
+    <g filter="url(#lift)">
+      <circle cx="712" cy="250" r="112" fill="url(#orb)"/>
+    </g>
+    <circle cx="712" cy="250" r="126" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="6"/>
+    <!-- Our logo, the bubble and lock from the app icon, in white. Made by tools/logo_white.py from assets/icon.png. -->
+    <image href="feature-logo.png" x="640" y="176" width="144" height="150"/>
+    <!-- what's off: Wi-Fi, mobile signal, and airplane mode on -->
+    <g filter="url(#small)">
+      <circle cx="712" cy="74" r="42" fill="#fff"/>
+      <circle cx="864" cy="338" r="42" fill="#fff"/>
+      <circle cx="560" cy="338" r="42" fill="#fff"/>
+    </g>
+    <g transform="translate(688 50) scale(2)" fill="none" stroke="#0b1a6e" stroke-width="2.2" stroke-linecap="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M9 16a4.6 4.6 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.2" fill="#0b1a6e"/></g>
+    <use href="#x" x="688" y="50" width="48" height="48"/>
+    <g transform="translate(840 314) scale(2)" fill="#0b1a6e"><rect x="3" y="15" width="3.2" height="5" rx="1"/><rect x="8.2" y="11" width="3.2" height="9" rx="1"/><rect x="13.4" y="7" width="3.2" height="13" rx="1"/><rect x="18.6" y="3" width="3.2" height="17" rx="1"/></g>
+    <use href="#x" x="840" y="314" width="48" height="48"/>
+    <g transform="translate(536 314) scale(2) rotate(45 12 12)" fill="#1d5cf0"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></g>
+  </svg>
+  <h1 data-text>No signal?<br><span>Still got<br>answers.</span></h1>
 
 <script>window.READY = document.fonts.ready.then(() => true);</script>
 </body>

@@ -5,7 +5,7 @@ Upload these in **Play Console → Grow users → Store presence → Main store 
 | Play Console slot | File | Size | Notes |
 | --- | --- | --- | --- |
 | App icon | `store-icon-512.png` | 512×512 PNG | Made by `scripts/generate-play-store-assets.ps1` from `assets/icon.png` (full-bleed tile; Play adds the rounded mask). |
-| Feature graphic | `feature-graphic-1024x500.png` | 1024×500 PNG | "AI that works in airplane mode", with a chat in front of an airplane window. Made from `marketing/video/feature.html`. See [Feature graphic](#feature-graphic). **On 2026-12-01, Play was still showing the plain one from April 2026.** |
+| Feature graphic | `feature-graphic-1024x500.png` | 1024×500 PNG | "No signal? Still got answers." on gold, with our logo in white surrounded by Wi-Fi off, no signal and airplane mode. Made from `marketing/video/feature.html`. See [Feature graphic](#feature-graphic). **On 2026-12-01, Play was still showing the plain one from April 2026.** |
 | Phone screenshots | `screenshots/phone/phone-01-…phone-07-*.png` | 1080×1920 (9:16) | Upload in number order; the first three show in search results. Delete the old set in Play Console first. |
 | 7-inch tablet screenshots | `screenshots/tablet/tablet7/*.png` | 1920×1080 (16:9) | Plain screens. Taken on the Pixel Tablet emulator with `wm size 1920x1080` and `wm density 280` (about 1097×617 dp), so the tablet layout still shows. |
 | 10-inch tablet screenshots | `screenshots/tablet/tablet10/*.png` | 2560×1440 (16:9) | Plain screens. Taken on the Pixel Tablet emulator with `wm size 2560x1440` and `wm density 320` (1280×720 dp). |
@@ -14,7 +14,7 @@ Upload these in **Play Console → Grow users → Store presence → Main store 
 
 ## Feature graphic
 
-**Alt text** (140 characters at most): `A chat in front of an airplane window. Asked to add a note to pick up bread, OfflineMate replies that the note is saved.`
+**Alt text** (140 characters at most): `The OfflineMate logo surrounded by crossed-out Wi-Fi, crossed-out signal bars and an airplane. Text: No signal? Still got answers.`
 
 After uploading it, search for OfflineMate on Play and check that the new one shows. On 2026-12-01, Play was still showing the first one, even though newer ones had been in this repo since November.
 
@@ -27,7 +27,7 @@ After uploading it, search for OfflineMate on Play and check that the new one sh
 - **Don't use** words about rankings, awards, prices or promotions (such as "Best", "#1", "New" or "Free"), testimonials, store badges, or anything that will go out of date.
 - **Don't repeat the same message** in the description, screenshots, graphic and video.
 
-`marketing/tools/check-feature-graphic.mjs` checks the text's position and size, the space for the play button, and the image's size and format. **Look at the finished image too**, at full size, cropped and small. Weather and web search need the internet, so don't say or show that they work offline. The chat in it is real: "Add a note to pick up bread" got exactly "Note saved: pick up bread" in airplane mode (0.15.0, Pixel emulator, Balanced).
+`marketing/tools/check-feature-graphic.mjs` checks the text's position and size, the space for the play button, and the image's size and format. **Look at the finished image too**, at full size, cropped and small. Weather and web search need the internet, so don't say or show that they work offline. **Text must stay dark on the gold:** navy is 10.3:1 and the blue line 5.9:1; white on gold or orange is under 3:1, too hard to read. **The logo in the middle is the app icon's bubble and lock, in white** (`marketing/video/feature-logo.png`, made from `assets/icon.png` by `marketing/tools/logo_white.py`; run it again if the icon changes). Google advises against branding similar to the app icon, because they can appear together. The owner chose it anyway on 2026-12-02, so people learn to recognise the logo, over an AI sparkle (which could be compared with Google's Gemini logo), a light bulb, a reply bubble and typing dots (which looked like Quick Chat's icon). Everything else is drawn in `feature.html`, so there's no outside artwork to license (the airplane is the Material "flight" symbol, Apache 2.0). Chosen by the owner (draft T) on 2026-12-02 after comparing drafts in Play's search grid: gold stands out among other offline chat apps, which are mostly dark, blue or purple, and "answers" tells people looking for a messenger that this is an AI. Two competitors also start with "No signal?" ("Keep talking.", "No problem."). Its message is close to the short description and the first phone screenshot (no internet needed); working offline is the app's main point, so that overlap is accepted.
 
 ## Phone screenshot order
 

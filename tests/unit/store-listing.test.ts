@@ -125,8 +125,17 @@ describe("Play feature graphic", () => {
 
   it("avoids words Google advises against, and features that need the internet", () => {
     const page = fs.readFileSync("marketing/video/feature.html", "utf8").split("<body>")[1]!.replace(/<[^>]+>/g, " ");
-    expect(page).toContain("airplane");
+    expect(page).toContain("No signal?");
     expect(page).not.toMatch(/\b(best|top|new|free|sale|discount|download|install|weather|search)\b|#1/i);
+  });
+
+  it("uses only our own logo and shapes drawn in the page, with no outside artwork whose licence is unclear", () => {
+    const html = fs.readFileSync("marketing/video/feature.html", "utf8");
+    expect(html).not.toMatch(/<img\b|url\((?!#)/);
+    // The font stylesheet and our white logo (made from assets/icon.png by tools/logo_white.py) are the only files.
+    const outside = [...html.matchAll(/\bhref="([^"]+)"/g)].map((m) => m[1]).filter((h) => !h.startsWith("#"));
+    expect(outside.filter((h) => !h.startsWith("https://fonts.googleapis.com/"))).toEqual(["feature-logo.png"]);
+    expect(fs.existsSync("marketing/video/feature-logo.png")).toBe(true);
   });
 
   it("is made only from feature.html, so the old ones can't replace it", () => {
