@@ -160,9 +160,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     maxHeight: 100,
   },
+  // Fixed size, so the bar doesn't change height when the mic (52 with its glow ring) becomes the send arrow (44).
   actionSlot: {
     width: 52,
     minWidth: 52,
+    height: 52,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
