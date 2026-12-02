@@ -218,7 +218,10 @@ export default function ChatScreen() {
     // The header already covers the status bar; padding the top again left an empty band above the chat.
     <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
       {choosingPhoto ? (
-        <PhotoSourceSheet onPick={(source) => void handleAttachImage(source)} onClose={() => setChoosingPhoto(false)} />
+        <PhotoSourceSheet
+          onPick={(source) => void handleAttachImage(source)}
+          onClose={() => setChoosingPhoto(false)}
+        />
       ) : null}
       <View style={styles.panes} ref={bookRef} onLayout={onBookLayout}>
         {isTwoPane ? (

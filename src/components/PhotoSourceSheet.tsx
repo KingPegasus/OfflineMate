@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Modal, Pressable, StyleSheet, Text } from "react-native";
+import { useRef, useState } from "react";
+import { Modal, Platform, Pressable, StyleSheet, Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export type PhotoSource = "camera" | "photos";
@@ -9,11 +10,35 @@ const CHOICES: { source: PhotoSource; label: string; icon: "camera-outline" | "i
   { source: "photos", label: "Choose from your photos", icon: "images-outline" },
 ];
 
-/** "Add a photo": the camera or the phone's photos, from the bottom of the screen. Mount it only while it's open. */
+/**
+ * "Add a photo": the camera or the phone's photos, from the bottom of the screen. Mount it only while it's open; it
+ * calls `onClose`, then `onPick` once it has closed. iOS ignores a camera or photo picker opened while this sheet is
+ * still closing (Choose from your photos did nothing), so there it waits for the sheet's `onDismiss`.
+ */
 export function PhotoSourceSheet({ onPick, onClose }: { onPick: (source: PhotoSource) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const [visible, setVisible] = useState(true);
+  const picked = useRef<PhotoSource | null>(null);
+  const finish = () => {
+    const source = picked.current;
+    picked.current = null;
+    onClose();
+    if (source) onPick(source);
+  };
+  const choose = (source: PhotoSource) => {
+    picked.current = source;
+    if (Platform.OS === "ios") setVisible(false);
+    else finish();
+  };
   return (
-    <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+      onDismiss={Platform.OS === "ios" ? finish : undefined}
+    >
       {/* Not accessible themselves: on iOS an accessible parent hides its buttons from VoiceOver. Cancel closes it. */}
       <Pressable style={styles.backdrop} onPress={onClose} accessible={false}>
         <Pressable style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]} onPress={() => undefined} accessible={false}>
@@ -22,7 +47,7 @@ export function PhotoSourceSheet({ onPick, onClose }: { onPick: (source: PhotoSo
             <Pressable
               key={c.source}
               style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
-              onPress={() => onPick(c.source)}
+              onPress={() => choose(c.source)}
               accessibilityRole="button"
               // Without it, the icon's character is read as part of the name.
               accessibilityLabel={c.label}
