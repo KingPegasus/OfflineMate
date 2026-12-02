@@ -222,6 +222,27 @@ export function reminderCorrection(message: string): string | null {
 }
 
 /**
+ * The day and clock time a message names, for picking a reminder: "delete the Saturday reminder", "cancel the one at
+ * 10 am". Either can be missing; null when it names neither.
+ */
+export function mentionedWhen(
+  text: string,
+  now: Date = new Date(),
+): { day: Date | null; hour: number | null; minute: number } | null {
+  const results = chrono.parse(text, now, { forwardDate: true });
+  const timed = results.find((r) => r.start.isCertain("hour"));
+  const dated = results.find(
+    (r) => r.start.isCertain("weekday") || r.start.isCertain("day") || r.start.isCertain("month"),
+  );
+  if (!timed && !dated) return null;
+  return {
+    day: dated ? dated.start.date() : null,
+    hour: timed ? (timed.start.get("hour") ?? 0) : null,
+    minute: timed ? (timed.start.get("minute") ?? 0) : 0,
+  };
+}
+
+/**
  * The new time for a corrected reminder. A time alone keeps the day ("I said 10 am" moves Saturday 12:00 to Saturday
  * 10:00); a day alone keeps the time; both change both. Null if it can't be read or is already over.
  */

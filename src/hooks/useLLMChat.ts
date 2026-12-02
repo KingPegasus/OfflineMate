@@ -58,7 +58,13 @@ import {
   NO_REMINDER_CHANGED,
   stripControlCodes,
 } from "@/ai/output-guard";
-import { asksForReminderList, changeLastReminder, listReminders } from "@/tools/reminders-tool";
+import {
+  asksForReminderList,
+  asksToDeleteReminder,
+  changeLastReminder,
+  deleteReminders,
+  listReminders,
+} from "@/tools/reminders-tool";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
 import { parseThinkTaggedContent, toThinkingLines } from "@/ai/think-parser";
@@ -329,6 +335,21 @@ async function assertChatAssetsReady(tier: ModelTier, modelId?: string | null): 
   throw new ModelSetupError(tier, notDownloadedMessage(tier), "not-downloaded");
 }
 
+/** Asks before deleting more than one reminder: they can't be brought back. */
+function confirmDeleteReminders(count: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      `Delete ${count} reminders?`,
+      "They can't be brought back.",
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: "Delete", style: "destructive", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
+
 /** Ask before switching to a smaller tier after primary model init fails. */
 function confirmModelFallback(failedTier: "full" | "standard", fallbackTier: "standard" | "lite"): Promise<boolean> {
   const failedName = getTierSpec(failedTier).label;
@@ -541,6 +562,22 @@ export function useLLMChat() {
             if (voiceEnabled) await speak(text);
             return;
           }
+        }
+        // "Delete reminder 2", "cancel my Saturday reminder": the app deletes it. The model can't, and the word
+        // "reminder" would otherwise send it to the set-a-reminder tool.
+        if (!imageUri && asksToDeleteReminder(cleaned)) {
+          let reply: string;
+          try {
+            reply = await deleteReminders(cleaned, confirmDeleteReminders);
+          } catch (err) {
+            console.warn("[OfflineMate] Deleting reminders failed:", err);
+            reply = "I couldn't delete the reminder. Please try again.";
+          }
+          setStreamingResponse(reply);
+          pushMessage(createAssistantMessage(reply, null), requestConversationId);
+          console.log(`[OfflineMate] Reminder delete: ${JSON.stringify(reply)}`);
+          if (voiceEnabled) await speak(reply);
+          return;
         }
         // "What reminders do I have?": read from the phone. Otherwise the word "reminder" sends it to the set-a-reminder
         // tool, and the model can't know what's set.

@@ -7,6 +7,7 @@ import {
   describeReminderTime,
   reminderCorrection,
   isPastTimeToday,
+  mentionedWhen,
   resolveReminderSeconds,
   resolveReminderText,
 } from "@/tools/reminder-parser";
@@ -69,20 +70,164 @@ function dueTime(request: Notifications.NotificationRequest): number | null {
   return trigger?.type === "date" && typeof trigger.value === "number" ? trigger.value : null;
 }
 
+type ScheduledReminder = { id: string; text: string; due: number | null };
+
+/** OfflineMate's reminders still to come, soonest first: the order the list shows and "delete reminder 2" counts in. */
+async function upcomingReminders(): Promise<ScheduledReminder[]> {
+  return (await Notifications.getAllScheduledNotificationsAsync())
+    .filter((r) => r.content.title === REMINDER_TITLE)
+    .map((r) => ({ id: r.identifier, text: r.content.body || "Reminder", due: dueTime(r) }))
+    .sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
+}
+
+function describeDue(due: number | null, now: Date): string {
+  if (!due) return "Time not known";
+  const when = describeReminderTime(Math.max(1, Math.round((due - now.getTime()) / 1000)), now);
+  return `${when[0].toUpperCase()}${when.slice(1)}`;
+}
+
+/** "1. Sat, Dec 5 at 10:00 AM: go to the bookshop", numbered so "delete reminder 1" can name it. */
+function numberedLines(reminders: ScheduledReminder[], now: Date, numbers?: number[]): string {
+  const lines = reminders
+    .slice(0, MAX_LISTED)
+    .map((r, i) => `${numbers?.[i] ?? i + 1}. ${describeDue(r.due, now)}: ${r.text}`);
+  const more = reminders.length > MAX_LISTED ? `\n…and ${reminders.length - MAX_LISTED} more.` : "";
+  return `${lines.join("\n")}${more}`;
+}
+
 /** The app's answer to "What reminders do I have?": every reminder still to come, soonest first. */
 export async function listReminders(now: Date = new Date()): Promise<string> {
-  const reminders = (await Notifications.getAllScheduledNotificationsAsync())
-    .filter((r) => r.content.title === REMINDER_TITLE)
-    .map((r) => ({ text: r.content.body || "Reminder", due: dueTime(r) }))
-    .sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
+  const reminders = await upcomingReminders();
   if (reminders.length === 0) return 'You have no reminders set. To set one, say for example "Remind me tomorrow at 9 am to call the bank."';
-  const lines = reminders.slice(0, MAX_LISTED).map(({ text, due }) => {
-    const when = due ? describeReminderTime(Math.max(1, Math.round((due - now.getTime()) / 1000)), now) : "time not known";
-    return `• ${when[0].toUpperCase()}${when.slice(1)}: ${text}`;
-  });
-  const more = reminders.length > MAX_LISTED ? `\n…and ${reminders.length - MAX_LISTED} more.` : "";
   const count = reminders.length === 1 ? "You have 1 reminder:" : `You have ${reminders.length} reminders:`;
-  return `${count}\n${lines.join("\n")}${more}`;
+  const hint = reminders.length === 1 ? 'To delete it, say "delete reminder 1".' : 'To delete one, say for example "delete reminder 1".';
+  return `${count}\n${numberedLines(reminders, now)}\n${hint}`;
+}
+
+const DELETE_WORDS = /\b(?:cancel|delete|remove|clear|erase|get rid of|turn off|stop)\b/;
+
+/** "Delete reminder 2", "cancel my Saturday reminder", "remove all reminders", "cancel that reminder". */
+export function asksToDeleteReminder(message: string): boolean {
+  const t = message.trim().toLowerCase();
+  if (!/\breminders?\b/.test(t) || !DELETE_WORDS.test(t) || /\bremind me\b/.test(t)) return false;
+  // "Set a reminder to cancel my gym membership" sets one.
+  if (/\b(?:set|add|create|make|new)\b[^.?!]*\breminders?\b[^.?!]*\bto\b/.test(t)) return false;
+  return t.split(/\s+/).length <= 16;
+}
+
+const ORDINALS: Record<string, number> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
+};
+
+/** "reminder 2", "reminder number 2", "#2", "the second reminder", "2nd one". Not "the reminder at 10". */
+function reminderNumber(t: string): number | null {
+  const digit =
+    t.match(/\breminders?\s+(?:number\s+|no\.?\s*|#)?(\d{1,2})(?!\s*(?::|\d|a\.?m|p\.?m|o'?clock))\b/) ??
+    t.match(/(?:#|\bnumber\s+|\bno\.\s*)(\d{1,2})\b/) ??
+    t.match(/\b(\d{1,2})(?:st|nd|rd|th)\s+(?:one|reminder)\b/);
+  if (digit) return Number(digit[1]);
+  const word = t.match(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/);
+  return word ? ORDINALS[word[1]] : null;
+}
+
+const FILLER = new Set(
+  "a an the my me all any every please can you could would will i i'd like want to for of on at in that this these those it one ones them reminder reminders and from about with is are was cancel delete remove clear erase get rid turn off stop set which today tomorrow am pm says said saying called named what your do have just now please ok okay no yes there".split(
+    " ",
+  ),
+);
+
+/** The words left after the command, day and time: what the reminder is about ("go to the bookshop" → bookshop). */
+function topicWords(t: string): string[] {
+  return t
+    .replace(/\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?/g, " ")
+    .replace(/\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|noon|midnight|morning|evening|afternoon|night|week|next|this)\b/g, " ")
+    .split(/[^a-z0-9']+/)
+    .map((w) => w.replace(/'s$/, ""))
+    .filter((w) => w.length > 1 && !FILLER.has(w) && !(w in ORDINALS));
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+async function cancelAll(reminders: ScheduledReminder[]): Promise<void> {
+  for (const r of reminders) {
+    await Notifications.cancelScheduledNotificationAsync(r.id);
+    if (lastReminder?.id === r.id) lastReminder = null;
+  }
+}
+
+/**
+ * Deletes the reminder a message names and says which. By its number in the list, by what it says, by its day or
+ * time, "it" or "that" for the one just set, or all of them (after `confirmAll` says yes). When more than one
+ * matches, nothing is deleted and the reply lists them by number.
+ */
+export async function deleteReminders(
+  message: string,
+  confirmAll: (count: number) => Promise<boolean>,
+  now: Date = new Date(),
+): Promise<string> {
+  const t = message.trim().toLowerCase();
+  const reminders = await upcomingReminders();
+  if (reminders.length === 0) return "You have no reminders to delete.";
+  const deleted = (list: ScheduledReminder[]) =>
+    list.length === 1
+      ? `Deleted the reminder for ${describeDue(list[0].due, now)}: ${list[0].text}`
+      : `Deleted ${list.length} reminders`;
+  const remaining = (left: number) =>
+    left === 0 ? " You have no reminders left." : left === 1 ? " You have 1 reminder left." : ` You have ${left} reminders left.`;
+
+  const number = reminderNumber(t);
+  if (number !== null) {
+    const chosen = reminders[number - 1];
+    if (!chosen) {
+      return `There's no reminder ${number}. You have ${reminders.length === 1 ? "1 reminder" : `${reminders.length} reminders`}:\n${numberedLines(reminders, now)}`;
+    }
+    await cancelAll([chosen]);
+    return `${deleted([chosen])}.${remaining(reminders.length - 1)}`;
+  }
+
+  // Narrow down by day, time and topic; whatever isn't said doesn't narrow anything.
+  const when = mentionedWhen(t, now);
+  const topic = topicWords(t);
+  let matches = reminders.filter((r) => {
+    if (when && r.due === null) return false;
+    const due = r.due === null ? null : new Date(r.due);
+    if (when?.day && due && !sameDay(due, when.day)) return false;
+    if (when?.hour != null && due && (due.getHours() !== when.hour || due.getMinutes() !== when.minute)) return false;
+    const text = r.text.toLowerCase();
+    return topic.every((w) => text.includes(w.replace(/s$/, "")));
+  });
+  const all = /\b(?:all|every|everything)\b/.test(t) || /\breminders\b/.test(t);
+  const narrowed = Boolean(when) || topic.length > 0;
+
+  if (!narrowed && !all) {
+    // "Cancel that reminder" / "delete it" just after setting one; or the only one there is.
+    const last = lastReminder && reminders.find((r) => r.id === lastReminder?.id);
+    if (last) matches = [last];
+    else if (reminders.length === 1) matches = reminders;
+    else {
+      return `Which one? You have ${reminders.length} reminders:\n${numberedLines(reminders, now)}\nSay for example "delete reminder 1", or "delete all reminders".`;
+    }
+  }
+  if (matches.length === 0) {
+    return `I couldn't find that reminder, so nothing was deleted. You have ${reminders.length === 1 ? "1 reminder" : `${reminders.length} reminders`}:\n${numberedLines(reminders, now)}`;
+  }
+  // The same reminder set twice is one reminder to the user.
+  const sameOne = matches.every(
+    (r) => r.text.toLowerCase() === matches[0].text.toLowerCase() && Math.abs((r.due ?? 0) - (matches[0].due ?? 0)) < 60000,
+  );
+  if (matches.length > 1 && !all && !sameOne) {
+    const numbers = matches.map((m) => reminders.indexOf(m) + 1);
+    return `${matches.length} reminders match:\n${numberedLines(matches, now, numbers)}\nSay which one, for example "delete reminder ${numbers[0]}", or "delete all of them".`;
+  }
+  // Copies of one reminder are what was asked for; several different ones get a dialog first.
+  if (matches.length > 1 && !sameOne && !(await confirmAll(matches.length))) return "Nothing was deleted.";
+  await cancelAll(matches);
+  const note = matches.length > 1 && sameOne ? ` (${matches.length} copies of the same reminder)` : "";
+  const reply = matches.length > 1 && sameOne ? `Deleted the reminder for ${describeDue(matches[0].due, now)}: ${matches[0].text}${note}` : deleted(matches);
+  console.log("[OfflineMate] Reminders deleted:", matches.length);
+  return `${reply}.${remaining(reminders.length - matches.length)}`;
 }
 
 /** The reminder set last in this run of the app, so "I said 10 am" can move it. */

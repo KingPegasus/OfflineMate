@@ -7,7 +7,14 @@ import {
   resolveReminderSeconds,
   resolveReminderText,
 } from "@/tools/reminder-parser";
-import { asksForReminderList, changeLastReminder, listReminders, setReminderTool } from "@/tools/reminders-tool";
+import {
+  asksForReminderList,
+  asksToDeleteReminder,
+  changeLastReminder,
+  deleteReminders,
+  listReminders,
+  setReminderTool,
+} from "@/tools/reminders-tool";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, Alert: { alert: vi.fn() } }));
 vi.mock("expo-notifications", () => ({
@@ -98,6 +105,8 @@ describe("a model that claims it changed a reminder", () => {
     expect(claimsReminderChange("I've changed the reminder to 10 am.")).toBe(true);
     expect(claimsReminderChange("It's already set for that time. Reminder set for Sun, Dec 6 at 10:00 AM: go to Raman book.")).toBe(true);
     expect(claimsReminderChange("Changed. Reminder set for Sun at 10:00 AM.")).toBe(true);
+    expect(claimsReminderChange("Okay, your reminder has been deleted.")).toBe(true);
+    expect(claimsReminderChange("I have cancelled the reminder for Saturday.")).toBe(true);
     expect(claimsReminderChange("A reminder is a note that tells you to do something.")).toBe(false);
     expect(claimsReminderChange("You can set a reminder by saying 'remind me'.")).toBe(false);
   });
@@ -123,10 +132,81 @@ describe("what reminders do I have?", () => {
     ]);
     const list = await listReminders(now);
     expect(list.split("\n")[0]).toBe("You have 2 reminders:");
-    expect(list).toMatch(/^• Today at 9:00.+: call the bank$/m);
-    expect(list).toMatch(/^• Sat, Dec 5 at 10:00.+: go to Raman book$/m);
+    expect(list).toMatch(/^1. Today at 9:00.+: call the bank$/m);
+    expect(list).toMatch(/^2. Sat, Dec 5 at 10:00.+: go to Raman book$/m);
     expect(list.indexOf("call the bank")).toBeLessThan(list.indexOf("Raman"));
     expect(list).not.toContain("download");
     await expect(listReminders(now)).resolves.toMatch(/^You have no reminders set\./);
+  });
+});
+
+describe("deleting reminders from Chat", () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  const saved = (id: string, body: string, dueAt: number) =>
+    ({ identifier: id, content: { title: "OfflineMate Reminder", body, data: { dueAt } }, trigger: null }) as never;
+  const four = () => [
+    saved("bank", "call the bank", at(3, 9)),
+    saved("book1", "go to Raman book", at(5, 10)),
+    saved("book2", "go to Raman book", at(5, 10)),
+    saved("milk", "buy milk", at(6, 18)),
+    saved("mum", "call mum", at(6, 9)),
+  ];
+  const yes = vi.fn(async () => true);
+  const cancelled = () => vi.mocked(Notifications.cancelScheduledNotificationAsync).mock.calls.map((c) => c[0]);
+  beforeEach(() => {
+    vi.mocked(Notifications.cancelScheduledNotificationAsync).mockClear();
+    vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue(four());
+    yes.mockClear();
+  });
+  afterEach(() => vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([]));
+
+  it("recognises asking to delete, and not setting a reminder about cancelling", () => {
+    for (const q of ["Delete reminder 2", "cancel my Saturday reminder", "remove all reminders", "cancel that reminder", "Get rid of the milk reminder"]) {
+      expect(asksToDeleteReminder(q)).toBe(true);
+    }
+    for (const q of ["remind me to cancel the gym", "set a reminder to cancel Netflix on Friday", "what reminders do I have?", "delete my notes"]) {
+      expect(asksToDeleteReminder(q)).toBe(false);
+    }
+  });
+
+  it("deletes by number, in the list's order", async () => {
+    expect(await deleteReminders("delete reminder 4", yes, now)).toBe("Deleted the reminder for Sun, Dec 6 at 9:00 AM: call mum. You have 4 reminders left.");
+    expect(cancelled()).toEqual(["mum"]);
+    expect(await deleteReminders("cancel the second reminder", yes, now)).toMatch(/^Deleted the reminder for Sat, Dec 5 at 10:00 AM: go to Raman book\./);
+    expect(await deleteReminders("delete reminder 9", yes, now)).toMatch(/^There's no reminder 9\. You have 5 reminders:\n1\. /);
+  });
+
+  it("deletes by what it says, or its day and time, and asks when several match", async () => {
+    expect(await deleteReminders("get rid of the milk reminder", yes, now)).toMatch(/^Deleted the reminder for Sun, Dec 6 at 6:00 PM: buy milk\./);
+    expect(await deleteReminders("cancel the reminder at 9 am tomorrow", yes, now)).toMatch(/^I couldn't find that reminder, so nothing was deleted\. You have 5 reminders:\n1\. /);
+    expect(await deleteReminders("delete today's reminder", yes, now)).toMatch(/: call the bank\./);
+    const which = await deleteReminders("cancel the Sunday reminder", yes, now);
+    expect(which).toMatch(/^2 reminders match:\n4\. Sun, Dec 6 at 9:00 AM: call mum\n5\. Sun, Dec 6 at 6:00 PM: buy milk\nSay which one, for example "delete reminder 4"/);
+    expect(cancelled()).toEqual(["milk", "bank"]);
+  });
+
+  it("deletes copies of the same reminder together", async () => {
+    expect(await deleteReminders("delete the Raman book reminder", yes, now)).toBe(
+      "Deleted the reminder for Sat, Dec 5 at 10:00 AM: go to Raman book (2 copies of the same reminder). You have 3 reminders left.",
+    );
+    expect(cancelled()).toEqual(["book1", "book2"]);
+    expect(yes).not.toHaveBeenCalled();
+  });
+
+  it("asks before deleting several, and deletes nothing on Cancel", async () => {
+    expect(await deleteReminders("delete all reminders", async () => false, now)).toBe("Nothing was deleted.");
+    expect(cancelled()).toEqual([]);
+    expect(await deleteReminders("delete all my reminders", yes, now)).toBe("Deleted 5 reminders. You have no reminders left.");
+    expect(yes).toHaveBeenCalledWith(5);
+    expect(await deleteReminders("remove Sunday's reminders", yes, now)).toBe("Deleted 2 reminders. You have 3 reminders left.");
+  });
+
+  it("deletes the one just set for 'cancel that reminder', and asks which otherwise", async () => {
+    vi.mocked(Notifications.scheduleNotificationAsync).mockResolvedValueOnce("milk");
+    await setReminderTool.execute({ query: "remind me on Sunday at 6 pm to buy milk" });
+    expect(await deleteReminders("cancel that reminder", yes, now)).toMatch(/^Deleted the reminder for .+: buy milk\./);
+    expect(await deleteReminders("cancel that reminder", yes, now)).toMatch(/^Which one\? You have 5 reminders:\n1\. /);
+    vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValueOnce([]);
+    expect(await deleteReminders("delete reminder 1", yes, now)).toBe("You have no reminders to delete.");
   });
 });
