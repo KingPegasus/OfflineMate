@@ -66,6 +66,27 @@ function isOwnChatImage(uri: string) {
   return uri.startsWith(`${CHAT_IMAGES_DIR}/`);
 }
 
+/** The file name of one of our chat photos ("img-….jpg"), or null for anything else. For backups. */
+export function chatImageName(uri: string | undefined): string | null {
+  if (!uri || !isOwnChatImage(uri)) return null;
+  const name = uri.slice(CHAT_IMAGES_DIR.length + 1);
+  return /^img-[\w-]+\.jpg$/.test(name) ? name : null;
+}
+
+export function readChatImageBase64(name: string): Promise<string> {
+  return FileSystem.readAsStringAsync(`${CHAT_IMAGES_DIR}/${name}`, { encoding: FileSystem.EncodingType.Base64 });
+}
+
+/** Saves a photo from a backup and returns its path. A file with that name is already the same photo. */
+export async function writeChatImageBase64(name: string, data: string): Promise<string> {
+  await ensureChatImagesDirectory();
+  const uri = `${CHAT_IMAGES_DIR}/${name}`;
+  if (!(await FileSystem.getInfoAsync(uri)).exists) {
+    await FileSystem.writeAsStringAsync(uri, data, { encoding: FileSystem.EncodingType.Base64 });
+  }
+  return uri;
+}
+
 export async function deleteChatImages(uris: (string | undefined)[]) {
   for (const uri of uris) {
     if (!uri || !isOwnChatImage(uri)) continue;

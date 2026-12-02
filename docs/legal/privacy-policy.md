@@ -12,7 +12,8 @@ This policy describes how the app handles information. It is intended for end us
 
 - OfflineMate is built for **local-first** use: conversation, retrieval, and on-device language models run **on your device** where that architecture applies.
 - The app uses **the network** to **download AI models** and, for two optional features, **web search** and **weather**. Those features send your search query or the place you ask about to **third-party services** (DuckDuckGo and Open-Meteo). They are **on by default** and one switch in Settings turns both off.
-- We do **not** run servers that receive or store your data. There is no account. **Your chats, notes, contacts, calendar and voice stay on your device**, except the search queries and place names described below.
+- We do **not** run servers that receive or store your data. There is no account. **Your chats, notes, contacts, calendar and voice stay on your device**, except the search queries and place names described below, and **backups you choose to save** somewhere else (see [Backups](#backups)).
+- The app never sends a backup anywhere itself. If you save one to Google Drive or another cloud app, that app uploads it under its own policy.
 - We do **not** sell your data, show ads, or build profiles about you.
 
 ---
@@ -31,7 +32,21 @@ Depending on how you use OfflineMate, the app may process:
 
 This processing is performed **on the device** to provide the assistant. Voice is turned into text on the device; recordings are not sent anywhere. Contacts, calendar entries and notes are read and stored only on the device. A photo you attach is copied into the app's private storage as a smaller JPEG without its metadata (such as GPS location), read by the model on the device and never uploaded; deleting the chat, or **Clear chats and memories**, deletes the copy. **Chat history** is not kept after you close the app unless you turn on “Keep chats after closing the app” in Settings (off by default); when on, it is stored only on the device. A message that starts with **“remember”** (for example “remember my locker code is 42”) is saved as a **memory** on the device and used in later answers, whether or not chat history is kept.
 
-**Uninstalling the app** removes app-specific data subject to your operating system’s rules (some residual data may remain until the OS reclaims storage).
+**Uninstalling the app** removes app-specific data subject to your operating system’s rules (some residual data may remain until the OS reclaims storage). Backup files you saved elsewhere are not removed.
+
+---
+
+## Backups
+
+**Settings → Save a backup** (Android) saves your **notes**, **memories** and, if you choose, your **chats** and the **photos in them** as one file. Models, the search index and permissions are not included. Some options are included too: web search and weather, read replies aloud, and show technical details.
+
+- **You choose where it goes**, in Android's own "Save as" screen: for example Google Drive, Downloads, an SD card or another app. OfflineMate writes the file there and doesn't upload it. **If you choose Google Drive or another cloud app, that app uploads the file and stores it under its own policy** (for example the [Google privacy policy](https://policies.google.com/privacy)). We never receive it.
+- **Password (recommended, on by default).** With a password, the file's contents are encrypted on your device with AES-256-GCM, using a key made from your password with PBKDF2-HMAC-SHA256 (600,000 rounds). Only the number of notes, memories, chats and photos, the date and the app version stay readable, so the restore screen can show what's in the file. **Without a password, anyone who gets the file can read it.** If you forget the password, the backup can't be opened; nobody, including us, can reset it.
+- **Weekly backups (optional).** If you turn on "Save a new copy every week", OfflineMate keeps permission to write to that one file and replaces it with a new copy about once a week, when you open the app. If the backup has a password, the key made from it (not the password) is kept in the phone's secure storage so weekly copies can be encrypted; turning weekly backups off deletes it. Turn it off from **Settings → Stop weekly backups**; your file stays where it is.
+- **Restoring.** **Settings → Restore from a backup** opens a file you pick. You can add what's in it to what's on the phone, or replace the notes, memories and chats on the phone with it. Restoring chats turns on "Keep chats after closing the app".
+- **Deleting a backup.** OfflineMate can't delete backup files you saved elsewhere, and neither can we. Delete them in the app or place you saved them, such as Google Drive or Files.
+
+Android's own automatic app backup is separate. The app allows it only for small app preferences, not for chats, notes, memories, models or the settings above.
 
 ---
 
@@ -91,6 +106,7 @@ OfflineMate is **not directed at children under 13** (or the minimum age require
 - **Web search and weather:** Turn off **“Web search and weather”** in OfflineMate’s Settings tab (it is on by default). Nothing is then sent to DuckDuckGo or Open-Meteo.
 - **Chat history and spoken replies:** Both are off by default; turn them on or off in Settings.
 - **Chats and memories:** delete them all with **Settings → Clear chats and memories**. Each option in Settings has an ⓘ button that explains what it does.
+- **Backups:** saving a backup, adding a password and weekly backups are all up to you; see [Backups](#backups).
 - **Data on device:** Clear app data or uninstall to remove locally stored app content (subject to OS behavior).
 
 ---
@@ -105,13 +121,15 @@ We do not keep any of your data: there is no account and no OfflineMate server. 
 - **All chats and memories:** **Settings → Clear chats and memories** deletes every chat and every memory saved from “remember…” messages, after you confirm. (Deleting a single chat does not delete memories saved from it.) Turning off “Keep chats after closing the app” also deletes all saved chats.
 - **Everything** (chats, memories, notes, settings, downloaded models): clear OfflineMate’s storage in your phone’s settings (Apps → OfflineMate → Storage → Clear storage), or uninstall the app.
 
+- **Backups you saved:** delete the file where you saved it (for example in Google Drive or Files). Turning off weekly backups stops OfflineMate updating the file but doesn't delete it.
+
 Because nothing is stored by us, there is nothing for us to delete on request. Data sent to DuckDuckGo, Open-Meteo or Hugging Face is handled under their policies, linked above.
 
 ---
 
 ## Store disclosures
 
-Google Play’s Data safety section for OfflineMate lists **in-app search history** (web search queries and weather place names) and **approximate location** (weather place names) as collected and shared with those providers **for app functionality only**, **optional** (the Settings switch), and **processed ephemerally** (not stored by us). If the app’s behavior changes, this policy and those disclosures are updated together.
+Google Play’s Data safety section for OfflineMate lists **in-app search history** (web search queries and weather place names) and **approximate location** (weather place names) as collected and shared with those providers **for app functionality only**, **optional** (the Settings switch), and **processed ephemerally** (not stored by us). Backups are not listed there: OfflineMate doesn't send them anywhere; you save the file to a place you pick, and any upload is done by the app you picked. If the app’s behavior changes, this policy and those disclosures are updated together.
 
 Regional laws (for example GDPR, UK GDPR, CCPA/CPRA) may give you additional rights. Contact us using the details below for privacy requests related to **our** distribution of the app. We cannot control data held purely on your device or by independent third parties.
 

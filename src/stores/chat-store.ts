@@ -50,6 +50,8 @@ interface ChatState {
   clearMessages: () => void;
   /** Delete every chat (Settings "Clear chats and memories", and turning off chat history). */
   clearAllConversations: () => void;
+  /** Adds chats from a backup. Chats with an id that's already here are skipped. */
+  addConversations: (conversations: ChatConversation[], messages: ChatMessage[]) => void;
   setStreamingResponse: (text: string) => void;
   setStreamingThinking: (steps: string[]) => void;
   setStreamingHasThinkTag: (value: boolean) => void;
@@ -216,6 +218,18 @@ export const useChatStore = create<ChatState>()(
           errors: {},
         });
       },
+      addConversations: (conversations, messages) =>
+        set((state) => {
+          const have = new Set(state.conversations.map((c) => c.id));
+          const added = conversations.filter((c) => !have.has(c.id));
+          if (added.length === 0) return {};
+          const ids = new Set(added.map((c) => c.id));
+          return {
+            conversations: [...state.conversations, ...added].sort((a, b) => b.updatedAt - a.updatedAt),
+            messages: [...state.messages, ...messages.filter((m) => m.conversationId && ids.has(m.conversationId))],
+            activeConversationId: state.activeConversationId ?? added[0]?.id ?? null,
+          };
+        }),
       setStreamingResponse: (streamingResponse) => set({ streamingResponse }),
       setStreamingThinking: (streamingThinking) => set({ streamingThinking }),
       setStreamingHasThinkTag: (streamingHasThinkTag) => set({ streamingHasThinkTag }),

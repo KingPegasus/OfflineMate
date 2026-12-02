@@ -37,6 +37,11 @@ import { getStoreListingUrl, openStoreListingForRating } from "@/stores/review-s
 import { llmEngine } from "@/ai/llm-engine";
 import type { ModelTier } from "@/types/assistant";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
+import { RestoreBackupDialog, SaveBackupDialog } from "@/components/BackupDialogs";
+import { backUpNow, pickBackup, stopWeekly } from "@/backup/backup-service";
+import type { BackupEnvelope } from "@/backup/backup-format";
+import { backupsSupported } from "@/native/backup-files";
+import { useBackupStore } from "@/stores/backup-store";
 import { DIALOG_MAX_WIDTH, READABLE_MAX_WIDTH } from "@/utils/layout";
 import { getDeviceRamGb } from "@/utils/device-profiler";
 import { checkModelDownload, tierInUseWarning, tierNeedsLabel, tierTooBig } from "@/utils/ram-rules";
@@ -82,7 +87,15 @@ const SETTING_INFO = {
   },
   privacy: {
     title: "Privacy and internet use",
-    body: "Chat, notes, reminders and the other phone actions work on this phone once the download is done. The internet is used for downloads, web search (your question goes to DuckDuckGo, and pages you tap open outside the app) and weather (only the place name goes to Open-Meteo). Turn off \u201cWeb search and weather\u201d to keep everything on this phone. Reading replies aloud uses your phone's built-in voice, which may use an online service.",
+    body: "Chat, notes, reminders and the other phone actions work on this phone once the download is done. The internet is used for downloads, web search (your question goes to DuckDuckGo, and pages you tap open outside the app) and weather (only the place name goes to Open-Meteo). Turn off \u201cWeb search and weather\u201d to keep everything on this phone. Backups go only where you save them. Reading replies aloud uses your phone's built-in voice, which may use an online service.",
+  },
+  backup: {
+    title: "Save a backup",
+    body: "Saves your notes, memories and, if you choose, your chats and their photos as one file, wherever you pick: Google Drive, Downloads or another app. OfflineMate doesn't upload it; if you pick Google Drive, the Drive app does. Add a password and only you can open it. You can also have OfflineMate save a new copy to that file every week. Models aren't included.",
+  },
+  restore: {
+    title: "Restore from a backup",
+    body: "Opens a backup you saved, from Google Drive, Downloads or another app. You can add what's in it to what's on this phone, or replace everything here with it.",
   },
   technical: {
     title: "Show technical details",
@@ -187,6 +200,11 @@ export default function SettingsScreen() {
   const showTechnicalDetails = useSettingsStore((s) => s.showTechnicalDetails);
   const setShowTechnicalDetails = useSettingsStore((s) => s.setShowTechnicalDetails);
   const clearAllConversations = useChatStore((s) => s.clearAllConversations);
+  const canBackUp = backupsSupported();
+  const weeklyBackup = useBackupStore((s) => s.weekly);
+  const [saveDialog, setSaveDialog] = useState<null | "save" | "weekly">(null);
+  const [restoring, setRestoring] = useState<{ envelope: BackupEnvelope; name: string | null } | null>(null);
+  const [backingUp, setBackingUp] = useState(false);
   const [memoryCount, setMemoryCount] = useState(0);
   const [phoneRamGb, setPhoneRamGb] = useState<number | null>(null);
   useEffect(() => {
@@ -476,6 +494,29 @@ export default function SettingsScreen() {
       },
     ]);
   };
+  const handleRestore = async () => {
+    const picked = await pickBackup();
+    if (picked.status === "failed") Alert.alert("Can't restore this file", picked.message);
+    if (picked.status === "picked") setRestoring({ envelope: picked.envelope, name: picked.name });
+  };
+
+  const handleBackUpNow = async () => {
+    setBackingUp(true);
+    try {
+      const ok = await backUpNow();
+      if (ok) Alert.alert("Backup saved", `A new copy was saved to ${weeklyBackup?.name ?? "your backup file"}.`);
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
+  const handleStopWeekly = () => {
+    Alert.alert("Stop weekly backups?", "Your backup file stays where it is. OfflineMate just stops updating it.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Stop", style: "destructive", onPress: () => void stopWeekly() },
+    ]);
+  };
+
   const handleTogglePersistHistory = () => {
     if (persistChatHistory) {
       Alert.alert(
@@ -645,6 +686,67 @@ export default function SettingsScreen() {
             />
           ) : null}
         </View>
+
+        {canBackUp ? (
+          <>
+            <Text style={styles.groupTitle}>Backup</Text>
+            <View style={styles.group}>
+              <SettingRow label="Save a backup" info={SETTING_INFO.backup} onPress={() => setSaveDialog("save")} />
+              <SettingRow
+                label="Restore from a backup"
+                info={SETTING_INFO.restore}
+                onPress={() => void handleRestore()}
+                last={!weeklyBackup}
+              />
+              {weeklyBackup ? (
+                <>
+                  <View style={styles.backupStatus}>
+                    <Text style={styles.itemSubtitle}>
+                      Weekly backup to {weeklyBackup.name ?? "your file"}
+                      {weeklyBackup.encrypted ? ", with a password" : ""}.
+                      {weeklyBackup.lastSuccessAt
+                        ? ` Last saved ${new Date(weeklyBackup.lastSuccessAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}.`
+                        : ""}
+                    </Text>
+                    {weeklyBackup.lastError ? <Text style={styles.ramWarning}>{weeklyBackup.lastError}</Text> : null}
+                  </View>
+                  {weeklyBackup.lastError ? (
+                    <View style={styles.settingRow}>
+                      <Text style={[styles.link, styles.settingLabel]} onPress={() => setSaveDialog("weekly")} accessibilityRole="button">
+                        Choose a backup file again
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View style={styles.settingRow}>
+                    <Text
+                      style={[styles.link, styles.settingLabel, backingUp && styles.disabledLink]}
+                      onPress={backingUp ? undefined : () => void handleBackUpNow()}
+                      accessibilityRole="button"
+                    >
+                      {backingUp ? "Saving a new copy…" : "Back up now"}
+                    </Text>
+                  </View>
+                  <View style={[styles.settingRow, styles.settingRowLast]}>
+                    <Text style={[styles.link, styles.settingLabel]} onPress={handleStopWeekly} accessibilityRole="button">
+                      Stop weekly backups
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+            </View>
+            {saveDialog ? <SaveBackupDialog weeklyFirst={saveDialog === "weekly"} onClose={() => setSaveDialog(null)} /> : null}
+            {restoring ? (
+              <RestoreBackupDialog
+                envelope={restoring.envelope}
+                name={restoring.name}
+                onClose={(restored) => {
+                  setRestoring(null);
+                  if (restored) setMemoryCount(safeMemoryCount());
+                }}
+              />
+            ) : null}
+          </>
+        ) : null}
 
         <Text style={styles.groupTitle}>Advanced</Text>
         <View style={styles.group}>
@@ -883,6 +985,7 @@ const styles = StyleSheet.create({
   settingRowLast: { borderBottomWidth: 0 },
   settingLabel: { flex: 1 },
   infoButton: { padding: 2 },
+  backupStatus: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#1f2937" },
   tooBigTag: { color: "#fcd34d", fontSize: 11, fontWeight: "700", marginTop: 4, textAlign: "center" },
   ramWarning: { color: "#fcd34d", fontSize: 13, lineHeight: 18, marginTop: 6 },
   // React Native puts switches at the top of the row by default.

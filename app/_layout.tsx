@@ -20,6 +20,8 @@ import { llmEngine } from "@/ai/llm-engine";
 import { cleanupStalePartFiles, separateGemmaPhotoModel } from "@/ai/model-manager";
 import { attachDownloadKeepAlive } from "@/ai/download-keepalive-native";
 import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
+import { runWeeklyBackupIfDue } from "@/backup/backup-service";
+import { useBackupStore } from "@/stores/backup-store";
 
 initExecutorch({
   resourceFetcher: ExpoResourceFetcher,
@@ -55,12 +57,24 @@ export default function RootLayout() {
     // Android cancels exact reminders when their permission is turned off, and can run others late.
     attachReminderAlarmsModule();
     void restoreReminders();
+    // Weekly backups run when the app opens or comes back, a little later so they don't slow the start.
+    // Saved settings load asynchronously, so wait for them before checking.
+    const weeklyBackup = () => {
+      const run = () => void runWeeklyBackupIfDue().catch((e) => console.warn("[OfflineMate] Weekly backup check failed:", e));
+      if (useBackupStore.persist.hasHydrated()) run();
+      else useBackupStore.persist.onFinishHydration(run);
+    };
+    const backupTimer = setTimeout(weeklyBackup, 15_000);
     const reminders = AppState.addEventListener("change", (state) => {
-      if (state === "active") void restoreReminders();
+      if (state === "active") {
+        void restoreReminders();
+        weeklyBackup();
+      }
     });
     return () => {
       sub.remove();
       reminders.remove();
+      clearTimeout(backupTimer);
     };
   }, []);
 

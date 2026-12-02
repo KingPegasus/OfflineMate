@@ -30,6 +30,11 @@ export function listNotes(limit = 20): NoteRow[] {
   );
 }
 
+/** Every note, oldest first (for backups). */
+export function listAllNotes(): NoteRow[] {
+  return getDb().getAllSync<NoteRow>("SELECT id, title, content, created_at FROM notes ORDER BY created_at ASC");
+}
+
 export function deleteNote(noteId: string) {
   const db = getDb();
   db.runSync("DELETE FROM notes WHERE id = ?", [noteId]);

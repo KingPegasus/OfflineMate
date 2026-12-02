@@ -20,6 +20,13 @@ export function getImportantMemories(limit = 10) {
 }
 
 
+/** Every memory, oldest first (for backups). */
+export function listAllMemories() {
+  return getDb().getAllSync<{ id: string; content: string; created_at: number }>(
+    "SELECT id, content, created_at FROM conversation_memory ORDER BY created_at ASC",
+  );
+}
+
 /** How many "remember …" memories are saved on the device (for Settings). */
 export function countImportantMemories(): number {
   const db = getDb();

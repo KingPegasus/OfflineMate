@@ -229,6 +229,47 @@
             </div>
           </section>
 
+          <section aria-labelledby="backup">
+            <h2 id="backup">Backup <span class="settings-default">Android</span></h2>
+            <div class="prose card">
+              <dl class="settings-list">
+                <div id="save-a-backup">
+                  <dt>Save a backup</dt>
+                  <dd>
+                    Saves your notes, memories and, if you choose, your chats and the photos in them as one file. You
+                    pick where it goes in Android’s own “Save as” screen: <strong>Google Drive</strong>, Downloads or
+                    another app. OfflineMate doesn’t upload it; if you pick Google Drive, the Drive app does. Models aren’t
+                    included, because you can download them again.
+                  </dd>
+                </div>
+                <div id="backup-password">
+                  <dt>Protect with a password <span class="settings-default">On by default</span></dt>
+                  <dd>
+                    The backup is encrypted on your phone (AES-256), so only your password opens it. Without a password,
+                    anyone who gets the file can read it. If you forget the password, the backup can’t be opened, and
+                    nobody can reset it.
+                  </dd>
+                </div>
+                <div id="weekly-backups">
+                  <dt>Save a new copy every week <span class="settings-default">Off by default</span></dt>
+                  <dd>
+                    Once a week, when you open the app, OfflineMate replaces your backup file with a new copy. Google Drive
+                    keeps older versions of the file for a while. <strong>Back up now</strong> saves a copy straight away,
+                    and <strong>Stop weekly backups</strong> stops updating the file without deleting it.
+                  </dd>
+                </div>
+                <div id="restore-a-backup">
+                  <dt>Restore from a backup</dt>
+                  <dd>
+                    Opens a backup you saved. <strong>Add to what’s here</strong> keeps everything on your phone and adds
+                    what’s missing; <strong>Replace everything</strong> deletes your notes, memories and chats first.
+                    Restoring chats turns on <a href="#persist-chat-history">Keep chat history</a>, so they stay.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
           <section aria-labelledby="boundaries-heading">
             <h2 id="boundaries-heading">Privacy and internet use</h2>
             <div class="prose card">
@@ -238,8 +279,8 @@
                 <strong>Web search and weather</strong> is on, for web search and weather.
               </p>
               <p>
-                Your notes, contacts, calendar and voice never leave your phone. There’s no account and no OfflineMate
-                server. Read the <a href="/privacy.html">privacy summary</a> or the
+                Your notes, contacts, calendar and voice never leave your phone, unless you save a
+                <a href="#backup">backup</a> somewhere else. There’s no account and no OfflineMate server. Read the <a href="/privacy.html">privacy summary</a> or the
                 <a href="https://github.com/KingPegasus/OfflineMate/blob/main/docs/legal/privacy-policy.md">full privacy policy</a>.
               </p>
             </div>
