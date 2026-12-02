@@ -8,6 +8,8 @@ import { requireOptionalNativeModule } from "expo";
 export interface PhotoCaptureNative {
   /** The photo's file:// address and its size as shown (after any turn the camera app asks for), or null if cancelled. */
   takePhoto(): Promise<{ uri: string; width: number; height: number } | null>;
+  /** A photo the camera app saved after Android closed OfflineMate during takePhoto, or null. */
+  recoverPhoto(): { uri: string; width: number; height: number } | null;
 }
 
 export const photoCapture = requireOptionalNativeModule<PhotoCaptureNative>("OfflineMatePhotoCapture");

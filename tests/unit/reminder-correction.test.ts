@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, vi } from "vitest";
 import * as Notifications from "expo-notifications";
-import { claimsReminderChange } from "@/ai/output-guard";
+import { claimsReminderChange, claimsReminderDelete } from "@/ai/output-guard";
 import {
   correctedDueDate,
   reminderCorrection,
@@ -54,6 +54,8 @@ describe("a reminder with the day and the time apart", () => {
     expect(resolveReminderText(undefined, "set a reminder to buy milk on Saturday at 10 am")).toBe("buy milk");
     expect(resolveReminderText(undefined, "remind me to call mom at 9 pm on sunday")).toBe("call mom");
     expect(resolveReminderText(undefined, "remind me to go to the shop")).toBe("go to the shop");
+    expect(resolveReminderText(undefined, "Set a reminder for Saturday 10 am: cancel the dentist")).toBe("cancel the dentist");
+    expect(resolveReminderText(undefined, "remind me at 10:30 to call Sam")).toBe("call Sam");
   });
 });
 
@@ -79,7 +81,10 @@ describe("correcting the reminder just set", () => {
   });
 
   it("moves the reminder: cancels the old one and sets the new one", async () => {
-    vi.mocked(Notifications.scheduleNotificationAsync).mockResolvedValueOnce("first").mockResolvedValueOnce("second");
+    vi.mocked(Notifications.scheduleNotificationAsync)
+      .mockResolvedValueOnce("first")
+      .mockResolvedValueOnce("second")
+      .mockResolvedValueOnce("third");
     const set = await setReminderTool.execute({ query: "reminder for Saturday to go to Raman book at 10 a.m." });
     expect(set.ok).toBe(true);
     const changed = await changeLastReminder("make it 11 am");
@@ -93,7 +98,10 @@ describe("correcting the reminder just set", () => {
     const sunday = vi.mocked(Notifications.scheduleNotificationAsync).mock.calls.at(-1)![0].trigger as { seconds: number };
     // iOS counts in whole seconds, so it's within a second.
     expect(Math.abs(Date.now() + sunday.seconds * 1000 - new Date(2026, 11, 6, 11, 0, 0).getTime())).toBeLessThan(1000);
+    // The same time again keeps the reminder: it was cancelled and never set again.
+    vi.mocked(Notifications.cancelScheduledNotificationAsync).mockClear();
     expect(await changeLastReminder("I said 11 am")).toMatch(/^It's already set for that time\./);
+    expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
     expect(await changeLastReminder("thanks")).toBeNull();
   });
 });
@@ -105,8 +113,10 @@ describe("a model that claims it changed a reminder", () => {
     expect(claimsReminderChange("I've changed the reminder to 10 am.")).toBe(true);
     expect(claimsReminderChange("It's already set for that time. Reminder set for Sun, Dec 6 at 10:00 AM: go to Raman book.")).toBe(true);
     expect(claimsReminderChange("Changed. Reminder set for Sun at 10:00 AM.")).toBe(true);
-    expect(claimsReminderChange("Okay, your reminder has been deleted.")).toBe(true);
-    expect(claimsReminderChange("I have cancelled the reminder for Saturday.")).toBe(true);
+    expect(claimsReminderDelete("Okay, your reminder has been deleted.")).toBe(true);
+    expect(claimsReminderDelete("The reminder is cancelled only if you uninstall the app.")).toBe(false);
+    expect(claimsReminderChange("The reminder is cancelled only if you uninstall the app.")).toBe(false);
+    expect(claimsReminderDelete("I have cancelled the reminder for Saturday.")).toBe(true);
     expect(claimsReminderChange("A reminder is a note that tells you to do something.")).toBe(false);
     expect(claimsReminderChange("You can set a reminder by saying 'remind me'.")).toBe(false);
   });
@@ -153,9 +163,11 @@ describe("deleting reminders from Chat", () => {
   ];
   const yes = vi.fn(async () => true);
   const cancelled = () => vi.mocked(Notifications.cancelScheduledNotificationAsync).mock.calls.map((c) => c[0]);
-  beforeEach(() => {
-    vi.mocked(Notifications.cancelScheduledNotificationAsync).mockClear();
+  beforeEach(async () => {
     vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue(four());
+    // As if the user had just read the list.
+    await listReminders(now);
+    vi.mocked(Notifications.cancelScheduledNotificationAsync).mockClear();
     yes.mockClear();
   });
   afterEach(() => vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([]));
@@ -164,7 +176,7 @@ describe("deleting reminders from Chat", () => {
     for (const q of ["Delete reminder 2", "cancel my Saturday reminder", "remove all reminders", "cancel that reminder", "Get rid of the milk reminder"]) {
       expect(asksToDeleteReminder(q)).toBe(true);
     }
-    for (const q of ["remind me to cancel the gym", "set a reminder to cancel Netflix on Friday", "what reminders do I have?", "delete my notes"]) {
+    for (const q of ["remind me to cancel the gym", "set a reminder to cancel Netflix on Friday", "Set a reminder for Saturday 10 am: cancel the dentist", "add reminder clear the desk at 5", "what reminders do I have?", "delete my notes"]) {
       expect(asksToDeleteReminder(q)).toBe(false);
     }
   });
@@ -208,5 +220,36 @@ describe("deleting reminders from Chat", () => {
     expect(await deleteReminders("cancel that reminder", yes, now)).toMatch(/^Which one\? You have 5 reminders:\n1\. /);
     vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValueOnce([]);
     expect(await deleteReminders("delete reminder 1", yes, now)).toBe("You have no reminders to delete.");
+  });
+
+  it("doesn't read ordinal words in a description as a number", async () => {
+    vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([
+      saved("bank", "call the bank", at(3, 9)),
+      saved("aid", "book first aid course", at(5, 10)),
+    ]);
+    await listReminders(now);
+    expect(await deleteReminders("cancel the first aid reminder", yes, now)).toMatch(/: book first aid course\./);
+    expect(cancelled()).toEqual(["aid"]);
+  });
+
+  it("counts numbers in the list the user read, even after one has gone off", async () => {
+    // "bank" (1) goes off after the list was shown; "delete reminder 2" is still Raman book, not the next one.
+    vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue(four().slice(1));
+    expect(await deleteReminders("delete reminder 2", yes, now)).toMatch(/^Deleted the reminder for Sat, Dec 5 at 10:00 AM: go to Raman book\./);
+    expect(cancelled()).toEqual(["book1"]);
+    expect(await deleteReminders("delete reminder 1", yes, now)).toMatch(/^Reminder 1 isn't set any more\. You have 4 reminders:\n1\. Sat/);
+  });
+
+  it("asks which for a bare plural, and deletes the ones just listed for 'all these'", async () => {
+    expect(await deleteReminders("delete one of my reminders", yes, now)).toMatch(/^Which one\? You have 5 reminders:/);
+    expect(yes).not.toHaveBeenCalled();
+    await deleteReminders("cancel the Sunday reminder", yes, now);
+    expect(await deleteReminders("delete all these reminders", yes, now)).toBe("Deleted 2 reminders. You have 3 reminders left.");
+    expect(cancelled()).toEqual(["mum", "milk"]);
+  });
+
+  it("finds a reminder by its date with the month named", async () => {
+    expect(await deleteReminders("delete the December 3 reminder", yes, now)).toMatch(/: call the bank\./);
+    expect(await deleteReminders("cancel the reminder on the 3rd of December", yes, now)).toMatch(/: call the bank\./);
   });
 });

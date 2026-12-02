@@ -58,7 +58,11 @@ export function asksAboutCode(question: string, defaultPrompt: string): boolean 
   const q = question.trim().toLowerCase();
   if (q === defaultPrompt.toLowerCase()) return true;
   if (q.split(/\s+/).length > 10) return false;
-  return /\b(qr|codes?|barcodes?|scan\w*|decod\w*|read|links?|url|address|website|wi-?fi|password|what(?:'s| is| does)\b|says?|contains?)\b/.test(q);
+  // Only questions that name the code or what it holds. "What is the calorie count?" about a box with a barcode
+  // is for the model, which is told what the code says.
+  if (/\b(?:qr|codes?|barcodes?|scan\w*|decod\w*|links?|urls?|website|web address|wi-?fi|password)\b/.test(q)) return true;
+  // Or ask about the photo as a whole: "What's this?", "What does it say?", "Read this".
+  return /^(?:please\s+)?(?:what(?:'s| is) (?:this|that|it)|what does (?:this|that|it) (?:say|mean)|read (?:this|that|it)(?: for me)?|what(?:'s| is) (?:this|that|it) for)(?: please)?\s*[?.!]*$/.test(q);
 }
 
 const BARCODE_FORMATS = new Set(["EAN_13", "EAN_8", "UPC_A", "UPC_E", "ITF", "CODE_128", "CODE_39"]);

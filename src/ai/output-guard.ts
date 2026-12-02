@@ -85,10 +85,25 @@ export function looksLikeToolEcho(text: string): boolean {
 export function claimsReminderChange(text: string): boolean {
   const t = text.trim();
   return (
-    /^(?:(?:ok(?:ay)?|sure|done|got it|sorry|changed)[,.!]?\s*)*(?:it'?s\s+already\s+set\b|(?:your\s+|the\s+)?(?:reminder|alarm)s?\s+(?:is\s+|has been\s+)?(?:set|changed|updated|moved|scheduled|rescheduled|deleted|cancell?ed|removed)\b)/i.test(t) ||
-    /\bI(?:'ve| have|'ll| will)?\s+(?:set|changed|updated|moved|scheduled|rescheduled|deleted|cancell?ed|removed)\s+(?:a|the|your|it|that)\s*(?:reminder|alarm)?\b/i.test(t) && /\b(?:reminder|alarm)\b/i.test(t)
+    /^(?:(?:ok(?:ay)?|sure|done|got it|sorry|changed)[,.!]?\s*)*(?:it'?s\s+already\s+set\b|(?:your\s+|the\s+)?(?:reminder|alarm)s?\s+(?:is\s+|has been\s+)?(?:set|changed|updated|moved|scheduled|rescheduled)\b)/i.test(t) ||
+    /\bI(?:'ve| have|'ll| will)?\s+(?:set|changed|updated|moved|scheduled|rescheduled)\s+(?:a|the|your|it|that)\s*(?:reminder|alarm)?\b/i.test(t) && /\b(?:reminder|alarm)\b/i.test(t)
   );
 }
 
 export const NO_REMINDER_CHANGED =
-  'I haven\'t set, changed or deleted a reminder. Say the whole reminder, for example "Remind me on Saturday at 10 am to go to the bookshop."';
+  'I haven\'t set or changed a reminder. Say the whole reminder, for example "Remind me on Saturday at 10 am to go to the bookshop."';
+
+/**
+ * The model says it deleted a reminder ("Your reminder has been cancelled.", "I've deleted the reminder."), but the
+ * app didn't, as when "cancel that" has no word "reminder". Not explanations such as "A reminder is cancelled if…".
+ */
+export function claimsReminderDelete(text: string): boolean {
+  const t = text.trim();
+  return (
+    /^(?:(?:ok(?:ay)?|sure|done|got it)[,.!]?\s*)*(?:your\s+|the\s+|that\s+)?(?:reminder|alarm)s?\s+(?:has|have)\s+been\s+(?:deleted|cancell?ed|removed)\b/i.test(t) ||
+    (/\bI(?:'ve| have)?\s+(?:deleted|cancell?ed|removed)\s+(?:the|your|it|that|all|them)\b/i.test(t) && /\b(?:reminder|alarm)s?\b/i.test(t))
+  );
+}
+
+export const NO_REMINDER_DELETED =
+  'I haven\'t deleted a reminder. To delete one, say for example "delete reminder 1". To see them, ask "What reminders do I have?"';

@@ -47,7 +47,7 @@ class PhotoCaptureModule : Module() {
         return@AsyncFunction
       }
       val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-      // Photos left from an earlier time (say, the app was closed while the camera was open).
+      // Photos left from an earlier time. One that Android kept after closing the app is offered by recoverPhoto.
       dir.listFiles()?.forEach { it.delete() }
       val file = File(dir, "photo-${System.currentTimeMillis()}.jpg")
       val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.photocapture", file)
@@ -68,6 +68,19 @@ class PhotoCaptureModule : Module() {
       }
     }
 
+    /**
+     * A photo taken after Android closed OfflineMate while the camera app was open (common with a large model loaded
+     * on a phone with little memory): the camera app still saved it, but the call that asked for it is gone. Returns
+     * it like takePhoto, or null. The JS side attaches it and deletes the file.
+     */
+    Function("recoverPhoto") {
+      if (pending != null) return@Function null
+      val photo = File(context.cacheDir, "camera").listFiles()
+        ?.filter { it.isFile && it.length() > 0 }
+        ?.maxByOrNull { it.lastModified() }
+      photo?.let { describe(it) }
+    }
+
     OnActivityResult { _, payload ->
       if (payload.requestCode != REQUEST_PHOTO) return@OnActivityResult
       val promise = pending ?: return@OnActivityResult
@@ -76,30 +89,33 @@ class PhotoCaptureModule : Module() {
       pendingFile = null
       // Some camera apps return OK without saving anything, so check the file itself.
       if (payload.resultCode == Activity.RESULT_OK && file != null && file.length() > 0) {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        // Camera apps often save the photo sideways with a note to turn it; report the size as it's shown.
-        val turned = try {
-          when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-            ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_ROTATE_270,
-            ExifInterface.ORIENTATION_TRANSPOSE, ExifInterface.ORIENTATION_TRANSVERSE -> true
-            else -> false
-          }
-        } catch (_: Exception) {
-          false
-        }
-        promise.resolve(
-          mapOf(
-            "uri" to Uri.fromFile(file).toString(),
-            "width" to if (turned) bounds.outHeight else bounds.outWidth,
-            "height" to if (turned) bounds.outWidth else bounds.outHeight,
-          ),
-        )
+        promise.resolve(describe(file))
       } else {
         file?.delete()
         promise.resolve(null)
       }
     }
+  }
+
+  /** The photo's file:// address and its size as it's shown. */
+  private fun describe(file: File): Map<String, Any> {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    // Camera apps often save the photo sideways with a note to turn it; report the size as it's shown.
+    val turned = try {
+      when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+        ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_ROTATE_270,
+        ExifInterface.ORIENTATION_TRANSPOSE, ExifInterface.ORIENTATION_TRANSVERSE -> true
+        else -> false
+      }
+    } catch (_: Exception) {
+      false
+    }
+    return mapOf(
+      "uri" to Uri.fromFile(file).toString(),
+      "width" to if (turned) bounds.outHeight else bounds.outWidth,
+      "height" to if (turned) bounds.outWidth else bounds.outHeight,
+    )
   }
 
   companion object {

@@ -87,7 +87,7 @@ vi.mock("@/native/code-reader", () => ({
 }));
 // The Android camera module (modules/photo-capture); `photoCapture` is null in tests that set it so (iOS).
 vi.mock("@/native/photo-capture", () => ({
-  photoCapture: { takePhoto: vi.fn(async () => null) },
+  photoCapture: { takePhoto: vi.fn(async () => null), recoverPhoto: vi.fn(() => null) },
   NO_CAMERA_APP: "NO_CAMERA_APP",
 }));
 vi.mock("expo-image-manipulator", () => ({

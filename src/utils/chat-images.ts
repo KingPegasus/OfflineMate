@@ -100,6 +100,25 @@ export async function takeChatPhoto(): Promise<PickChatImageResult> {
   }
 }
 
+/**
+ * A camera photo whose app finished after Android closed OfflineMate (Android): saved like a taken photo, or null.
+ * Without this, the photo was lost without a word, which is likely with a large model on a phone with little memory.
+ */
+export async function recoverCameraPhoto(): Promise<PickedChatImage | null> {
+  let photo: { uri: string; width: number; height: number } | null = null;
+  try {
+    photo = photoCapture?.recoverPhoto() ?? null;
+    if (!photo) return null;
+    console.log("[OfflineMate] Recovered a camera photo taken while the app was closed");
+    return await saveChatImage(photo.uri, photo.width, photo.height);
+  } catch (err) {
+    console.warn("[OfflineMate] Recovering a camera photo failed:", err);
+    return null;
+  } finally {
+    if (photo) void FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined);
+  }
+}
+
 /** Only files inside our own chat-images folder are ever deleted. */
 function isOwnChatImage(uri: string) {
   return uri.startsWith(`${CHAT_IMAGES_DIR}/`);

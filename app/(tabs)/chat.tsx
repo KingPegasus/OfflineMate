@@ -29,7 +29,7 @@ import {
   resolveModelForTier,
   visionUnsupportedMessage,
 } from "@/ai/model-registry";
-import { deleteChatImages, pickChatImage, takeChatPhoto } from "@/utils/chat-images";
+import { deleteChatImages, pickChatImage, recoverCameraPhoto, takeChatPhoto } from "@/utils/chat-images";
 import { CHAT_MAX_WIDTH, LIST_PANE_WIDTH, spaceBelowComposer } from "@/utils/layout";
 
 /** In tabletop posture the bottom half only needs room for the composer. */
@@ -76,6 +76,15 @@ export default function ChatScreen() {
     return () => clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per incoming link
   }, [promptParam, promptParamAt]);
+  // A camera photo taken after Android closed the app while the camera was open: attach it, as if it had come back.
+  useEffect(() => {
+    void recoverCameraPhoto().then((image) => {
+      if (!image) return;
+      setDraft({ imageUri: image.uri });
+      void readPhotoCodes(image.uri);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when Chat opens
+  }, []);
   const {
     messages,
     startNewConversation,

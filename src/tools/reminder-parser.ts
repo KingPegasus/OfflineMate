@@ -175,7 +175,9 @@ export function resolveReminderText(explicitText?: string, queryText?: string): 
   if (!source) return "Reminder";
   // Anything between "remind me" (or "reminder", "set a reminder for Saturday") and the first "to" is timing
   // ("in 5 minutes", "tomorrow at 9 AM", "for Saturday").
-  const match = source.match(/\b(?:remind me|reminder)\b.*?\bto\s+(.+)$/i);
+  // "Set a reminder for Saturday 10 am: cancel the dentist" puts what to do after a colon instead.
+  const match =
+    source.match(/\b(?:remind me|reminder)\b.*?(?<!\d):(?!\d)\s*(.+)$/i) ?? source.match(/\b(?:remind me|reminder)\b.*?\bto\s+(.+)$/i);
   return stripTrailingWhen((match?.[1] ?? source).trim()) || "Reminder";
 }
 

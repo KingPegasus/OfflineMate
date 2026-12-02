@@ -7,10 +7,10 @@ const qr = (text: string) => ({ format: "QR_CODE", text });
 
 describe("photo codes", () => {
   it("answers questions about the code itself, and leaves other questions to the model", () => {
-    for (const q of [DEFAULT_IMAGE_PROMPT, "Decode this", "What does this QR say?", "scan it", "what's the wifi password", "where does this link go"]) {
+    for (const q of [DEFAULT_IMAGE_PROMPT, "Decode this", "What does this QR say?", "scan it", "what's the wifi password", "where does this link go", "What is this?", "what does it say"]) {
       expect(asksAboutCode(q, DEFAULT_IMAGE_PROMPT)).toBe(true);
     }
-    for (const q of ["Translate the text under it", "Who is the man in the photo next to the poster on the wall?"]) {
+    for (const q of ["Translate the text under it", "Who is the man in the photo next to the poster on the wall?", "What is the calorie count?", "What's the dog breed?", "Read the label"]) {
       expect(asksAboutCode(q, DEFAULT_IMAGE_PROMPT)).toBe(false);
     }
   });

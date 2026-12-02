@@ -10,7 +10,14 @@ import {
   resolveModelForTier,
   visionUnsupportedMessage,
 } from "@/ai/model-registry";
-import { deleteChatImages, pickChatImage, pruneUnreferencedChatImages, resizeForVision, takeChatPhoto } from "@/utils/chat-images";
+import {
+  deleteChatImages,
+  pickChatImage,
+  pruneUnreferencedChatImages,
+  recoverCameraPhoto,
+  resizeForVision,
+  takeChatPhoto,
+} from "@/utils/chat-images";
 import { photoCapture } from "@/native/photo-capture";
 import type { ChatMessage } from "@/types/assistant";
 
@@ -130,6 +137,15 @@ describe("chat images", () => {
     await expect(takeChatPhoto()).resolves.toEqual({ status: "cancelled" });
     vi.mocked(photoCapture!.takePhoto).mockRejectedValueOnce(Object.assign(new Error("none"), { code: "NO_CAMERA_APP" }));
     await expect(takeChatPhoto()).resolves.toEqual({ status: "error", message: "This phone has no camera app." });
+  });
+
+  it("keeps a camera photo taken after Android closed the app, and deletes the camera's copy", async () => {
+    await expect(recoverCameraPhoto()).resolves.toBeNull();
+    vi.mocked(photoCapture!.recoverPhoto).mockReturnValueOnce({ uri: "file:///cache/camera/photo-2.jpg", width: 4032, height: 3024 });
+    const image = await recoverCameraPhoto();
+    expect(image?.uri).toMatch(/chat-images\/img-.+\.jpg$/);
+    expect(manipulateAsync).toHaveBeenCalledWith("file:///cache/camera/photo-2.jpg", [{ resize: { width: 1024 } }], expect.anything());
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith("file:///cache/camera/photo-2.jpg", { idempotent: true });
   });
 
   it("deletes only files inside the chat-images folder", async () => {

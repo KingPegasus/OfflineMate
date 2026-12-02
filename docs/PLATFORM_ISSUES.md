@@ -364,6 +364,15 @@ Checked 2026-12-02 on Android 16 (Pixel emulator) and a Samsung S23 Ultra.
 - **Writing again later:** the app keeps permission with `takePersistableUriPermission`. Some apps don't accept the `"wt"` (write and empty) mode, so the module falls back to `"w"` and cuts the file to the new length where it can (`modules/backup-files`).
 - **Next check:** before each release, on a real phone, back up to Google Drive and Dropbox and restore from them, and check OneDrive once it's signed in. Re-check whether a future Android version lets apps open a chosen cloud service directly.
 
+## Taking photos and reading codes
+
+Checked 2026-12-03 on Android 16 (Pixel emulator), the iOS 26 Simulator and macOS.
+
+- **expo-image-picker's camera always asks for the CAMERA permission on Android**, and app.json blocks that permission (the app only needs one photo at a time). So Android uses `modules/photo-capture`: it sends `MediaStore.ACTION_IMAGE_CAPTURE` to the phone's camera app with a `FileProvider` address for one file, and needs no permission. iOS uses expo-image-picker, which asks for camera access the first time (`NSCameraUsageDescription` in app.json) ([expo-image-picker](https://docs.expo.dev/versions/latest/sdk/imagepicker/), [ACTION_IMAGE_CAPTURE](https://developer.android.com/reference/android/provider/MediaStore#ACTION_IMAGE_CAPTURE)). If CAMERA is ever added to the manifest, check this again: Android then refuses the intent until the permission is granted.
+- **Android can close OfflineMate while the camera app is open**, most likely with a large model loaded on a phone with little memory. The camera app still saves the photo, but the request for it is gone. When Chat opens, `recoverPhoto` attaches a photo left in the camera folder ([Activity lifecycle: process death](https://developer.android.com/guide/components/activities/activity-lifecycle)).
+- **Apple's Vision found no codes in the iOS Simulator**, while the same code read them on macOS in 61–79 ms (1.2 s the first time). Probably the Simulator, but QR reading on iOS **isn't tested on an iPhone** ([VNDetectBarcodesRequest](https://developer.apple.com/documentation/vision/vndetectbarcodesrequest)).
+- **Next check:** before each release, on a real Android phone, take a photo, cancel the camera, and read a QR code; once on a phone with "Don't keep activities" on or after `adb shell am kill com.offlinemate.app` while the camera is open. On a real iPhone, take a photo and read a QR code.
+
 ## Google Play warnings
 
 These come from the 0.8.1 changelog and **weren't checked again** on 2026-11-29. Check them after the next upload.

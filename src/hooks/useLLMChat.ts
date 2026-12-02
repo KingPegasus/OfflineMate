@@ -53,9 +53,11 @@ import { getImportantMemories, saveImportantMemory } from "@/context/long-term-m
 import { executePlanSteps, planStepsFromPrompt } from "@/ai/agent-planner";
 import {
   claimsReminderChange,
+  claimsReminderDelete,
   cleanModelOutput,
   looksLikeToolEcho,
   NO_REMINDER_CHANGED,
+  NO_REMINDER_DELETED,
   stripControlCodes,
 } from "@/ai/output-guard";
 import {
@@ -1305,6 +1307,9 @@ export function useLLMChat() {
         } else if (claimsReminderChange(cleanedOutput)) {
           finalOutput = NO_REMINDER_CHANGED;
           console.log("[OfflineMate] Model claimed a reminder change without the tool:", cleanedOutput.slice(0, 80));
+        } else if (claimsReminderDelete(cleanedOutput)) {
+          finalOutput = NO_REMINDER_DELETED;
+          console.log("[OfflineMate] Model claimed it deleted a reminder:", cleanedOutput.slice(0, 80));
         } else if (looksLikeAgenticDecisionLeak(cleanedOutput)) {
           finalOutput =
             "That reply was internal routing text, not an answer. For a reminder in about a minute, try: \"Remind me in 1 minute to get up.\"";
