@@ -14,8 +14,9 @@ export function PhotoSourceSheet({ onPick, onClose }: { onPick: (source: PhotoSo
   const insets = useSafeAreaInsets();
   return (
     <Modal transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close">
-        <Pressable style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]} onPress={() => undefined}>
+      {/* Not accessible themselves: on iOS an accessible parent hides its buttons from VoiceOver. Cancel closes it. */}
+      <Pressable style={styles.backdrop} onPress={onClose} accessible={false}>
+        <Pressable style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]} onPress={() => undefined} accessible={false}>
           <Text style={styles.title}>Add a photo</Text>
           {CHOICES.map((c) => (
             <Pressable
