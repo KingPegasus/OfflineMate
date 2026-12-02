@@ -29,7 +29,7 @@ const CLOUD_APPS: { choice: PlaceChoice; pkg: string; label: string; initialUri:
     hint: "Tap ☰, then Drive for your account",
   },
   { choice: "dropbox", pkg: "com.dropbox.android", label: "Dropbox", initialUri: null, hint: "Tap ☰, then your Dropbox account" },
-  { choice: "onedrive", pkg: "com.microsoft.skydrive", label: "OneDrive", initialUri: null, hint: "Tap ☰, then OneDrive" },
+  { choice: "onedrive", pkg: "com.microsoft.skydrive", label: "OneDrive", initialUri: null, hint: "Sign in to OneDrive first, then tap ☰, OneDrive" },
 ];
 
 const DOWNLOADS_ROOT = "content://com.android.providers.downloads.documents/root/downloads";

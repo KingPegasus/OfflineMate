@@ -20,6 +20,6 @@ it("opens Downloads directly; each cloud app says where to tap, since its root d
   expect(byLabel["This phone"]!.initialUri).toMatch(/downloads\.documents\/root\/downloads$/);
   expect(byLabel["Google Drive"]).toMatchObject({ initialUri: null, hint: "Tap ☰, then Drive for your account" });
   expect(byLabel["Dropbox"]).toMatchObject({ initialUri: null, hint: "Tap ☰, then your Dropbox account" });
-  expect(byLabel["OneDrive"]).toMatchObject({ initialUri: null, hint: "Tap ☰, then OneDrive" });
+  expect(byLabel["OneDrive"]).toMatchObject({ initialUri: null, hint: "Sign in to OneDrive first, then tap ☰, OneDrive" });
   expect(byLabel["Somewhere else"]!.initialUri).toBeNull();
 });
