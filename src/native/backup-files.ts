@@ -6,8 +6,9 @@ import { requireOptionalNativeModule } from "expo";
  * Settings doesn't offer backups.
  */
 export interface BackupFilesNative {
-  chooseSaveLocation(suggestedName: string, mimeType: string): Promise<string | null>;
-  chooseBackupFile(): Promise<string | null>;
+  chooseSaveLocation(suggestedName: string, mimeType: string, initialUri: string | null): Promise<string | null>;
+  documentProviderPackages(): string[];
+  chooseBackupFile(initialUri: string | null): Promise<string | null>;
   writeText(uri: string, text: string): Promise<void>;
   readText(uri: string, maxBytes: number): Promise<string>;
   canWrite(uri: string): boolean;

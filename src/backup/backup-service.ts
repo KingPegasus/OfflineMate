@@ -7,6 +7,7 @@ import { indexNoteForRetrieval } from "@/context/context-indexer";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useBackupStore } from "@/stores/backup-store";
+import { placeOptions } from "@/backup/backup-places";
 import { chatImageName, readChatImageBase64, writeChatImageBase64 } from "@/utils/chat-images";
 import { backupFiles, WRONG_PASSWORD } from "@/native/backup-files";
 import type { ChatMessage } from "@/types/assistant";
@@ -112,11 +113,11 @@ export type SaveResult =
   | { status: "failed"; message: string };
 
 /** Asks where to save ("Save as"), then writes the backup there. */
-export async function saveBackup(options: BackupOptions, key: BackupKey | null): Promise<SaveResult> {
+export async function saveBackup(options: BackupOptions, key: BackupKey | null, initialUri: string | null = null): Promise<SaveResult> {
   try {
     // Build it first, so a problem shows before the user picks a place, and an empty file is never left behind.
     const { text, summary } = await backupText(options, key);
-    const uri = await native().chooseSaveLocation(BACKUP_FILE_NAME, BACKUP_MIME);
+    const uri = await native().chooseSaveLocation(BACKUP_FILE_NAME, BACKUP_MIME, initialUri);
     if (!uri) return { status: "cancelled" };
     await native().writeText(uri, text);
     return { status: "saved", uri, name: native().displayName(uri), summary };
@@ -158,6 +159,17 @@ export function placeLabel(uri: string): string | null {
   return null;
 }
 
+/** The places "Where to keep it?" offers on this phone. */
+export function availablePlaces() {
+  let packages: string[] = [];
+  try {
+    packages = backupFiles?.documentProviderPackages() ?? [];
+  } catch {
+    // Older builds of the module: offer the phone and "Somewhere else" only.
+  }
+  return placeOptions(packages);
+}
+
 /** "Google Drive", or the file's name when the app isn't known. */
 export function placeName(place: { uri: string; name: string | null }): string {
   return placeLabel(place.uri) ?? place.name ?? "Backup file";
@@ -192,12 +204,12 @@ export async function setUpBackup(
 export type AddPlaceResult = "added" | "cancelled" | "failed" | "not-kept";
 
 /** Adds another place: "Save as", then a copy is saved there with the current settings and password. */
-export async function addPlace(): Promise<AddPlaceResult> {
+export async function addPlace(initialUri: string | null = null): Promise<AddPlaceResult> {
   const backup = useBackupStore.getState().backup;
   if (!backup) return "failed";
   const key = backup.encrypted ? await loadKey() : null;
   if (backup.encrypted && !key) return "failed";
-  const result = await saveBackup(backup, key);
+  const result = await saveBackup(backup, key, initialUri);
   if (result.status !== "saved") return result.status;
   if (!native().canWrite(result.uri)) return "not-kept";
   const store = useBackupStore.getState();
@@ -316,7 +328,9 @@ const NOT_BACKUP = "This file isn't an OfflineMate backup. Choose the file Offli
 
 export async function pickBackup(): Promise<PickResult> {
   try {
-    const uri = await native().chooseBackupFile();
+    // On a new phone the backup is usually in the cloud, so start on Google Drive when it's there.
+    const drive = availablePlaces().find((p) => p.choice === "drive");
+    const uri = await native().chooseBackupFile(drive?.initialUri ?? null);
     if (!uri) return { status: "cancelled" };
     let text: string;
     try {

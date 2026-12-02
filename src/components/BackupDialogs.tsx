@@ -5,6 +5,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import {
   addPlace,
   applySettings,
+  availablePlaces,
   changeBackup,
   currentSummary,
   makeKey,
@@ -18,6 +19,7 @@ import {
 } from "@/backup/backup-service";
 import { describeSummary, MIN_PASSWORD_LENGTH, type BackupContent, type BackupEnvelope } from "@/backup/backup-format";
 import { useBackupStore, type BackupPlace } from "@/stores/backup-store";
+import type { PlaceOption } from "@/backup/backup-places";
 import { useSettingsStore } from "@/stores/settings-store";
 import { DIALOG_MAX_WIDTH } from "@/utils/layout";
 
@@ -25,7 +27,7 @@ import { DIALOG_MAX_WIDTH } from "@/utils/layout";
 export const BACKUP_HELP = {
   setUp: {
     title: "Backup",
-    body: "OfflineMate saves a copy of your notes, memories and, if you choose, your chats as one file, in a place you pick: Google Drive, Downloads or another app. It never uploads anything itself; if you pick Google Drive, the Drive app does. Models aren't included, because you can download them again.\n\nOn the “Save as” screen, Downloads opens first. For Google Drive, tap ☰ at the top left and choose Drive.",
+    body: "OfflineMate saves a copy of your notes, memories and, if you choose, your chats as a file in the place you pick. Models aren't included; you can download them again.\n\nIf you pick Google Drive, Dropbox or OneDrive, that app uploads the file to its cloud, and does it again every time OfflineMate saves a new copy, including the weekly ones, without asking. Its own privacy policy applies. OfflineMate has no server and never receives your backup.",
   },
   chats: {
     title: "Chats",
@@ -33,7 +35,7 @@ export const BACKUP_HELP = {
   },
   weekly: {
     title: "Back up every week",
-    body: "When you open OfflineMate and a week has passed since the last backup, it saves a new copy to every place. With Google Drive, Drive keeps older versions for a while.",
+    body: "When you open OfflineMate and a week has passed since the last backup, it saves a new copy to every place. Copies in Google Drive, Dropbox or OneDrive are uploaded to that cloud automatically. Google Drive keeps older versions for a while.",
   },
   password: {
     title: "Password",
@@ -115,6 +117,30 @@ function Buttons({ cancel, primary, onPrimary, busy, disabled }: { cancel: () =>
   );
 }
 
+/** "Where to keep it?": the cloud apps on this phone, the phone itself, or anywhere else. */
+function PlacePicker({ onPick, onBack, busy }: { onPick: (option: PlaceOption) => void; onBack: () => void; busy: boolean }) {
+  const [options] = useState(availablePlaces);
+  return (
+    <>
+      <Text style={styles.title}>Where to keep it?</Text>
+      {options.map((o) => (
+        <Pressable key={o.choice} style={styles.placeChoice} onPress={() => onPick(o)} disabled={busy} accessibilityRole="button">
+          <Ionicons name={o.icon} size={22} color="#93c5fd" />
+          <View style={styles.placeText}>
+            <Text style={styles.choiceLabel}>{o.label}</Text>
+            {o.hint ? <Text style={styles.hint}>{o.hint}</Text> : null}
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#6b7280" />
+        </Pressable>
+      ))}
+      {busy ? <ActivityIndicator color="#93c5fd" /> : null}
+      <Pressable style={[styles.secondary, styles.wide]} onPress={onBack} disabled={busy} accessibilityRole="button">
+        <Text style={styles.secondaryText}>Back</Text>
+      </Pressable>
+    </>
+  );
+}
+
 const placeTitle = (place: BackupPlace) => [placeName(place), place.name].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ");
 
 /**
@@ -132,6 +158,7 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
   const [again, setAgain] = useState("");
   const [weekly, setWeekly] = useState(current?.weekly ?? true);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState<null | "setup" | "add">(null);
 
   // When changing settings, an empty password keeps the current one.
   const keepPassword = changing && !!current?.encrypted && usePassword && password === "" && again === "";
@@ -148,12 +175,13 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
   const newKey = async () => (usePassword && !keepPassword ? makeKey(password) : null);
   const keyChoice = async () => (keepPassword ? undefined : await newKey());
 
-  const setUp = async () => {
+  const setUp = async (place: PlaceOption) => {
     setBusy(true);
     try {
       const key = await newKey();
-      const result = await saveBackup(options, key);
+      const result = await saveBackup(options, key, place.initialUri);
       if (result.status === "cancelled") return;
+      setPicking(null);
       if (result.status === "failed") {
         Alert.alert("Not backed up", result.message);
         return;
@@ -177,14 +205,15 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const add = async () => {
+  const add = async (place: PlaceOption) => {
     setBusy(true);
     try {
       // The new place gets a copy with the settings shown here, so save them first.
       await applySettings(options, await keyChoice());
       setPassword("");
       setAgain("");
-      const result = await addPlace();
+      const result = await addPlace(place.initialUri);
+      if (result !== "cancelled") setPicking(null);
       if (result === "failed") Alert.alert("Not added", "The backup couldn't be saved there. Try another place.");
       if (result === "not-kept") Alert.alert("Not added", "That app won't let OfflineMate update the file. Choose Google Drive or Downloads.");
     } finally {
@@ -212,6 +241,14 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
     ]);
 
   const places = current?.places ?? [];
+
+  if (picking) {
+    return (
+      <Dialog onClose={() => !busy && setPicking(null)}>
+        <PlacePicker busy={busy} onBack={() => setPicking(null)} onPick={(o) => void (picking === "setup" ? setUp(o) : add(o))} />
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog onClose={() => !busy && onClose()}>
@@ -266,7 +303,7 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
               ) : null}
             </View>
           ))}
-          <Pressable onPress={() => void add()} disabled={busy || passwordProblem !== null} accessibilityRole="button" style={styles.linkButton}>
+          <Pressable onPress={() => setPicking("add")} disabled={busy || passwordProblem !== null} accessibilityRole="button" style={styles.linkButton}>
             <Text style={styles.linkText}>+ Add place</Text>
           </Pressable>
         </View>
@@ -275,7 +312,7 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
       <Buttons
         cancel={() => onClose()}
         primary={changing ? "Save" : "Choose where to save"}
-        onPrimary={() => void (changing ? save() : setUp())}
+        onPrimary={() => (changing ? void save() : setPicking("setup"))}
         busy={busy}
         disabled={passwordProblem !== null}
       />
@@ -450,4 +487,16 @@ const styles = StyleSheet.create({
   linkButton: { paddingVertical: 10, minHeight: 44, justifyContent: "center" },
   linkText: { color: "#93c5fd", fontWeight: "700" },
   center: { alignSelf: "center" },
+  choiceLabel: { color: "#e5e7eb", fontSize: 15, fontWeight: "600" },
+  placeChoice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#1f2937",
+    backgroundColor: "#111827",
+  },
 });

@@ -61,6 +61,7 @@ vi.mock("@/native/backup-files", () => ({
       return files.next;
     },
     chooseBackupFile: async () => files.next,
+    documentProviderPackages: () => [],
     writeText: async (uri: string, text: string) => {
       if (!files.writable.has(uri)) throw new Error("no permission");
       files.store.set(uri, text);

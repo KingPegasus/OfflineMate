@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Base64
 import expo.modules.kotlin.Promise
@@ -40,20 +42,34 @@ class BackupFilesModule : Module() {
     Name("OfflineMateBackupFiles")
 
     /** Opens "Save as". Resolves with the new file's content:// address, or null if cancelled. */
-    AsyncFunction("chooseSaveLocation") { suggestedName: String, mimeType: String, promise: Promise ->
+    AsyncFunction("chooseSaveLocation") { suggestedName: String, mimeType: String, initialUri: String?, promise: Promise ->
       val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
         .addCategory(Intent.CATEGORY_OPENABLE)
         .setType(mimeType)
         .putExtra(Intent.EXTRA_TITLE, suggestedName)
+      // Where the screen opens. Android accepts a provider's root (such as Google Drive's); if it doesn't know it,
+      // the screen opens where it usually does.
+      if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(initialUri))
+      }
       start(intent, REQUEST_SAVE, promise)
     }
 
+    /** Packages of the apps that offer files to "Save as" (Google Drive, Dropbox, OneDrive…). */
+    Function("documentProviderPackages") {
+      val intent = Intent(DocumentsContract.PROVIDER_INTERFACE)
+      context.packageManager.queryIntentContentProviders(intent, 0).map { it.providerInfo.packageName }.distinct()
+    }
+
     /** Opens "Open". Resolves with the chosen file's content:// address, or null if cancelled. */
-    AsyncFunction("chooseBackupFile") { promise: Promise ->
+    AsyncFunction("chooseBackupFile") { initialUri: String?, promise: Promise ->
       // Any type: Google Drive and other apps often label a backup as application/octet-stream.
       val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         .addCategory(Intent.CATEGORY_OPENABLE)
         .setType("*/*")
+      if (initialUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(initialUri))
+      }
       start(intent, REQUEST_OPEN, promise)
     }
 
