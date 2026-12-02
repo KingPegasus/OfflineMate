@@ -1,0 +1,103 @@
+# Release tests
+
+Hand tests to run on the **exact release build** before every production release. They cover the edge cases that broke, or nearly broke, during development. Unit tests (`npm run test`) cover the logic; these check that the real app, the real calendar and the real alarms agree.
+
+This list adds to the release checks in [PLATFORM_ISSUES.md](./PLATFORM_ISSUES.md#before-each-release). The keyboard and reply checks are in [Keyboard and Chat replies](./PLATFORM_ISSUES.md#keyboard-and-chat-replies) and aren't repeated here.
+
+## How to use it
+
+- **Devices:** run every section on the Pixel phone emulator and a **real phone**. Also run the sections marked *(tablet)* on the tablet emulator (Light model), and the ones marked *(iOS)* on the iPhone and iPad simulators. Note anything you couldn't run.
+- **Start clean:** delete old test reminders, notes and calendar events first, or you'll mistake old copies for new duplicates. Copies from earlier test runs (and from video recordings) caused false alarms in 0.15.0.
+- **Type only when the keyboard is open and the message box is empty**, and check the text before sending. A test script once set a real reminder by typing into the wrong place.
+- **Check what really happened, not just the reply.** A reply can say "Moved" while the calendar shows something else. Each test says where to look.
+- **Record results** in the version's PR or CHANGELOG notes: device, build, pass/fail, and anything odd.
+
+### Where to check
+
+| What | Android | iOS simulator |
+|---|---|---|
+| Reminders (alarms) | `adb shell dumpsys alarm \| grep -A3 com.offlinemate` and the list in Chat ("What reminders do I have?") | The list in Chat |
+| Calendar events | `adb shell content query --uri content://com.android.calendar/events --projection _id:title:dtstart:dtend:deleted`, and the Google Calendar app | `~/Library/Developer/CoreSimulator/Devices/<UDID>/data/Library/Calendar/Calendar.sqlitedb`: `SELECT summary, datetime(start_date + 978307200, 'unixepoch', 'localtime') FROM CalendarItem;` |
+| What the app did | `adb logcat \| grep OfflineMate` (look for `Tool reply (deterministic)`, `Tool execute:`, `notes reply`) | Xcode console or `xcrun simctl spawn <UDID> log stream` |
+
+## Reminders *(tablet, iOS)*
+
+| # | Say | Expect | Check |
+|---|---|---|---|
+| R1 | "Remind me in 2 minutes to stretch" | "Reminder set to go off in 2 minutes: stretch." The notification arrives on time, also with the app closed | Alarm list; wait for it |
+| R2 | "Remind me on Friday at 10 am to call mum" | Friday, 10:00 AM, text "call mum" (not the whole sentence) | Alarm list |
+| R3 | "Set a reminder for tomorrow at 9:30: water the plants" (colon form) | Text is "water the plants"; the time's colon isn't taken as the split | Reminder list |
+| R4 | After R2: "I said 11 am" | The same reminder moves to 11 AM; there's still only one | Alarm list: one entry |
+| R5 | After R4: "I said 11 am" again (same time) | "That reminder is already set…"; the reminder is **not** cancelled | Alarm list: still there |
+| R6 | After R2: "make it Sunday" | Moves to Sunday, keeps 11 AM | Reminder list |
+| R7 | Send R2 again exactly | "That reminder is already set." No second copy | Reminder list |
+| R8 | "Remind me to cancel the gym membership on Monday" | Sets a reminder; the word "cancel" mustn't delete anything | Reminder list |
+| R9 | "What reminders do I have?" | Numbered list, soonest first, with "To delete it, say 'delete reminder 1'" | Matches the alarm list |
+| R10 | List, wait for R1 to go off, then "Delete reminder 2" | Deletes the 2nd reminder **from the list shown**; if it's gone, "Reminder 2 isn't set any more." | Alarm list |
+| R11 | "Delete the reminder about the plants" / "…on Friday" / "…in December" | Deletes the matching one; asks "Which one?" if several match | Alarm list |
+| R12 | Set "first aid kit" and "2nd hand books" reminders, then "delete the first aid reminder" | Deletes "first aid kit", not reminder 1 | Alarm list |
+| R13 | "Delete one of my reminders" | Asks which one; deletes nothing | Alarm list unchanged |
+| R14 | With 3+ reminders matching a topic: "delete those reminders" / "Delete all these reminders" | A Cancel/Delete dialog. **Cancel** keeps them all; **Delete** removes only the matched ones | Alarm list |
+| R15 | Two identical copies of one reminder (from an old version): delete it | Both copies go without asking | Alarm list |
+| R16 | Model says it deleted or changed a reminder when it didn't | The app replaces the claim with "No reminder was deleted/changed" | Logcat |
+| R17 | A reminder that takes over 15 s (slow phone or Smartest model) | "This is taking too long…" says it **may still have been set** and to check the list before asking again | Reminder list: no duplicate after retrying |
+
+## Calendar *(tablet, iOS)*
+
+| # | Say | Expect | Check |
+|---|---|---|---|
+| C1 | "Add team lunch on Tuesday at 1 pm to my calendar" | `Added "Team lunch" on Tue, …, 1:00 PM – 2:00 PM.` | Event in the provider / sqlite |
+| C2 | Send C1 again | `"Team lunch" is already in your calendar …, so it wasn't added again.` | Still one event |
+| C3 | Add an event lasting over a day, then add it again | Still found as a duplicate (Android only returns events that **end** inside the search range) | One event |
+| C4 | After C1: "make it 2 pm" | `Moved "Team lunch" to Tue, …, 2:00 PM – 3:00 PM.` (no "to on Tue") | **Title still "Team lunch"**, new start/end, length kept, still one event. On iOS check the sqlite `summary` isn't empty (fixed in 0.15.0) |
+| C5 | "move it to Wednesday" | Moves to Wednesday at the same time | Provider / sqlite; Google Calendar shows it there |
+| C6 | "I said 2 pm" when it's already at 2 pm | `"Team lunch" is already at that time: …` | Nothing changed |
+| C7 | "I said 1 am today" (time already over) | "That time is already over…" | Nothing changed |
+| C8 | Delete the event in the Calendar app, then "make it 4 pm" | "I couldn't move …"; a later correction doesn't try again | No new event |
+| C9 | "What's on my calendar on Wednesday?" | Lists the moved event | |
+| C10 | Real phone with a synced Google account | The moved time also shows in Google Calendar on the web | |
+
+## Photos and codes
+
+| # | Do | Expect | Check |
+|---|---|---|---|
+| P1 | Photo button → take a photo | Opens the camera app; no camera permission asked; the photo is attached | |
+| P2 | Take a photo, and while the camera app is open, kill the app (`adb shell am kill com.offlinemate`, then finish taking the photo) | Back in Chat, the photo is attached anyway | |
+| P3 | Photo of a Wi-Fi QR code (no question) | Network name and password shown straight away (under 1 s), without the model | Logcat |
+| P4 | QR codes for a web address and a payment, and a barcode | Each read correctly; links shown as links | |
+| P5 | Photo with no code | The vision model describes it; no "no code found" message | |
+| P6 | Photo of food: "What is the calorie count?" | Goes to the model, not the code reader | |
+| P7 | *(tablet, Light model)* Photo button | "This model can't see images" | |
+| P8 | *(iOS, real iPhone)* QR photo | Read correctly (not yet checked on a real iPhone) | |
+
+## Message box *(tablet, iOS)*
+
+| # | Do | Expect |
+|---|---|---|
+| M1 | Empty message box | Mic button on the right |
+| M2 | Type a letter | Mic becomes Send; the bar's height doesn't change |
+| M3 | Delete the text / attach a photo | Back to mic / Send shows |
+| M4 | Hold the mic | Voice input starts; releasing stops it |
+
+## Everyday chat *(tablet, iOS)*
+
+A quick pass to catch anything broken elsewhere.
+
+| # | Say | Expect |
+|---|---|---|
+| E1 | "What time is it?" | The phone's time and time zone |
+| E2 | "What time is it in Tokyo?" | Tokyo's time, without the internet |
+| E3 | "Add a note to pick up bread", then "What notes do I have about bread?" | One note saved per request; the search finds it |
+| E4 | "Remember that my locker code is 4471", then "What is my locker code?" | 4471 |
+| E5 | "What is the capital of Canada?" | Ottawa |
+| E6 | "What is the weather in London tomorrow?" | A forecast with °C and °F |
+| E7 | "Search the web for the population of Iceland" | An answer from results, with page buttons |
+| E8 | "Tell me a joke" | A joke, no repeated text |
+| E9 | Check Android's crash log (`adb logcat -b crash`) after the run | Empty |
+
+## Results from 0.15.0 (2026-12-03)
+
+- **Pixel phone emulator:** all sections passed, including P2 and P3 (187 ms).
+- **Tablet emulator (Light):** all passed; two-pane layout fine; P7 passed.
+- **iPhone 18 Pro and iPad Pro 11 simulators:** reminders, C1, C4, everyday chat and the message box passed. C4 found an empty event title on iOS, fixed in 0.15.0.
+- **Not yet run:** a real phone, C10, P8.

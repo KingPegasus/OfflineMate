@@ -15,6 +15,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | Check | Why |
 |---|---|
 | **Real phone, before starting the production build:** open the keyboard in Chat and check the replies, with the steps below | [Keyboard and Chat replies](#keyboard-and-chat-replies) |
+| **Release tests:** run the reminder, calendar, photo, message box and everyday chat tests on the exact build, on emulators, iOS simulators and a real phone | [RELEASE_TESTS.md](./RELEASE_TESTS.md) |
 | **Play listing:** before starting the production build, check that the images (phone, tablet and foldable), promo video and text match the final app and [Google's current image rules](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en), and give the user what to upload. Checked 2026-11-30: foldables need 1:1, 4:3 and 10:16 images, and tablet images must be 16:9 or 9:16 without extra text | "Play Listing Rule" in [AGENTS.md](../AGENTS.md) |
 | **Foreground service:** complete or check the declaration before sending the release for review | [Steps and answers](#how-to-complete-the-foreground-service-declaration) |
 | **Exact alarms:** after uploading, see whether App content asks for a declaration | [Exact alarms](#exact-alarms-schedule_exact_alarm) |

@@ -7,6 +7,7 @@ technical decisions.
 
 - **`CRASHES.md`**: every known crash and ANR, with its cause, fix and status
 - **`PLATFORM_ISSUES.md`**: Android, iOS, Google Play, Expo and library limits, with links and checks before each release
+- **`RELEASE_TESTS.md`**: hand tests (reminders, calendar, photos, chat) to run on the exact build before each release
 
 ## Architecture
 
