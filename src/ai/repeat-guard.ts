@@ -107,3 +107,20 @@ export function withoutHistory(prompt: ChatMessage[]): ChatMessage[] {
   const lastUserIndex = prompt.map((m) => m.role).lastIndexOf("user");
   return prompt.filter((m, i) => m.role === "system" || i === lastUserIndex);
 }
+
+/**
+ * Words in a photo question that point at earlier messages. Not "this" or "it": those mean the new photo.
+ * "Is this the same as the earlier one?", "Compare it with the last photo", "And this one?"
+ */
+const PHOTO_REFERS_BACK =
+  /^\s*(?:and|but|or|so|then|what about|how about)\b|\b(?:previous|previously|earlier|before|last|other|others|first|second|both|compare|compared|same|again|instead|also|too|chat|conversation|told|said|reply|replies|answer|answers|above)\b/i;
+
+/**
+ * A question sent with a new photo is asked without the chat history, unless it refers back. With it, Light
+ * (LFM 2.5 VL 450M) began its answer about a photo with no code by copying the app's reply about the QR code in
+ * the photo before ("This QR code says: …"; testing 0.15.0). The new photo and what its codes say are kept: the
+ * photo is on the latest message and the codes are in the system prompt.
+ */
+export function photoQuestionPrompt(question: string, prompt: ChatMessage[]): ChatMessage[] {
+  return PHOTO_REFERS_BACK.test(question) ? prompt : withoutHistory(prompt);
+}

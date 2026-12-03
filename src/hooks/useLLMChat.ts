@@ -16,6 +16,7 @@ import type { DecodedCode } from "@/native/code-reader";
 import { asksAboutCode, codesForModel, codesReply, readPhotoCodes } from "@/utils/photo-codes";
 import {
   noteQuestionStandsAlone,
+  photoQuestionPrompt,
   refersBack,
   repeatsEarlierReply,
   withoutHistory,
@@ -1158,8 +1159,11 @@ export function useLLMChat() {
                 photoCodes: photoCodes.length ? codesForModel(photoCodes) : undefined,
               });
         // Otherwise the answer can copy the wording of earlier replies.
-        const promptMessages =
-          intent === "context" && noteQuestionStandsAlone(cleaned) ? withoutHistory(fullPrompt) : fullPrompt;
+        const promptMessages = imageUri
+          ? photoQuestionPrompt(cleaned, fullPrompt)
+          : intent === "context" && noteQuestionStandsAlone(cleaned)
+            ? withoutHistory(fullPrompt)
+            : fullPrompt;
 
         console.log("[OfflineMate] LLM generate start:", "intent=", intent, "promptMessages=", promptMessages.length);
 
