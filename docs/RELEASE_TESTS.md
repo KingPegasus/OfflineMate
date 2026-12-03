@@ -41,6 +41,11 @@ This list adds to the release checks in [PLATFORM_ISSUES.md](./PLATFORM_ISSUES.m
 | R15 | Two identical copies of one reminder (from an old version): delete it | Both copies go without asking | Alarm list |
 | R16 | Model says it deleted or changed a reminder when it didn't | The app replaces the claim with "No reminder was deleted/changed" | Logcat |
 | R17 | A reminder that takes over 15 s (slow phone or Smartest model) | "This is taking too long…" says it **may still have been set** and to check the list before asking again | Reminder list: no duplicate after retrying |
+| R18 | "Remind me to check https://example.com/menu tomorrow at 9 am" / "Remind me to reply re: the invoice on Friday" | The text keeps the whole web address / "reply re: the invoice" | Reminder list |
+| R19 | On a Saturday after 9 AM: "Remind me tomorrow at 9 am to water the plants", then "make it Saturday" | Moves to **next** Saturday at 9:00 AM; not "That time is already over" | Reminder list |
+| R20 | Set a reminder in chat A, open chat B, say "I said 11 am" | Chat B doesn't move chat A's reminder (the model answers instead) | Alarm list: still the old time |
+| R21 | With several reminders, a few messages after setting one: "Delete the reminder" | Asks "Which one?"; deletes nothing. Straight after "Reminder set …", "cancel that reminder" deletes that one | Alarm list |
+| R22 | List reminders while one is due but hasn't gone off (phone asleep, or Android late) | That line says "Due at … (late)", not "In 1 second". Deleting one due in 20 minutes says "due in 20 minutes" | Reminder list |
 
 ## Calendar *(tablet, iOS)*
 
@@ -56,6 +61,8 @@ This list adds to the release checks in [PLATFORM_ISSUES.md](./PLATFORM_ISSUES.m
 | C8 | Delete the event in the Calendar app, then "make it 4 pm" | "I couldn't move …"; a later correction doesn't try again | No new event |
 | C9 | "What's on my calendar on Wednesday?" | Lists the moved event | |
 | C10 | Real phone with a synced Google account | The moved time also shows in Google Calendar on the web | |
+| C11 | Add an event, give it a 30-minute alert in the Calendar app, then "make it 4 pm" | Moved, and **the alert is still there** (Android used to delete it) | Calendar app: the event's notifications |
+| C12 | Add a weekly event in the Calendar app, then ask to add it on the same day and time, then "make it 4 pm" | "Already in your calendar"; the correction doesn't move the series | Calendar app: every week still at the old time |
 
 ## Photos and codes
 

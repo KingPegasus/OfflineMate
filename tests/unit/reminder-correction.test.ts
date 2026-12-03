@@ -15,6 +15,7 @@ import {
   listReminders,
   setReminderTool,
 } from "@/tools/reminders-tool";
+import { setToolConversation } from "@/tools/tool-context";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, Alert: { alert: vi.fn() } }));
 vi.mock("expo-notifications", () => ({
@@ -57,6 +58,11 @@ describe("a reminder with the day and the time apart", () => {
     expect(resolveReminderText(undefined, "Set a reminder for Saturday 10 am: cancel the dentist")).toBe("cancel the dentist");
     expect(resolveReminderText(undefined, "remind me at 10:30 to call Sam")).toBe("call Sam");
   });
+
+  it("doesn't cut the text at a colon in a web address or after 'to'", () => {
+    expect(resolveReminderText(undefined, "remind me to check https://example.com/menu tomorrow")).toContain("https://example.com/menu");
+    expect(resolveReminderText(undefined, "remind me to reply re: the invoice on Friday")).toContain("reply re: the invoice");
+  });
 });
 
 describe("correcting the reminder just set", () => {
@@ -78,6 +84,25 @@ describe("correcting the reminder just set", () => {
     expect(correctedDueDate("Sunday", saturdayNoon)).toEqual(new Date(2026, 11, 6, 12, 0, 0));
     expect(correctedDueDate("Sunday at 9 pm", saturdayNoon)).toEqual(new Date(2026, 11, 6, 21, 0, 0));
     expect(correctedDueDate("1 am", new Date(2026, 11, 3, 12, 0, 0))).toBeNull();
+  });
+
+  it("takes the same weekday as today to mean next week once that time is over", () => {
+    // Saturday 5 Dec, 10:00; the reminder was for 11:00 today. "Make it Saturday" means next Saturday, not "already over".
+    const saturday10am = new Date(2026, 11, 5, 10, 0, 0);
+    vi.setSystemTime(saturday10am);
+    expect(correctedDueDate("Saturday", new Date(2026, 11, 5, 9, 0, 0), saturday10am)).toEqual(new Date(2026, 11, 12, 9, 0, 0));
+    // Only a weekday on its own moves a week: a time alone that's over is still over.
+    expect(correctedDueDate("9 am", new Date(2026, 11, 5, 11, 0, 0), saturday10am)).toBeNull();
+  });
+
+  it("doesn't move a reminder set in another chat", async () => {
+    setToolConversation("chat-a");
+    await setReminderTool.execute({ query: "remind me on Saturday at 10 am to water the plants" });
+    setToolConversation(null);
+    vi.mocked(Notifications.cancelScheduledNotificationAsync).mockClear();
+    expect(await changeLastReminder("make it 11 am", "chat-b")).toBeNull();
+    expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    expect(await changeLastReminder("make it 11 am", "chat-a")).toMatch(/^Changed\./);
   });
 
   it("moves the reminder: cancels the old one and sets the new one", async () => {
@@ -148,6 +173,20 @@ describe("what reminders do I have?", () => {
     expect(list).not.toContain("download");
     await expect(listReminders(now)).resolves.toMatch(/^You have no reminders set\./);
   });
+
+  it("says a reminder that's due but hasn't gone off is late, and 'due in' for one coming up soon", async () => {
+    const reminder = (id: string, body: string, dueAt: number) =>
+      ({ identifier: id, content: { title: "OfflineMate Reminder", body, data: { dueAt } }, trigger: null }) as never;
+    vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([
+      reminder("late", "stretch", now.getTime() - 10 * 60000),
+      reminder("soon", "tea", now.getTime() + 20 * 60000),
+    ]);
+    const list = await listReminders(now);
+    expect(list).toMatch(/^1\. Due at 1:41.+ \(late\): stretch$/m);
+    expect(list).not.toContain("In 1 second");
+    expect(await deleteReminders("delete the tea reminder", async () => true, now)).toMatch(/^Deleted the reminder due in 20 minutes: tea\./);
+    vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValue([]);
+  });
 });
 
 describe("deleting reminders from Chat", () => {
@@ -216,8 +255,12 @@ describe("deleting reminders from Chat", () => {
   it("deletes the one just set for 'cancel that reminder', and asks which otherwise", async () => {
     vi.mocked(Notifications.scheduleNotificationAsync).mockResolvedValueOnce("milk");
     await setReminderTool.execute({ query: "remind me on Sunday at 6 pm to buy milk" });
-    expect(await deleteReminders("cancel that reminder", yes, now)).toMatch(/^Deleted the reminder for .+: buy milk\./);
-    expect(await deleteReminders("cancel that reminder", yes, now)).toMatch(/^Which one\? You have 5 reminders:\n1\. /);
+    // Not straight after "Reminder set …" (or in another chat): "the reminder" could be any of them.
+    expect(await deleteReminders("delete the reminder", yes, now)).toMatch(/^Which one\? /);
+    expect(await deleteReminders("cancel that reminder", yes, now, { afterReminderReply: true, conversationId: "other" })).toMatch(/^Which one\? /);
+    expect(cancelled()).toEqual([]);
+    expect(await deleteReminders("cancel that reminder", yes, now, { afterReminderReply: true })).toMatch(/^Deleted the reminder for .+: buy milk\./);
+    expect(await deleteReminders("cancel that reminder", yes, now, { afterReminderReply: true })).toMatch(/^Which one\? You have 5 reminders:\n1\. /);
     vi.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValueOnce([]);
     expect(await deleteReminders("delete reminder 1", yes, now)).toBe("You have no reminders to delete.");
   });

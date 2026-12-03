@@ -322,6 +322,15 @@ describe("the backup that's set up", () => {
     expect(JSON.parse(files.store.get("content://drive/backup")!).encryption).toBeNull();
   });
 
+  it("a settings change during a backup saves again with the new settings, not the running one's copy", async () => {
+    await setUp("content://drive/backup", "hunter22");
+    const running = backUpNow(); // started with the password on
+    const changed = changeBackup({ includeChats: false, includePhotos: false, weekly: false }, null);
+    expect((await running).failed).toEqual([]);
+    expect((await changed).failed).toEqual([]);
+    expect(JSON.parse(files.store.get("content://drive/backup")!).encryption).toBeNull();
+  });
+
   it("a missing password saves nothing, rather than an unencrypted copy", async () => {
     await setUp("content://drive/backup", "hunter22");
     const before = files.store.get("content://drive/backup");

@@ -65,10 +65,12 @@ import {
   asksToDeleteReminder,
   changeLastReminder,
   deleteReminders,
+  REMINDER_REPLY,
   listReminders,
 } from "@/tools/reminders-tool";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
 import { EVENT_REPLY, moveLastEvent } from "@/tools/calendar-tool";
+import { setToolConversation } from "@/tools/tool-context";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
 import { parseThinkTaggedContent, toThinkingLines } from "@/ai/think-parser";
 import { runAgenticSearchFlow } from "@/ai/agentic-search-flow";
@@ -516,6 +518,8 @@ export function useLLMChat() {
         pushMessage(createAssistantMessage("Stopped before the answer started.", null), requestConversationId);
         return;
       }
+      // Reminders and events set during this turn belong to this chat, so a correction in another chat can't move them.
+      setToolConversation(requestConversationId);
       // Read now, not when it was sent: the model or voice setting may have changed while this waited.
       const { selectedTier: tier, tierModelIds, voiceEnabled } = useSettingsStore.getState();
       /** The reply being written, so Stop also works before its first words or if the model is stuck. */
@@ -585,7 +589,15 @@ export function useLLMChat() {
         if (!imageUri && asksToDeleteReminder(cleaned)) {
           let reply: string;
           try {
-            reply = await deleteReminders(cleaned, confirmDeleteReminders);
+            // "Cancel that reminder" means the one just set only right after this chat's "Reminder set …".
+            const before = useChatStore
+              .getState()
+              .messages.filter((m) => m.conversationId === requestConversationId && m.id !== userMessage.id)
+              .at(-1);
+            reply = await deleteReminders(cleaned, confirmDeleteReminders, new Date(), {
+              conversationId: requestConversationId,
+              afterReminderReply: before?.role === "assistant" && REMINDER_REPLY.test(before.content),
+            });
           } catch (err) {
             console.warn("[OfflineMate] Deleting reminders failed:", err);
             reply = "I couldn't delete the reminder. Please try again.";
@@ -618,8 +630,8 @@ export function useLLMChat() {
             .getState()
             .messages.filter((m) => m.conversationId === requestConversationId && m.id !== userMessage.id);
           const previous = earlier[earlier.length - 1];
-          if (previous?.role === "assistant" && /^(?:Changed\. |It's already set for that time\. |That reminder is already set\. )?Reminder set\b/.test(previous.content)) {
-            const changed = await changeLastReminder(cleaned);
+          if (previous?.role === "assistant" && REMINDER_REPLY.test(previous.content)) {
+            const changed = await changeLastReminder(cleaned, requestConversationId);
             if (changed) {
               setStreamingResponse(changed);
               pushMessage(createAssistantMessage(changed, null), requestConversationId);
@@ -630,7 +642,7 @@ export function useLLMChat() {
           }
           // "Make it 4 pm" right after 'Added "Dentist appointment" …': move that event. Before, a second one was added.
           if (previous?.role === "assistant" && EVENT_REPLY.test(previous.content)) {
-            const moved = await moveLastEvent(cleaned);
+            const moved = await moveLastEvent(cleaned, new Date(), requestConversationId);
             if (moved) {
               setStreamingResponse(moved);
               pushMessage(createAssistantMessage(moved, null), requestConversationId);

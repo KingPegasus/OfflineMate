@@ -1,5 +1,6 @@
 import * as Calendar from "expo-calendar/legacy";
 import { createCalendarTool, describeExistingEvent, EVENT_REPLY, findSameEvent, moveLastEvent } from "@/tools/calendar-tool";
+import { setToolConversation } from "@/tools/tool-context";
 
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-calendar/legacy", () => ({
@@ -10,7 +11,7 @@ vi.mock("expo-calendar/legacy", () => ({
   getEventsAsync: vi.fn(async () => []),
   createEventAsync: vi.fn(async () => "new"),
   updateEventAsync: vi.fn(async () => "moved"),
-  getEventAsync: vi.fn(async () => ({ id: "dentist", title: "Dentist appointment", location: "Main St", notes: "Bring X-rays", allDay: false, availability: "busy" })),
+  getEventAsync: vi.fn(async () => ({ id: "dentist", title: "Dentist appointment", location: "Main St", notes: "Bring X-rays", allDay: false, availability: "busy", alarms: [{ relativeOffset: -30 }] })),
 }));
 
 // Thursday 3 Dec 2026, 09:00.
@@ -33,7 +34,7 @@ afterEach(() => vi.useRealTimers());
 describe("adding the same event again", () => {
   it("finds an event with the same title at the same time, ignoring case", async () => {
     vi.mocked(Calendar.getEventsAsync).mockResolvedValueOnce([event("Dentist Appointment", monday3pm)] as never);
-    expect(await findSameEvent(["cal"], "dentist appointment", monday3pm)).toEqual({ id: "old", end: new Date(2026, 11, 7, 16, 0) });
+    expect(await findSameEvent(["cal"], "dentist appointment", monday3pm)).toEqual({ id: "old", end: new Date(2026, 11, 7, 16, 0), recurring: false });
     // Android only returns events that end inside the range, so it has to reach past a long event's end.
     const [, from, until] = vi.mocked(Calendar.getEventsAsync).mock.calls.at(-1)!;
     expect(from.getTime()).toBeLessThanOrEqual(monday3pm.getTime() - 60000);
@@ -74,6 +75,8 @@ describe("correcting the event just added", () => {
       notes: "Bring X-rays",
       allDay: false,
       availability: "busy",
+      // Android's update deletes every alert not passed, so its 30-minute alert goes back too.
+      alarms: [{ relativeOffset: -30 }],
       startDate: new Date(2026, 11, 7, 16, 0),
       endDate: new Date(2026, 11, 7, 17, 0),
     });
@@ -95,5 +98,26 @@ describe("correcting the event just added", () => {
     expect(await moveLastEvent("make it 6 pm", now)).toMatch(/^I couldn't move "Dentist appointment"/);
     // Forgotten after that, so a later correction doesn't try again.
     expect(await moveLastEvent("make it 7 pm", now)).toBeNull();
+  });
+
+  it("doesn't move a repeating event found as a duplicate", async () => {
+    vi.mocked(Calendar.getEventsAsync).mockResolvedValueOnce([
+      { ...event("Dentist appointment", monday3pm), recurrenceRule: { frequency: "weekly" } },
+    ] as never);
+    const result = await createCalendarTool.execute({ query: "Add dentist appointment on Monday at 3 pm" });
+    expect(result.message).toMatch(/already in your calendar/);
+    vi.mocked(Calendar.updateEventAsync).mockClear();
+    // Moving it would move every week's copy.
+    expect(await moveLastEvent("make it 4 pm", now)).toBeNull();
+    expect(Calendar.updateEventAsync).not.toHaveBeenCalled();
+  });
+
+  it("only moves an event added in the same chat", async () => {
+    setToolConversation("chat-a");
+    vi.mocked(Calendar.createEventAsync).mockResolvedValueOnce("dentist");
+    await createCalendarTool.execute({ query: "Add dentist appointment on Monday at 3 pm" });
+    setToolConversation(null);
+    expect(await moveLastEvent("make it 4 pm", now, "chat-b")).toBeNull();
+    expect(await moveLastEvent("make it 4 pm", now, "chat-a")).toMatch(/^Moved "Dentist appointment"/);
   });
 });

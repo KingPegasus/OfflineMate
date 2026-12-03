@@ -22,6 +22,8 @@ export const BACKUP_MIME = "application/json";
 export const MAX_BACKUP_BYTES = 200 * 1024 * 1024;
 /** OWASP's 2023 advice for PBKDF2-HMAC-SHA256. About a second on a phone. */
 export const KDF_ITERATIONS = 600_000;
+/** The most a backup file may ask for: well above any we write, low enough that a wrong file fails in seconds. */
+export const MAX_KDF_ITERATIONS = 10_000_000;
 export const MIN_PASSWORD_LENGTH = 6;
 
 export interface BackupNote {
@@ -167,6 +169,8 @@ export function parseBackup(text: string): ParsedBackup {
     enc.kdf === "PBKDF2-HMAC-SHA256" &&
     typeof enc.iterations === "number" &&
     enc.iterations >= 1000 &&
+    // A damaged or crafted file mustn't make the phone hash for minutes before saying the password is wrong.
+    enc.iterations <= MAX_KDF_ITERATIONS &&
     isText(enc.salt) &&
     isText(enc.nonce) &&
     isText(json.data);

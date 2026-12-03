@@ -6,6 +6,7 @@ import { parseDateRange, parseEventStart, eventEndFromStart } from "@/tools/date
 import { findMeetingLink, type MeetingLink, type MeetingService } from "@/tools/meeting-link";
 import { permissionOffMessage } from "@/tools/permission-message";
 import { correctedDueDate, reminderCorrection } from "@/tools/reminder-parser";
+import { toolConversation } from "@/tools/tool-context";
 import type { MessageLink } from "@/types/assistant";
 import { waitingForUser } from "@/utils/user-wait";
 
@@ -55,7 +56,7 @@ export async function findSameEvent(
   calendarIds: string[],
   title: string,
   start: Date,
-): Promise<{ id: string; end: Date } | null> {
+): Promise<{ id: string; end: Date; recurring: boolean } | null> {
   const name = title.trim().toLowerCase();
   // On Android, expo-calendar only returns events that start and end inside the range, so it runs 2 days on: a
   // one-minute range missed every event, and the duplicate was added (`docs/PLATFORM_ISSUES.md`).
@@ -69,11 +70,15 @@ export async function findSameEvent(
       (e.title ?? "").trim().toLowerCase() === name &&
       Math.abs(new Date(e.startDate).getTime() - start.getTime()) < 60000,
   );
-  return same ? { id: same.id, end: new Date(same.endDate) } : null;
+  // One day of a repeating event: its id is the whole series, so it mustn't be moved by a correction.
+  return same ? { id: same.id, end: new Date(same.endDate), recurring: Boolean(same.recurrenceRule) } : null;
 }
 
-/** The event added (or found already there) last in this run of the app, so "make it 4 pm" can move it. */
-let lastEvent: { id: string; title: string; start: Date; end: Date } | null = null;
+/**
+ * The event added (or found already there) last in this run of the app, and the chat that asked for it, so
+ * "make it 4 pm" in that chat can move it.
+ */
+let lastEvent: { id: string; title: string; start: Date; end: Date; conversationId: string | null } | null = null;
 
 /** The start of the replies that name the event just added, which a time correction can move. */
 export const EVENT_REPLY = /^(?:Added "|Moved "|"[^"\n]+" is already (?:in your calendar|at that time))/;
@@ -81,12 +86,17 @@ export const EVENT_REPLY = /^(?:Added "|Moved "|"[^"\n]+" is already (?:in your 
 /**
  * Moves the event just added when the reply corrects its time: "make it 4 pm", "move it to Tuesday", "I said 3 pm".
  * A new time keeps the day and a new day keeps the time; it keeps its length. Null when the message isn't a
- * correction or no event was added in this run of the app. Before, the model added a second event.
+ * correction or no event was added in this chat in this run of the app. Before, the model added a second event.
  */
-export async function moveLastEvent(message: string, now: Date = new Date()): Promise<string | null> {
+export async function moveLastEvent(
+  message: string,
+  now: Date = new Date(),
+  conversationId: string | null = null,
+): Promise<string | null> {
   const when = reminderCorrection(message);
   const event = lastEvent;
-  if (!when || !event) return null;
+  // One added in another chat isn't the one this chat's reply named.
+  if (!when || !event || event.conversationId !== conversationId) return null;
   const start = correctedDueDate(when, event.start, now);
   if (!start) return `That time is already over, so "${event.title}" wasn't moved. Say a later time, like "Monday at 4 pm".`;
   const end = new Date(start.getTime() + (event.end.getTime() - event.start.getTime()));
@@ -96,11 +106,13 @@ export async function moveLastEvent(message: string, now: Date = new Date()): Pr
     return `"${event.title}" is already at that time: ${day}, ${timeOf(start)} – ${timeOf(end)}.`;
   }
   try {
-    // On iOS, expo-calendar's update also sets the title, location, notes and all-day from what's passed, so passing
-    // only the times left the event with no title. Pass its own details back (`docs/PLATFORM_ISSUES.md`).
+    // On iOS, expo-calendar's update also sets the title, location, notes, all-day and alerts from what's passed, so
+    // passing only the times left the event with no title. Android deletes the alerts unless they're passed. Pass its
+    // own details back (`docs/PLATFORM_ISSUES.md`).
     const current = await Calendar.getEventAsync(event.id);
     await Calendar.updateEventAsync(event.id, {
       title: current.title || event.title,
+      alarms: current.alarms ?? [],
       location: current.location ?? "",
       notes: current.notes ?? "",
       allDay: current.allDay ?? false,
@@ -399,7 +411,10 @@ export const createCalendarTool: Tool = {
       });
       if (existing) {
         console.log("[OfflineMate] Event already in the calendar, not added again");
-        lastEvent = { id: existing.id, title: title || "Event", start, end: existing.end };
+        // A repeating event is left alone: a correction would move the whole series.
+        lastEvent = existing.recurring
+          ? null
+          : { id: existing.id, title: title || "Event", start, end: existing.end, conversationId: toolConversation() };
         return { ok: true, message: describeExistingEvent(title || "Event", start, existing.end), payload: { eventId: existing.id } };
       }
       const id = await Calendar.createEventAsync(calendar.id, {
@@ -409,7 +424,7 @@ export const createCalendarTool: Tool = {
         ...(location && { location }),
         ...(notes && { notes }),
       });
-      lastEvent = { id, title: title || "Event", start, end };
+      lastEvent = { id, title: title || "Event", start, end, conversationId: toolConversation() };
       const msg = describeCreatedEvent(title || "Event", start, end);
       return { ok: true, message: msg, payload: { eventId: id } };
     } catch (e) {

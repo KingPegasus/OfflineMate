@@ -11,6 +11,7 @@ import {
   resolveReminderSeconds,
   resolveReminderText,
 } from "@/tools/reminder-parser";
+import { toolConversation } from "@/tools/tool-context";
 import { useSettingsStore } from "@/stores/settings-store";
 import { askForOnTimeReminders, remindersAreOnTime, REMINDER_CHANNEL_ID } from "@/utils/reminder-alarms";
 import { waitingForUser } from "@/utils/user-wait";
@@ -80,12 +81,28 @@ async function upcomingReminders(): Promise<ScheduledReminder[]> {
     .sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
 }
 
-/** "Tomorrow at 9:00 AM" to start a line; `midSentence` keeps it "tomorrow at 9:00 AM". */
+/**
+ * "Tomorrow at 9:00 AM" to start a line; `midSentence` keeps it "tomorrow at 9:00 AM". One that's due but hasn't gone
+ * off yet (Android can show reminders late) is "Due at 10:00 AM (late)", not "In 1 second".
+ */
 function describeDue(due: number | null, now: Date, midSentence = false): string {
   if (!due) return midSentence ? "a time not known" : "Time not known";
-  const when = describeReminderTime(Math.max(1, Math.round((due - now.getTime()) / 1000)), now);
+  const when =
+    due < now.getTime() - 60000
+      ? `due at ${new Date(due).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} (late)`
+      : describeReminderTime(Math.max(1, Math.round((due - now.getTime()) / 1000)), now);
   return midSentence ? when : `${when[0].toUpperCase()}${when.slice(1)}`;
 }
+
+/** After "the reminder": "for Sat, Dec 5 at 10:00 AM", "due in 20 minutes" (not "for in 20 minutes"), "due at…". */
+function forDue(due: number | null, now: Date): string {
+  const when = describeDue(due, now, true);
+  if (when.startsWith("due ")) return when;
+  return when.startsWith("in ") ? `due ${when}` : `for ${when}`;
+}
+
+/** The start of the app's replies that set or change a reminder, which a correction or "cancel that" can follow. */
+export const REMINDER_REPLY = /^(?:Changed\. |It's already set for that time\. |That reminder is already set\. )?Reminder set\b/;
 
 /** "1. Sat, Dec 5 at 10:00 AM: go to the bookshop", numbered so "delete reminder 1" can name it. */
 function numberedLines(reminders: ScheduledReminder[], now: Date, numbers?: number[]): string {
@@ -174,18 +191,22 @@ async function cancelAll(reminders: ScheduledReminder[]): Promise<void> {
  * Deletes the reminder a message names and says which. By its number in the list, by what it says, by its day or
  * time, "it" or "that" for the one just set, or all of them (after `confirmAll` says yes). When more than one
  * matches, nothing is deleted and the reply lists them by number.
+ *
+ * "Cancel that reminder" means the one just set only when `context` says this chat's previous reply set it
+ * (`afterReminderReply`) in this chat; otherwise it asks which, so "delete a reminder" never deletes one unasked.
  */
 export async function deleteReminders(
   message: string,
   confirmAll: (count: number) => Promise<boolean>,
   now: Date = new Date(),
+  context: { conversationId?: string | null; afterReminderReply?: boolean } = {},
 ): Promise<string> {
   const t = message.trim().toLowerCase();
   const reminders = await upcomingReminders();
   if (reminders.length === 0) return "You have no reminders to delete.";
   const deleted = (list: ScheduledReminder[]) =>
     list.length === 1
-      ? `Deleted the reminder for ${describeDue(list[0].due, now, true)}: ${list[0].text}`
+      ? `Deleted the reminder ${forDue(list[0].due, now)}: ${list[0].text}`
       : `Deleted ${list.length} reminders`;
   const remaining = (left: number) =>
     left === 0 ? " You have no reminders left." : left === 1 ? " You have 1 reminder left." : ` You have ${left} reminders left.`;
@@ -237,7 +258,12 @@ export async function deleteReminders(
 
   if (!narrowed && !all) {
     // "Cancel that reminder" / "delete it" just after setting one; or the only one there is.
-    const last = /\breminders\b/.test(t) ? null : lastReminder && reminders.find((r) => r.id === lastReminder?.id);
+    const justSet =
+      context.afterReminderReply === true &&
+      !/\breminders\b/.test(t) &&
+      lastReminder !== null &&
+      lastReminder.conversationId === (context.conversationId ?? null);
+    const last = justSet ? reminders.find((r) => r.id === lastReminder?.id) : undefined;
     if (last) matches = [last];
     else if (reminders.length === 1) matches = reminders;
     else return `Which one? ${youHave()}\nSay for example "delete reminder 1", or "delete all reminders".`;
@@ -256,7 +282,7 @@ export async function deleteReminders(
   if (matches.length > 1 && !sameOne && !(await confirmAll(matches.length))) return "Nothing was deleted.";
   await cancelAll(matches);
   const note = matches.length > 1 && sameOne ? ` (${matches.length} copies of the same reminder)` : "";
-  const reply = matches.length > 1 && sameOne ? `Deleted the reminder for ${describeDue(matches[0].due, now, true)}: ${matches[0].text}${note}` : deleted(matches);
+  const reply = matches.length > 1 && sameOne ? `Deleted the reminder ${forDue(matches[0].due, now)}: ${matches[0].text}${note}` : deleted(matches);
   console.log("[OfflineMate] Reminders deleted:", matches.length);
   return `${reply}.${remaining(reminders.length - matches.length)}`;
 }
@@ -276,8 +302,8 @@ async function sameReminder(text: string, due: number): Promise<ScheduledReminde
   }
 }
 
-/** The reminder set last in this run of the app, so "I said 10 am" can move it. */
-let lastReminder: { id: string; text: string; due: Date } | null = null;
+/** The reminder set last in this run of the app, and the chat it was set in, so "I said 10 am" there can move it. */
+let lastReminder: { id: string; text: string; due: Date; conversationId: string | null } | null = null;
 
 async function scheduleReminder(text: string, seconds: number): Promise<void> {
   const due = new Date(Date.now() + seconds * 1000);
@@ -297,7 +323,7 @@ async function scheduleReminder(text: string, seconds: number): Promise<void> {
           }
         : { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds },
   });
-  lastReminder = { id, text, due: remembered };
+  lastReminder = { id, text, due: remembered, conversationId: toolConversation() };
 }
 
 function confirmation(text: string, seconds: number): string {
@@ -313,10 +339,11 @@ function confirmation(text: string, seconds: number): string {
  * when the message isn't a correction or no reminder was set in this run of the app; then chat carries on as usual.
  * Before, the model answered these with "Reminder set for 10 am." and nothing changed.
  */
-export async function changeLastReminder(message: string): Promise<string | null> {
+export async function changeLastReminder(message: string, conversationId: string | null = null): Promise<string | null> {
   const when = reminderCorrection(message);
   const previous = lastReminder;
-  if (!when || !previous) return null;
+  // One set in another chat isn't "the reminder just set" here.
+  if (!when || !previous || previous.conversationId !== conversationId) return null;
   const due = correctedDueDate(when, previous.due);
   if (!due) return `That time is already over, so the reminder wasn't changed. Say a later time, like "Saturday at 10 am".`;
   const seconds = Math.max(1, Math.round((due.getTime() - Date.now()) / 1000));
@@ -378,7 +405,12 @@ export const setReminderTool: Tool = {
     // step twice) set it twice.
     const same = await sameReminder(text, Date.now() + remaining * 1000);
     if (same) {
-      lastReminder = { id: same.id, text: same.text, due: new Date(Math.round((same.due ?? 0) / 60000) * 60000) };
+      lastReminder = {
+        id: same.id,
+        text: same.text,
+        due: new Date(Math.round((same.due ?? 0) / 60000) * 60000),
+        conversationId: toolConversation(),
+      };
       console.log("[OfflineMate] Reminder already set, not set again:", text);
       return { ok: true, message: `That reminder is already set. ${confirmation(text, remaining)}` };
     }

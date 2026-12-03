@@ -175,9 +175,12 @@ export function resolveReminderText(explicitText?: string, queryText?: string): 
   if (!source) return "Reminder";
   // Anything between "remind me" (or "reminder", "set a reminder for Saturday") and the first "to" is timing
   // ("in 5 minutes", "tomorrow at 9 AM", "for Saturday").
-  // "Set a reminder for Saturday 10 am: cancel the dentist" puts what to do after a colon instead.
+  // "Set a reminder for Saturday 10 am: cancel the dentist" puts what to do after a colon instead. Only a colon before
+  // any "to" counts, and not a time's or a web address's: "Remind me to open https://…" and "…re: the invoice" keep
+  // the whole task.
   const match =
-    source.match(/\b(?:remind me|reminder)\b.*?(?<!\d):(?!\d)\s*(.+)$/i) ?? source.match(/\b(?:remind me|reminder)\b.*?\bto\s+(.+)$/i);
+    source.match(/\b(?:remind me|reminder)\b(?:(?!\bto\b).)*?(?<!\d):(?!\d|\/\/)\s*(.+)$/i) ??
+    source.match(/\b(?:remind me|reminder)\b.*?\bto\s+(.+)$/i);
   return stripTrailingWhen((match?.[1] ?? source).trim()) || "Reminder";
 }
 
@@ -258,5 +261,9 @@ export function correctedDueDate(when: string, previousDue: Date, now: Date = ne
   const due = dated ? dated.start.date() : new Date(previousDue);
   if (timed) due.setHours(timed.start.get("hour") ?? 0, timed.start.get("minute") ?? 0, 0, 0);
   else due.setHours(previousDue.getHours(), previousDue.getMinutes(), 0, 0);
+  // "Make it Saturday" said on a Saturday after that time means next Saturday, as in `dueDateWithTime`.
+  if (due.getTime() <= now.getTime() && dated?.start.isCertain("weekday") && !dated.start.isCertain("day")) {
+    due.setDate(due.getDate() + 7);
+  }
   return due.getTime() > now.getTime() ? due : null;
 }

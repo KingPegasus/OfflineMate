@@ -124,6 +124,8 @@ describe("files that aren't backups", () => {
     ["no content", JSON.stringify({ app: "OfflineMate", kind: "backup", format: 1, encryption: null }), "damaged"],
     ["half an encryption block", JSON.stringify({ app: "OfflineMate", kind: "backup", format: 1, encryption: { cipher: "AES-256-GCM" }, data: "x" }), "damaged"],
     ["too few rounds", JSON.stringify({ app: "OfflineMate", kind: "backup", format: 1, encryption: { cipher: "AES-256-GCM", kdf: "PBKDF2-HMAC-SHA256", iterations: 1, salt: "a", nonce: "b" }, data: "x" }), "damaged"],
+    // So many rounds the phone would hash for minutes before saying the password is wrong.
+    ["too many rounds", JSON.stringify({ app: "OfflineMate", kind: "backup", format: 1, encryption: { cipher: "AES-256-GCM", kdf: "PBKDF2-HMAC-SHA256", iterations: 2_000_000_000, salt: "a", nonce: "b" }, data: "x" }), "damaged"],
   ])("%s", (_name, text, reason) => {
     expect(parseBackup(text)).toEqual({ ok: false, reason });
   });

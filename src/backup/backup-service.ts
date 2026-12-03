@@ -238,7 +238,8 @@ export async function changeBackup(
   key: BackupKey | null | undefined,
 ): Promise<BackupRun> {
   if (!(await applySettings(options, key))) return { saved: [], failed: [], missingPassword: false };
-  return backUpNow();
+  // Fresh: a backup already running read the old password or settings, so its copy mustn't stand for this one.
+  return backUpNow({ fresh: true });
 }
 
 /** Stops backing up everywhere. The files stay where they are; the app forgets them and the saved key. */
@@ -274,9 +275,13 @@ function chatsLoaded(ms = 10_000): Promise<boolean> {
   });
 }
 
-/** Writes a new copy to every place. The result is returned, not kept: nothing watches the files afterwards. */
-export function backUpNow(): Promise<BackupRun> {
-  if (running) return running;
+/**
+ * Writes a new copy to every place. The result is returned, not kept: nothing watches the files afterwards. A second
+ * call while one runs gets that one's result, unless `fresh` (the settings just changed): then it waits for it to end
+ * and backs up again with the new settings.
+ */
+export function backUpNow(options: { fresh?: boolean } = {}): Promise<BackupRun> {
+  if (running) return options.fresh ? running.catch(() => undefined).then(() => backUpNow(options)) : running;
   const mine = (async (): Promise<BackupRun> => {
     const store = useBackupStore.getState();
     const backup = store.backup;
@@ -365,20 +370,18 @@ export function unlockBackup(envelope: BackupEnvelope, password: string | null) 
   );
 }
 
-function clearNotesAndMemories() {
-  const db = getDb();
-  db.withTransactionSync(() => {
-    db.runSync("DELETE FROM notes");
-    db.runSync("DELETE FROM conversation_memory");
-    db.runSync("DELETE FROM vectors WHERE source_type = 'note'");
-    if (isSqliteVecReady()) {
-      try {
-        db.runSync("DELETE FROM vectors_idx WHERE source_type = 'note'");
-      } catch {
-        // The fallback table above is what's used then.
-      }
+/** Run inside the restore's transaction, so a failed restore keeps the old notes and memories. */
+function deleteNotesAndMemories(db: ReturnType<typeof getDb>) {
+  db.runSync("DELETE FROM notes");
+  db.runSync("DELETE FROM conversation_memory");
+  db.runSync("DELETE FROM vectors WHERE source_type = 'note'");
+  if (isSqliteVecReady()) {
+    try {
+      db.runSync("DELETE FROM vectors_idx WHERE source_type = 'note'");
+    } catch {
+      // The fallback table above is what's used then.
     }
-  });
+  }
 }
 
 export interface RestoreResult {
@@ -394,23 +397,27 @@ export interface RestoreResult {
 export async function restoreBackup(content: BackupContent, mode: "add" | "replace"): Promise<RestoreResult> {
   const db = getDb();
   const chats = useChatStore.getState();
-  if (mode === "replace") {
-    clearNotesAndMemories();
-    // Wait for the old photos to go: a restored photo can have the same name, and deleting it late would lose it.
-    await chats.clearAllConversations();
-  }
-  const existing = {
-    noteIds: new Set(db.getAllSync<{ id: string }>("SELECT id FROM notes").map((r) => r.id)),
-    memoryIds: new Set(db.getAllSync<{ id: string }>("SELECT id FROM conversation_memory").map((r) => r.id)),
-    conversationIds: new Set(useChatStore.getState().conversations.map((c) => c.id)),
-  };
+  const replace = mode === "replace";
+  // "replace" deletes everything here first, so nothing here counts as already there.
+  const existing = replace
+    ? { noteIds: new Set<string>(), memoryIds: new Set<string>(), conversationIds: new Set<string>() }
+    : {
+        noteIds: new Set(db.getAllSync<{ id: string }>("SELECT id FROM notes").map((r) => r.id)),
+        memoryIds: new Set(db.getAllSync<{ id: string }>("SELECT id FROM conversation_memory").map((r) => r.id)),
+        conversationIds: new Set(useChatStore.getState().conversations.map((c) => c.id)),
+      };
   const plan = planRestore(content, mode, existing);
-  // Memories are kept once per text (see removeDuplicateMemories), so count only text that's new to this phone.
-  const norm = (t: string) => t.trim().toLowerCase();
-  const knownMemories = new Set(db.getAllSync<{ content: string }>("SELECT content FROM conversation_memory").map((r) => norm(r.content)));
+  // Memories are kept once per text (see removeDuplicateMemories), so count only text that's new to this phone. The
+  // same spaces and letters as SQLite's trim() and lower() there: only ASCII.
+  const norm = (t: string) => t.replace(/^ +| +$/g, "").replace(/[A-Z]/g, (c) => c.toLowerCase());
+  const knownMemories = replace
+    ? new Set<string>()
+    : new Set(db.getAllSync<{ content: string }>("SELECT content FROM conversation_memory").map((r) => norm(r.content)));
   const newMemories = new Set(plan.memories.map((m) => norm(m.content)).filter((t) => !knownMemories.has(t))).size;
 
+  // One transaction: if adding fails, "replace" hasn't deleted anything either.
   db.withTransactionSync(() => {
+    if (replace) deleteNotesAndMemories(db);
     for (const n of plan.notes) {
       db.runSync("INSERT OR IGNORE INTO notes (id, title, content, created_at) VALUES (?, ?, ?, ?)", [
         n.id,
@@ -435,6 +442,8 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
   }
   // Search finds notes by meaning; indexing runs in the background, like for a new note.
   for (const n of plan.notes) indexNoteForRetrieval(n.id, n.title, n.content);
+  // Wait for the old photos to go: a restored photo can have the same name, and deleting it late would lose it.
+  if (replace) await chats.clearAllConversations();
 
   const paths: Record<string, string> = {};
   for (const [name, data] of Object.entries(plan.images)) {

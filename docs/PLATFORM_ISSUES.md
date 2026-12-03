@@ -380,6 +380,8 @@ Checked 2026-12-03 in `node_modules/expo-calendar` (`EventRepository.kt`, `build
 
 - **`getEventsAsync` on Android only returns events that start and end inside the range** (`BEGIN >= start AND END <= end`). iOS returns events that overlap it. A one-minute search for the event just asked for found nothing, so the duplicate check added it again; `findSameEvent` now searches 2 days on ([expo-calendar](https://docs.expo.dev/versions/latest/sdk/calendar/)).
 - **`updateEventAsync` on iOS sets the title, location, notes, all-day and availability from what's passed**, so passing only new times left the event with no title (seen on the iOS 27.2 Simulator, 2026-12-03; `CalendarModule.swift`). Android keeps fields that aren't passed. `moveLastEvent` reads the event first and passes its details back.
+- **Alerts are wiped on both platforms unless they're passed** (checked in `node_modules/expo-calendar`, 2026-12-03). Android's `updateEvent` always deletes the event's reminders and adds back only the `alarms` passed; iOS sets alarms from what's passed, like the other fields. `moveLastEvent` passes the event's own `alarms` back, so "make it 4 pm" keeps its 30-minute alert. Not yet checked on a real phone.
+- **Android's `getEventsAsync` returns instances of repeating events with the series' id and its `recurrenceRule`.** Updating that id moves every week's copy, so a repeating event found as a duplicate isn't remembered for "make it 4 pm".
 - **Still affected:** reading a day's events misses one that runs past the end of the range (say, past midnight). Not fixed yet.
 - **Next check:** when expo-calendar is updated, see whether the Android search includes overlapping events.
 
