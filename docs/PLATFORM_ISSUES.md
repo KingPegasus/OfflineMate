@@ -20,7 +20,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | **Foreground service:** complete or check the declaration before sending the release for review | [Steps and answers](#how-to-complete-the-foreground-service-declaration) |
 | **Exact alarms:** after uploading, see whether App content asks for a declaration | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
-| **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-stays-at-58014) |
+| **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-was-pinned-to-58014-removed-in-0150) |
 | **Target SDK:** read the Contacts policy before moving to API 37 | [Contacts](#contacts-policy-from-api-37) |
 | **32-bit phones:** 0.14.0 includes 32-bit on purpose, so those phones can get its message. **0.15.0 is set to build 64-bit only** ([KingPegasus/OfflineMate#30](https://github.com/KingPegasus/OfflineMate/issues/30)). **Don't release it until 0.14.0 is available to everyone and people have had time to update.** Check which phone types (ABIs) the final app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
 | **Web search:** check that results still have descriptions and real web addresses | [DuckDuckGo's results page](#duckduckgos-results-page-can-change) |
@@ -261,15 +261,14 @@ If a field has a character limit, keep the first sentences.
 |---|---|---|
 | Not submitted yet | 0.14.0 | |
 
-## `expo-file-system` stays at 58.0.14
+## `expo-file-system` was pinned to 58.0.14 (removed in 0.15.0)
 
-**Status:** waiting for a fixed version.
+**Status:** fixed in the library; the pin is gone.
 
-- 58.0.15 closes the iOS app as soon as a model download starts (see [the crash log](./CRASHES.md#found-in-testing)). Opening the app or chatting doesn't show the problem.
-- The pin is in three places in `package.json`: the dependency, `overrides` (so `expo` doesn't install its own copy) and `expo.install.exclude`.
-- 58.0.14 doesn't have 58.0.15's other fixes, including the one that tells iOS when background downloads finish.
-- **Checked with 58.0.14 on 2026-12-02:** on the iPhone 18 Pro simulator (iOS 27.2), a 539 MB download continued in the background (7% to 59%). It finished with the app open again and didn't crash. It wasn't left in the background until it finished.
-- **Before removing the pin:** start a real model download on iOS, send the app to the background and let the download finish. Then remove the pin from all three places.
+- 58.0.15 closed the iOS app as soon as a model download started: it looked up a main-thread-only object from its download queue (`FileSystemLegacyModule.backgroundSession`; see [the crash log](./CRASHES.md#found-in-testing)). 0.14.0 pinned 58.0.14 in `package.json` (the dependency, `overrides` and `expo.install.exclude`).
+- 58.0.16 fixes it ([expo/expo#54441](https://github.com/expo/expo/pull/54441), which names the legacy `createDownloadResumable` path the app uses). 0.15.0 uses `~58.0.16`, so it also gets 58.0.15's fix that tells iOS when background downloads finish.
+- **Checked on 2026-12-03 with 58.0.16:** on the iPhone 18 Pro simulator (iOS 27.2, Release build), Light (LFM 2.5 VL 450M, 649 MB) started downloading, the app was sent to the Home screen at about 190 MB, and the model and its tokenizers finished there. The app kept running, no crash report was written, and the model answered when the app was opened again. On the Pixel emulator (Android 16), the same download finished and the model answered a photo question. Not checked on a real iPhone.
+- **If iOS downloads crash again:** look for `_dispatch_assert_queue_fail` in `FileSystemLegacyModule` or `NetworkTaskSessionManager`, and pin the last good version in all three places again.
 
 ## Expo version checks in CI
 

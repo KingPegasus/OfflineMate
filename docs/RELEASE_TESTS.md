@@ -140,3 +140,6 @@ A quick pass to catch anything broken elsewhere.
   - R20 again: chat B's "I said 5 pm" moved chat B's "buy bread" to 5 PM, and chat A's "post the letter" stayed at 10 AM.
   - Backups with a password: the six-photo chat (36.7 MB file) and the six- plus eleven-photo chats (64 MB, 34 photos) were saved in 5–10 seconds, with no `OutOfMemoryError`. Both failed before `largeHeap`. With the emulator's Java limit lowered to 96 MB, Back up now said "The backup is too big for the memory free now…" and the earlier file was left as it was.
   - A Replace restore that failed with "database or disk is full" said "Something went wrong, so nothing on this phone was changed…", and 30 notes and 4 memories were still there.
+- **Expo patch updates and `expo-file-system` 58.0.16 (release builds, 2026-12-03):**
+  - iPhone 18 Pro simulator: Light (LFM 2.5 VL 450M, 649 MB) downloaded with the app sent to the Home screen at about 190 MB; the model and tokenizers finished in the background, no crash report, and the model answered "Give me one tip for sleeping better."
+  - Pixel emulator: the app opened with no errors (OpenMP setting logged); a 2-minute reminder kept its alarm after a force stop and arrived; "What is the phone number of Sara?" found Sara Ahmed; Light downloaded (702 MB with voice typing) and described a photo; Back up now saved 64 MB with a password.

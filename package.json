@@ -39,8 +39,7 @@
   "overrides": {
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native-blob-util": "~0.25.3",
-    "expo-file-system": "$expo-file-system"
+    "react-native-blob-util": "~0.25.3"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -48,25 +47,25 @@
     "@tanstack/react-query": "^5.108.4",
     "buffer": "^6.0.3",
     "chrono-node": "^2.9.1",
-    "expo": "~58.1.0",
+    "expo": "~58.1.1",
     "expo-alarm": "^0.2.2",
     "expo-asset": "~58.0.21",
     "expo-build-properties": "~58.0.12",
     "expo-calendar": "~58.0.8",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
-    "expo-contacts": "~58.0.11",
+    "expo-contacts": "~58.0.12",
     "expo-dev-client": "~58.0.22",
     "expo-device": "~58.0.5",
-    "expo-file-system": "58.0.14",
+    "expo-file-system": "~58.0.16",
     "expo-font": "~58.0.12",
     "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
     "expo-keep-awake": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-network": "~58.0.6",
-    "expo-notifications": "~58.1.10",
-    "expo-router": "~58.0.33",
+    "expo-notifications": "~58.1.11",
+    "expo-router": "~58.0.34",
     "expo-screen-orientation": "~58.0.4",
     "expo-secure-store": "~58.0.3",
     "expo-speech": "~58.0.4",
@@ -109,12 +108,5 @@
   },
   "allowScripts": {
     "react-native-executorch@0.11.1": true
-  },
-  "expo": {
-    "install": {
-      "exclude": [
-        "expo-file-system"
-      ]
-    }
   }
 }
