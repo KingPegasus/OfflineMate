@@ -255,18 +255,22 @@ export interface BackupRun {
   failed: string[];
   /** The password's key is missing from this phone, so nothing was saved (rather than saving it unencrypted). */
   missingPassword: boolean;
-  /** The backup was too big for the memory free now (usually many chat photos), so nothing was saved. */
+  /** The backup was too big for the memory free now (usually many chat photos), so nothing more was saved. */
   tooBig?: boolean;
+  /** Saved chats were still loading, so nothing was saved (rather than replacing the files with no chats). */
+  chatsNotLoaded?: boolean;
 }
 
 /** Android's OutOfMemoryError, as it reaches JavaScript from a native call. */
 export function isOutOfMemory(e: unknown): boolean {
+  if ((e as { code?: string } | null)?.code === "TOO_BIG_FOR_MEMORY") return true;
   return /OutOfMemoryError|out of memory/i.test(e instanceof Error ? `${e.message} ${String((e as { cause?: unknown }).cause ?? "")}` : String(e));
 }
 
 /** What to tell the user when "Back up now" or saving settings didn't save everywhere. */
 export function backupProblem(run: BackupRun): string | null {
   if (run.missingPassword) return "Set the backup password again in Backup settings.";
+  if (run.chatsNotLoaded) return "Your chats were still loading. Try again in a moment.";
   if (run.tooBig) return "The backup is too big for the memory free now. Close other apps and try again, or turn off Photos in chats in Backup settings.";
   if (run.failed.length > 0) return "The file may have been moved or deleted. In Backup settings, remove that place and add it again.";
   return null;
@@ -304,7 +308,9 @@ export function backUpNow(options: { fresh?: boolean } = {}): Promise<BackupRun>
     if (!backup || !backupFiles) return run;
     const key = backup.encrypted ? await loadKey() : null;
     if (backup.encrypted && !key) return { ...run, failed: backup.places.map(placeName), missingPassword: true };
-    if (backup.includeChats && !(await chatsLoaded())) return { ...run, failed: backup.places.map(placeName) };
+    if (backup.includeChats && !(await chatsLoaded())) {
+      return { ...run, failed: backup.places.map(placeName), chatsNotLoaded: true };
+    }
     let text: string;
     try {
       text = (await backupText(backup, key)).text;
@@ -313,12 +319,18 @@ export function backUpNow(options: { fresh?: boolean } = {}): Promise<BackupRun>
       return { ...run, failed: backup.places.map(placeName), tooBig: isOutOfMemory(e) };
     }
     for (const place of backup.places) {
+      // Writing copies the whole text again; once that ran out of memory, the other places would too.
+      if (run.tooBig) {
+        run.failed.push(placeName(place));
+        continue;
+      }
       try {
         await backupFiles.writeText(place.uri, text);
         run.saved.push(placeName(place));
       } catch (e) {
         console.warn("[OfflineMate] Backup to one place failed:", e);
         run.failed.push(placeName(place));
+        if (isOutOfMemory(e)) run.tooBig = true;
       }
     }
     if (run.saved.length > 0) store.updateBackup({ lastBackupAt: Date.now() });
@@ -380,8 +392,12 @@ export async function pickBackup(): Promise<PickResult> {
 }
 
 export function unlockBackup(envelope: BackupEnvelope, password: string | null) {
-  return openBackup(envelope, password, envelope.encryption ? crypto() : null, (error) =>
-    Boolean(error && typeof error === "object" && (error as { code?: string }).code === WRONG_PASSWORD),
+  return openBackup(
+    envelope,
+    password,
+    envelope.encryption ? crypto() : null,
+    (error) => Boolean(error && typeof error === "object" && (error as { code?: string }).code === WRONG_PASSWORD),
+    isOutOfMemory,
   );
 }
 

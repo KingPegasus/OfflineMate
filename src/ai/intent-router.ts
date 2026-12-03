@@ -216,6 +216,10 @@ export function wantsContactLookupIntent(normalizedLower: string): boolean {
  * "Add dentist appointment tomorrow at 3pm", "Schedule lunch with Sara on Friday at 1pm": a verb that adds something,
  * an appointment/meeting/event word, and a day or time. The time cue keeps "how do I add an event listener" direct.
  */
+/** What "schedule …" or "book …" can name that isn't a calendar event. */
+const NOT_EVENTS =
+  "(?:reminders?|alarms?|taxis?|cabs?|ubers?|lyfts?|rides?|flights?|trains?|bus|buses|hotels?|rooms?|tables?|tickets?|cars?|seats?|day|days|week|weeks|month|time|life)\\b";
+
 export function wantsCalendarAddIntent(normalizedLower: string): boolean {
   // The add verb must start the request ("Add…", "Can you book…"), so "What should I make for dinner tonight?" stays direct.
   const lead = /^(?:(?:can|could|would) you\s+|please\s+)*/.source;
@@ -224,7 +228,9 @@ export function wantsCalendarAddIntent(normalizedLower: string): boolean {
   const adds = new RegExp(
     `${lead}(?:(add|create|schedule|book|put|set up|make)\\b[^.?!]{0,50}\\b(appointment|meeting|event|lunch|dinner|interview)s?\\b` +
       `|(add|put|create|schedule|book)\\b[^.?!]{0,60}\\b(to|in|on|into) (my|the) (calendar|diary)\\b` +
-      `|(schedule|book)\\s+(?!(?:a |an |the )?(?:reminder|alarm)s?\\b)[a-z])`,
+      // Not planning, or booking things that aren't events: "Schedule my day tomorrow" added an event called "Day",
+      // and "Book a taxi at 6 am" one called "Taxi".
+      `|(schedule|book)\\s+(?!(?:me|my|us|our|your)\\b)(?!(?:a |an |the |some )?${NOT_EVENTS})[a-z])`,
   );
   const when =
     /\b(today|tomorrow|tonight|this (morning|afternoon|evening)|next (week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|at \d|\d{1,2}(:\d{2})?\s?(am|pm)|\d{1,2}:\d{2})\b/;

@@ -48,6 +48,30 @@ describe("adding a calendar event in everyday words", () => {
     }
   });
 
+  // Found reviewing 0.15.0: "schedule" or "book" with anything after it added an event ("Day", "Taxi").
+  it.each([
+    "Can you schedule my day tomorrow?",
+    "Schedule my week next Monday",
+    "Book a taxi at 6 am",
+    "Book me a cab tomorrow at 7",
+    "Book a table for two at 8 pm",
+    "Book a flight to London next Monday",
+    "Schedule some time to rest tomorrow",
+  ])("%s isn't a calendar event", (text) => {
+    expect(wantsCalendarAddIntent(text.toLowerCase())).toBe(false);
+  });
+
+  it("still adds events that say what they are", () => {
+    for (const text of [
+      "book me a doctor's appointment tomorrow at 10 am",
+      "book a meeting room for the team meeting tomorrow at 10",
+      "schedule a call with the bank on friday at 10 am",
+      "schedule my dentist appointment on monday at 3 pm",
+    ]) {
+      expect(wantsCalendarAddIntent(text)).toBe(true);
+    }
+  });
+
   it("needs a day or time, so coding and how-to questions stay direct", () => {
     expect(wantsCalendarAddIntent("how do i add an event listener in javascript")).toBe(false);
     // The add verb has to start the request.

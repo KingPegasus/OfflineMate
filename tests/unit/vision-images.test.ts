@@ -161,6 +161,18 @@ describe("chat images", () => {
     expect(FileSystem.deleteAsync).toHaveBeenCalledTimes(1);
     expect(FileSystem.deleteAsync).toHaveBeenCalledWith("file:///docs/chat-images/unsent.jpg", { idempotent: true });
   });
+
+  it("keeps photos saved in the last few minutes, which can still be waiting to be sent", async () => {
+    // Found reviewing 0.15.0: a camera photo recovered as Chat opened was saved while this ran, then deleted.
+    const now = 1_800_000_000_000;
+    const old = `img-${now - 11 * 60_000}-abc123.jpg`;
+    const recovered = `img-${now + 500}-def456.jpg`;
+    const recent = `img-${now - 60_000}-ghi789.jpg`;
+    vi.mocked(FileSystem.readDirectoryAsync).mockResolvedValueOnce([old, recovered, recent]);
+    expect(await pruneUnreferencedChatImages([], now)).toBe(1);
+    expect(FileSystem.deleteAsync).toHaveBeenCalledTimes(1);
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith(`file:///docs/chat-images/${old}`, { idempotent: true });
+  });
 });
 
 // Photo questions get longer for the first words (4 minutes instead of 3): reading the image comes first.

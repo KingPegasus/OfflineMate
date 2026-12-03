@@ -36,7 +36,11 @@ export function repeatsEarlierReply(reply: string, prompt: ChatMessage[]): boole
   const asked = normalize(lastUser?.content ?? "");
   for (let i = 0; i < prompt.length; i++) {
     const m = prompt[i];
-    if (m.role !== "assistant" || !sameText(said, normalize(m.content))) continue;
+    const earlier = normalize(m.content);
+    // Or the whole earlier answer, then more: Light began a photo answer with its previous "This QR code says: …"
+    // reply, then answered (testing 0.15.0); that was too much added text for `sameText`.
+    const startsWithIt = earlier.length >= MIN_REPEAT_CHARS && said.length > earlier.length && said.startsWith(earlier);
+    if (m.role !== "assistant" || !(sameText(said, earlier) || startsWithIt)) continue;
     const question = [...prompt.slice(0, i)].reverse().find((p) => p.role === "user");
     if (question && normalize(question.content) === asked) continue;
     return true;
@@ -115,12 +119,26 @@ export function withoutHistory(prompt: ChatMessage[]): ChatMessage[] {
 const PHOTO_REFERS_BACK =
   /^\s*(?:and|but|or|so|then|what about|how about)\b|\b(?:previous|previously|earlier|before|last|other|others|first|second|both|compare|compared|same|again|instead|also|too|chat|conversation|told|said|reply|replies|answer|answers|above)\b/i;
 
+/** How many of the user's earlier messages a photo question keeps. */
+const PHOTO_CONTEXT_MESSAGES = 3;
+
 /**
- * A question sent with a new photo is asked without the chat history, unless it refers back. With it, Light
+ * A question sent with a new photo is asked without the earlier replies, unless it refers back. With them, Light
  * (LFM 2.5 VL 450M) began its answer about a photo with no code by copying the app's reply about the QR code in
- * the photo before ("This QR code says: …"; testing 0.15.0). The new photo and what its codes say are kept: the
- * photo is on the latest message and the codes are in the system prompt.
+ * the photo before ("This QR code says: …"; testing 0.15.0). What the user said earlier still matters ("I'm
+ * vegetarian", then a menu photo), so their last few messages without a photo go with the question. The new photo
+ * and what its codes say are kept: the photo is on the latest message and the codes are in the system prompt.
  */
 export function photoQuestionPrompt(question: string, prompt: ChatMessage[]): ChatMessage[] {
-  return PHOTO_REFERS_BACK.test(question) ? prompt : withoutHistory(prompt);
+  if (PHOTO_REFERS_BACK.test(question)) return prompt;
+  const lastUserIndex = prompt.map((m) => m.role).lastIndexOf("user");
+  const said = prompt
+    .filter((m, i) => m.role === "user" && i !== lastUserIndex && !m.imageUri && m.content.trim())
+    .slice(-PHOTO_CONTEXT_MESSAGES)
+    .map((m) => `- "${m.content.trim()}"`);
+  const asked = withoutHistory(prompt);
+  if (said.length === 0) return asked;
+  return asked.map((m) =>
+    m.role === "user" ? { ...m, content: `Earlier I told you:\n${said.join("\n")}\n\nAbout this photo: ${m.content}` } : m,
+  );
 }

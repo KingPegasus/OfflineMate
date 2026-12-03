@@ -614,7 +614,7 @@ export function useLLMChat() {
         if (!imageUri && asksForReminderList(cleaned)) {
           let list: string;
           try {
-            list = await listReminders();
+            list = await listReminders(new Date(), requestConversationId);
           } catch (err) {
             console.warn("[OfflineMate] Reading reminders failed:", err);
             list = "I couldn't read your reminders. Please try again.";

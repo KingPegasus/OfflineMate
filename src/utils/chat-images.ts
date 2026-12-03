@@ -157,17 +157,35 @@ export async function deleteChatImages(uris: (string | undefined)[]) {
 }
 
 /**
+ * Photos saved this recently are never pruned. They can be attached but not sent yet: a camera photo recovered
+ * when Chat opens, or one picked straight away, is saved while the prune runs (found reviewing 0.15.0).
+ */
+export const PRUNE_KEEP_RECENT_MS = 10 * 60 * 1000;
+
+/** When a chat photo was saved, from its name ("img-<time>-<random>.jpg"), or null. */
+function savedAt(name: string): number | null {
+  const m = /^img-(\d{12,})-/.exec(name);
+  return m ? Number(m[1]) : null;
+}
+
+/**
  * Deletes copies no saved message points to: a photo attached but never sent (the app was closed
  * first), or chats that weren't kept because "Keep chat history" is off. Run only once the saved
  * chats have loaded, or it would delete photos that are still in a chat.
  */
-export async function pruneUnreferencedChatImages(referencedUris: (string | undefined)[]): Promise<number> {
+export async function pruneUnreferencedChatImages(
+  referencedUris: (string | undefined)[],
+  now: number = Date.now(),
+): Promise<number> {
   try {
     const info = await FileSystem.getInfoAsync(CHAT_IMAGES_DIR);
     if (!info.exists) return 0;
     const referenced = new Set(referencedUris.filter(Boolean));
     const names = await FileSystem.readDirectoryAsync(CHAT_IMAGES_DIR);
-    const orphans = names.map((name) => `${CHAT_IMAGES_DIR}/${name}`).filter((uri) => !referenced.has(uri));
+    const orphans = names
+      .filter((name) => (savedAt(name) ?? 0) < now - PRUNE_KEEP_RECENT_MS)
+      .map((name) => `${CHAT_IMAGES_DIR}/${name}`)
+      .filter((uri) => !referenced.has(uri));
     await deleteChatImages(orphans);
     return orphans.length;
   } catch (err) {

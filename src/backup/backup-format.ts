@@ -194,7 +194,9 @@ export function parseBackup(text: string): ParsedBackup {
   };
 }
 
-export type OpenedBackup = { ok: true; content: BackupContent } | { ok: false; reason: "wrong-password" | "damaged" };
+export type OpenedBackup =
+  | { ok: true; content: BackupContent }
+  | { ok: false; reason: "wrong-password" | "damaged" | "too-big" };
 
 /** Decrypts (if needed) and checks the content. `isWrongPassword` tells a wrong password from other errors. */
 export async function openBackup(
@@ -202,6 +204,8 @@ export async function openBackup(
   password: string | null,
   crypto: BackupCrypto | null,
   isWrongPassword: (error: unknown) => boolean,
+  /** Ran out of memory decrypting: the file isn't damaged, the phone needs more memory free. */
+  isTooBig: (error: unknown) => boolean = () => false,
 ): Promise<OpenedBackup> {
   let raw: unknown = envelope.content;
   if (envelope.encryption) {
@@ -211,7 +215,7 @@ export async function openBackup(
       const key = await crypto.deriveKey(password, salt, iterations);
       raw = JSON.parse(await crypto.decrypt(envelope.data ?? "", key, nonce));
     } catch (error) {
-      return { ok: false, reason: isWrongPassword(error) ? "wrong-password" : "damaged" };
+      return { ok: false, reason: isWrongPassword(error) ? "wrong-password" : isTooBig(error) ? "too-big" : "damaged" };
     }
   }
   const content = cleanContent(raw);
@@ -247,24 +251,49 @@ export function cleanContent(raw: unknown): BackupContent | null {
     .filter(
       (m) =>
         isText(m.id) &&
+        m.id &&
         isText(m.conversationId) &&
         chatIds.has(m.conversationId) &&
-        (m.role === "user" || m.role === "assistant" || m.role === "system") &&
+        // The app never saves system messages in chats; one from a file would reach the model as an instruction.
+        (m.role === "user" || m.role === "assistant") &&
         isText(m.content) &&
         isTime(m.createdAt),
     )
-    .map((m) => {
-      const message = { ...m } as Record<string, unknown>;
-      delete message.imageUri;
-      if (!(isText(m.imageFile) && m.imageFile in images)) delete message.imageFile;
-      return message as unknown as BackupMessage;
-    });
+    .map((m) => cleanMessage(m, images));
   const s = isObject(raw.settings) ? raw.settings : {};
   const settings: BackupSettings = {};
   for (const key of ["webSearchEnabled", "voiceEnabled", "showTechnicalDetails"] as const) {
     if (typeof s[key] === "boolean") settings[key] = s[key] as boolean;
   }
   return { notes, memories, conversations, messages, images, settings };
+}
+
+const INCOMPLETE = new Set(["stopped", "repeating", "cut-off"]);
+
+/**
+ * Only the fields a chat message has, each of the right type. Chat draws `thinking` and `links` with array methods,
+ * so a string there from a damaged file made the chat close every time it was opened (found reviewing 0.15.0).
+ */
+function cleanMessage(m: Record<string, unknown>, images: Record<string, string>): BackupMessage {
+  const message: BackupMessage = {
+    id: m.id as string,
+    conversationId: m.conversationId as string,
+    role: m.role as "user" | "assistant",
+    content: m.content as string,
+    createdAt: m.createdAt as number,
+  };
+  if (isText(m.imageFile) && m.imageFile in images) message.imageFile = m.imageFile;
+  if (Array.isArray(m.thinking) && m.thinking.every(isText)) message.thinking = m.thinking as string[];
+  if (m.tokensPerSecond === null || isTime(m.tokensPerSecond)) message.tokensPerSecond = m.tokensPerSecond as number | null;
+  if (isText(m.incomplete) && INCOMPLETE.has(m.incomplete)) message.incomplete = m.incomplete as BackupMessage["incomplete"];
+  if (Array.isArray(m.links)) {
+    const links = m.links
+      .filter(isObject)
+      .filter((l) => isText(l.label) && isText(l.url) && (l.kind === undefined || l.kind === "web"))
+      .map((l) => ({ label: l.label as string, url: l.url as string, ...(l.kind === "web" ? { kind: "web" as const } : {}) }));
+    if (links.length > 0) message.links = links;
+  }
+  return message;
 }
 
 /** What a restore adds or replaces. "add" skips anything already here (same id), so restoring twice is safe. */

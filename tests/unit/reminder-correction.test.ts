@@ -304,6 +304,18 @@ describe("deleting reminders from Chat", () => {
     expect(cancelled()).toEqual(["mum", "milk"]);
   });
 
+  it("uses only the list shown in this chat for 'all these'", async () => {
+    // Found reviewing 0.15.0: chat B's "delete all these reminders" deleted the ones chat A had listed.
+    await deleteReminders("cancel the Sunday reminder", yes, now, { conversationId: "chat-a" });
+    expect(await deleteReminders("delete all these reminders", yes, now, { conversationId: "chat-b" })).toMatch(
+      /^Which ones\? You have 5 reminders:/,
+    );
+    expect(cancelled()).toEqual([]);
+    expect(await deleteReminders("delete all these reminders", yes, now, { conversationId: "chat-a" })).toBe(
+      "Deleted 2 reminders. You have 3 reminders left.",
+    );
+  });
+
   it("finds a reminder by its date with the month named", async () => {
     expect(await deleteReminders("delete the December 3 reminder", yes, now)).toMatch(/: call the bank\./);
     expect(await deleteReminders("cancel the reminder on the 3rd of December", yes, now)).toMatch(/: call the bank\./);

@@ -18,6 +18,14 @@ const prompt = [
 ];
 
 describe("repeatsEarlierReply", () => {
+  it("spots the whole earlier answer followed by new text", () => {
+    // Found testing 0.15.0: Light began with its previous reply, then answered the new question.
+    const copied = `${SLEEP_TIP} Bonjour! That is how you say hello in French, and it works at any time of day too.`;
+    expect(repeatsEarlierReply(copied, prompt)).toBe(true);
+    // Only part of the earlier answer at the start isn't a copy.
+    expect(repeatsEarlierReply("A good tip for sleeping better is to say bonjour to everyone you meet each day.", prompt)).toBe(false);
+  });
+
   it("spots a copy of the previous answer to a different question", () => {
     expect(repeatsEarlierReply(SLEEP_TIP, prompt)).toBe(true);
   });
@@ -133,6 +141,21 @@ describe("photoQuestionPrompt", () => {
     expect(sent.map((m) => m.id)).toEqual(["system", "last"]);
     expect(sent[1]!.imageUri).toBe("file:///chat-images/noise.jpg");
     expect(sent.some((m) => m.content.includes("SYSTEM NOTE"))).toBe(false);
+  });
+
+  it("keeps what the user said earlier, but not the replies", () => {
+    // Found reviewing 0.15.0: "I'm vegetarian", then a menu photo, lost the first message.
+    const withContext: ChatMessage[] = [
+      msg("system", "You are OfflineMate.", "system"),
+      msg("user", "I'm vegetarian."),
+      msg("assistant", "Noted! Many dishes are vegetarian."),
+      ...photoPrompt.slice(1),
+    ];
+    const sent = photoQuestionPrompt("What should I order?", withContext);
+    expect(sent.map((m) => m.id)).toEqual(["system", "last"]);
+    expect(sent[1]!.content).toBe(`Earlier I told you:\n- "I'm vegetarian."\n\nAbout this photo: What colours are in this photo`);
+    expect(sent[1]!.imageUri).toBe("file:///chat-images/noise.jpg");
+    expect(sent.some((m) => /Noted|SYSTEM NOTE|Describe this image/.test(m.content))).toBe(false);
   });
 
   it.each(["Describe this image.", "What is this?", "Read it for me", "What does this sign say?", "Is it ripe?"])(

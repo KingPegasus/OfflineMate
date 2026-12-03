@@ -114,20 +114,21 @@ function numberedLines(reminders: ScheduledReminder[], now: Date, numbers?: numb
 }
 
 /** The app's answer to "What reminders do I have?": every reminder still to come, soonest first. */
-export async function listReminders(now: Date = new Date()): Promise<string> {
+export async function listReminders(now: Date = new Date(), chat: string | null = toolConversation()): Promise<string> {
   const reminders = await upcomingReminders();
   if (reminders.length === 0) return 'You have no reminders set. To set one, say for example "Remind me tomorrow at 9 am to call the bank."';
   const count = reminders.length === 1 ? "You have 1 reminder:" : `You have ${reminders.length} reminders:`;
   const hint = reminders.length === 1 ? 'To delete it, say "delete reminder 1".' : 'To delete one, say for example "delete reminder 1".';
-  shown = { ids: reminders.map((r) => r.id), matched: null };
+  shownIn.set(chat, { ids: reminders.map((r) => r.id), matched: null });
   return `${count}\n${numberedLines(reminders, now)}\n${hint}`;
 }
 
 /**
- * The order of the list last shown in Chat, so "delete reminder 2" means the second one the user read, even if one
- * has gone off since; and the ones a "2 reminders match" reply listed, for "delete all these reminders".
+ * The order of the list last shown in each chat, so "delete reminder 2" means the second one the user read there, even
+ * if one has gone off since; and the ones a "2 reminders match" reply listed, for "delete all these reminders". Kept
+ * per chat: one chat's list mustn't decide what another chat's "delete all these" deletes (found reviewing 0.15.0).
  */
-let shown: { ids: string[]; matched: string[] | null } | null = null;
+const shownIn = new Map<string | null, { ids: string[]; matched: string[] | null }>();
 
 const DELETE_WORDS = /\b(?:cancel|delete|remove|clear|erase|get rid of|turn off|stop)\b/;
 
@@ -202,6 +203,12 @@ export async function deleteReminders(
   context: { conversationId?: string | null; afterReminderReply?: boolean } = {},
 ): Promise<string> {
   const t = message.trim().toLowerCase();
+  const chat = context.conversationId ?? null;
+  let shown = shownIn.get(chat) ?? null;
+  const show = (list: { ids: string[]; matched: string[] | null }) => {
+    shown = list;
+    shownIn.set(chat, list);
+  };
   const reminders = await upcomingReminders();
   if (reminders.length === 0) return "You have no reminders to delete.";
   const deleted = (list: ScheduledReminder[]) =>
@@ -212,7 +219,7 @@ export async function deleteReminders(
     left === 0 ? " You have no reminders left." : left === 1 ? " You have 1 reminder left." : ` You have ${left} reminders left.`;
 
   const youHave = () => {
-    shown = { ids: reminders.map((r) => r.id), matched: null };
+    show({ ids: reminders.map((r) => r.id), matched: null });
     return `You have ${reminders.length === 1 ? "1 reminder" : `${reminders.length} reminders`}:\n${numberedLines(reminders, now)}`;
   };
 
@@ -230,13 +237,17 @@ export async function deleteReminders(
   }
 
   // "Delete all these reminders" after a "2 reminders match" reply.
+  // "These" with no list shown in this chat: don't guess (it would have deleted all of them).
+  if (/\b(?:these|those)\b/.test(t) && !shown) {
+    return `Which ones? ${youHave()}\nSay for example "delete reminder 1", or "delete all reminders".`;
+  }
   const these = /\b(?:these|those|them|both)\b/.test(t) && shown?.matched;
   if (these) {
     const listed = reminders.filter((r) => shown?.matched?.includes(r.id));
     if (listed.length === 0) return `Those reminders aren't set any more. ${youHave()}`;
     if (listed.length > 1 && !(await confirmAll(listed.length))) return "Nothing was deleted.";
     await cancelAll(listed);
-    shown = { ...shown!, matched: null };
+    show({ ...shown!, matched: null });
     return `${deleted(listed)}.${remaining(reminders.length - listed.length)}`;
   }
 
@@ -272,7 +283,7 @@ export async function deleteReminders(
   );
   if (matches.length > 1 && !all && !sameOne) {
     const numbers = matches.map((m) => reminders.indexOf(m) + 1);
-    shown = { ids: reminders.map((r) => r.id), matched: matches.map((m) => m.id) };
+    show({ ids: reminders.map((r) => r.id), matched: matches.map((m) => m.id) });
     return `${matches.length} reminders match:\n${numberedLines(matches, now, numbers)}\nSay which one, for example "delete reminder ${numbers[0]}", or "delete all these reminders".`;
   }
   // Copies of one reminder are what was asked for; several different ones get a dialog first.

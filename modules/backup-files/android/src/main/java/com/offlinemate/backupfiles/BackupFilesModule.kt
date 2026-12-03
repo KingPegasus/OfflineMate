@@ -94,7 +94,7 @@ class BackupFilesModule : Module() {
     AsyncFunction("writeText") { uri: String, text: String ->
       val target = Uri.parse(uri)
       val resolver = context.contentResolver
-      val bytes = text.toByteArray(Charsets.UTF_8)
+      val bytes = outOfMemoryIsTooBig { text.toByteArray(Charsets.UTF_8) }
       // "wt" empties the file first. Some apps only accept "w", which may leave the end of a longer old backup
       // behind; so the file is cut to the new length afterwards, where the app allows it (a stream that's
       // uploaded as a whole, as cloud apps often give, starts empty anyway).
@@ -118,19 +118,22 @@ class BackupFilesModule : Module() {
     }
 
     AsyncFunction("readText") { uri: String, maxBytes: Int ->
-      // The text is held several times while it's read and parsed, so refuse a file that would need more than about
-      // a quarter of the memory free now, instead of letting Android close the app.
+      // The file is held about five times over while it's read: the bytes, the growing buffer, a copy and the text.
+      // That has to fit in the app's Java memory (its heap limit), which is much smaller than the phone's free RAM:
+      // checking free RAM let large backups through to an OutOfMemoryError (found reviewing 0.15.0).
       val size = fileSize(Uri.parse(uri))
       val memory = ActivityManager.MemoryInfo().also {
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
       }
-      if (size != null && size * 4 > memory.availMem) throw TooBigException()
+      if (size != null && (size * READ_COPIES > freeJavaMemory() || size * 4 > memory.availMem)) throw TooBigException()
       val stream = context.contentResolver.openInputStream(Uri.parse(uri))
         ?: throw FileException("Couldn't open the backup file.")
-      stream.use { input ->
-        val bytes = input.readNBytesCompat(maxBytes + 1)
-        if (bytes.size > maxBytes) throw FileException("This file is too big to be an OfflineMate backup.")
-        String(bytes, Charsets.UTF_8)
+      outOfMemoryIsTooBig {
+        stream.use { input ->
+          val bytes = input.readNBytesCompat(maxBytes + 1)
+          if (bytes.size > maxBytes) throw FileException("This file is too big to be an OfflineMate backup.")
+          String(bytes, Charsets.UTF_8)
+        }
       }
     }
 
@@ -177,13 +180,13 @@ class BackupFilesModule : Module() {
     }
 
     AsyncFunction("encrypt") { text: String, keyB64: String, nonceB64: String ->
-      b64(cipher(Cipher.ENCRYPT_MODE, keyB64, nonceB64).doFinal(text.toByteArray(Charsets.UTF_8)))
+      outOfMemoryIsTooBig { b64(cipher(Cipher.ENCRYPT_MODE, keyB64, nonceB64).doFinal(text.toByteArray(Charsets.UTF_8))) }
     }
 
     /** Throws WRONG_PASSWORD when the key is wrong or the data was changed. */
     AsyncFunction("decrypt") { dataB64: String, keyB64: String, nonceB64: String ->
       try {
-        String(cipher(Cipher.DECRYPT_MODE, keyB64, nonceB64).doFinal(unb64(dataB64)), Charsets.UTF_8)
+        outOfMemoryIsTooBig { String(cipher(Cipher.DECRYPT_MODE, keyB64, nonceB64).doFinal(unb64(dataB64)), Charsets.UTF_8) }
       } catch (_: AEADBadTagException) {
         throw WrongPasswordException()
       }
@@ -231,6 +234,20 @@ class BackupFilesModule : Module() {
     return out.toByteArray()
   }
 
+  /** What the app's Java memory can still grow by. */
+  private fun freeJavaMemory(): Long {
+    val runtime = Runtime.getRuntime()
+    return runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+  }
+
+  /** Reports running out of Java memory as TOO_BIG_FOR_MEMORY, so the app can say the backup is too big. */
+  private inline fun <T> outOfMemoryIsTooBig(block: () -> T): T =
+    try {
+      block()
+    } catch (_: OutOfMemoryError) {
+      throw TooBigException()
+    }
+
   private fun fileSize(uri: Uri): Long? =
     try {
       context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
@@ -240,7 +257,7 @@ class BackupFilesModule : Module() {
       null
     }
 
-  private class TooBigException : CodedException("TOO_BIG_FOR_MEMORY", "This backup is too big for this phone's free memory.", null)
+  private class TooBigException : CodedException("TOO_BIG_FOR_MEMORY", "This backup is too big for the memory free now (OutOfMemoryError).", null)
 
   private class FileException(message: String) : CodedException("ERR_BACKUP_FILE", message, null)
 
@@ -249,5 +266,7 @@ class BackupFilesModule : Module() {
   companion object {
     private const val REQUEST_SAVE = 47_101
     private const val REQUEST_OPEN = 47_102
+    /** How many times over a file is held in Java memory while it's read. */
+    private const val READ_COPIES = 5
   }
 }

@@ -339,6 +339,8 @@ function backupDate(ms: number) {
 }
 
 /** After a file is picked: unlock it if needed, then add to this phone or replace everything. */
+const TOO_BIG_TO_OPEN = "This backup is too big to open with the memory free now. Close other apps, then try again.";
+
 export function RestoreBackupDialog({ envelope, onClose }: { envelope: BackupEnvelope; name?: string | null; onClose: (restored: boolean) => void }) {
   const [password, setPassword] = useState("");
   const [content, setContent] = useState<BackupContent | null>(null);
@@ -351,7 +353,7 @@ export function RestoreBackupDialog({ envelope, onClose }: { envelope: BackupEnv
     if (envelope.encryption) return;
     void unlockBackup(envelope, null).then((r) => {
       if (r.ok) setContent(r.content);
-      else setError("This backup is damaged.");
+      else setError(r.reason === "too-big" ? TOO_BIG_TO_OPEN : "This backup is damaged.");
     });
   }, [envelope]);
 
@@ -367,7 +369,10 @@ export function RestoreBackupDialog({ envelope, onClose }: { envelope: BackupEnv
     try {
       const r = await unlockBackup(envelope, password);
       if (r.ok) setContent(r.content);
-      else setError(r.reason === "wrong-password" ? "Wrong password" : "This backup is damaged.");
+      else
+        setError(
+          r.reason === "wrong-password" ? "Wrong password" : r.reason === "too-big" ? TOO_BIG_TO_OPEN : "This backup is damaged.",
+        );
     } finally {
       setBusy(false);
     }

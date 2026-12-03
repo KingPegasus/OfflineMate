@@ -289,6 +289,25 @@ describe("what a failed backup says", () => {
     files.writable.add("content://drive/backup");
     expect(backupProblem(await backUpNow())).toBeNull();
   });
+
+  it("says it's too big when writing the file runs out of memory", async () => {
+    // Found reviewing 0.15.0: writeText copies the text again, and that failure said the file had moved.
+    await setUp("content://drive/backup", "hunter22");
+    vi.spyOn(backupFiles!, "writeText").mockRejectedValueOnce(
+      Object.assign(new Error("This backup is too big for the memory free now (OutOfMemoryError)."), { code: "TOO_BIG_FOR_MEMORY" }),
+    );
+    const run = await backUpNow();
+    expect(run.tooBig).toBe(true);
+    expect(run.failed).toHaveLength(1);
+    expect(run.saved).toEqual([]);
+    expect(backupProblem(run)).toMatch(/^The backup is too big/);
+  });
+
+  it("says the chats were still loading, not that the file moved", () => {
+    expect(backupProblem({ saved: [], failed: ["Google Drive"], missingPassword: false, chatsNotLoaded: true })).toBe(
+      "Your chats were still loading. Try again in a moment.",
+    );
+  });
 });
 
 const decryptFile = async (uri: string, password: string) => {
