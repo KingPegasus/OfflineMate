@@ -169,6 +169,11 @@ A quick pass to catch anything broken elsewhere.
   - R24: with one test reminder, a new chat's "Delete all these reminders" asked "Which ones? You have 1 reminder" and deleted nothing. The test reminder was then deleted.
   - Models: switching Balanced to Light mid-reply, Light answering, switching back, force stop and reopening all worked; the OpenMP setting was logged.
   - Not done on the phone: the photo, backup and photo cleanup checks (they need files added to the phone), and backups to Google Drive and Dropbox.
+- **Sums and math in replies (E10, E11), Galaxy S23 Ultra and Pixel emulator, rebuilt 0.15.0 release build (2026-12-04):** this build adds only the JavaScript for sums and LaTeX to the one above, so the keyboard checks weren't run again.
+  - Before the fix, "What is 12 x13 - 12" got "…the final answer is: `\[ \boxed{144} \]`" on the S23. After one earlier message, the emulator gave a "distributive property" reply that never said 144, while the S23 answered "12 x 13 - 12 = 156 - 12 = 144." in the same steps. It depended on the chat and on chance, not the phone.
+  - E10, on both: "12 × 13 - 12 = 144" in 2 new chats and after "Delete all these reminders"; "15% of 80 = 12"; "You can't divide by zero.". All answered by the app (`intent=arithmetic`).
+  - E11, on both: "What is 2x + 3 when x is 4?", the train speed question, the quadratic formula, "Solve for x: 3x - 7 = 11", simplifying 18/24 and a derivative went to the model, and no LaTeX showed. The model didn't write any LaTeX in these runs (raw and shown lengths matched), so the conversion was checked only by unit tests. On the emulator, Balanced simplified 18/24 to 3, which is wrong (a model mistake).
+  - No crash lines in either crash log.
 - **Earlier crashes and issues, retested (0.15.0 release build, 2026-12-03):** the installed APK is the same file as the build, and it contains the strings added by every review fix. Details are in `docs/CRASHES.md`.
   - Crash 1: arm64 `Module::~Module` has no LSE atomics; on the Pixel emulator, freeing Balanced while a reply was being written, switching back, and a force stop and reopen didn't crash.
   - Crashes 2 and 7: ten pairs of quick mic holds on four emulators, no crash.
