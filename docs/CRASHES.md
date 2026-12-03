@@ -50,6 +50,7 @@ Called "Model freed while a reply was being written" until 0.15.0, when the real
 - **Fix (0.15.0):** `patches/react-native-executorch+0.11.1.patch` makes the library download the `v0.11.5-libs` release, rebuilt with the fix. `scripts/executorch-native-libs.cjs` runs the download after `patch-package` (npm runs the library's own postinstall first, so `allowScripts` turns that off) and refuses anything older than 0.11.5. In the new arm64 `libexecutorch.so`, `~Module` (at 0x306e74) has no `ldaddal`.
 - **Tests:** `tests/unit/install-scripts.test.ts` checks the patch, the postinstall and `allowScripts`. The crash itself can't be reproduced here: the emulators are x86_64 and the test phone is ARMv9. The 0.15.0 release build was checked on an emulator (models load, answer, read photos and switch) and the APK's arm64 library was checked with `llvm-objdump`. See [RELEASE_TESTS.md](./RELEASE_TESTS.md).
 - **Before releasing:** check the release APK's `lib/arm64-v8a/libexecutorch.so` has no `ldaddal` in `Module::~Module` (the command is in `docs/PLATFORM_ISSUES.md`). If possible, test on a phone with a Cortex-A53/A73 chip (for example Helio P60/G-series, Exynos 9610, Snapdragon 4xx/6xx): load a model, then switch to another.
+- **Retested (0.15.0 release build, 2026-12-03):** the installed APK's arm64 `libexecutorch.so` (sha256 `a2a5bb8f…`) has no LSE atomics in `Module::~Module` (0x306e74, 0x2e8 bytes). On the Pixel emulator, switching from Balanced to Light **while a 300-word reply was being written** stopped the reply and freed Balanced without a crash (same process); Light answered, switching back to Balanced and a force stop and reopen worked, and Balanced answered. Still not run on an ARMv8.0 phone.
 - **Status:** **fixed in 0.15.0, not released.** Not confirmed until 0.15.0 is in use and `Module::~Module` stops appearing. Reports from 0.14.0 and older will keep coming.
 
 ### 2. Voice recorder released twice
@@ -64,6 +65,7 @@ Called "Model freed while a reply was being written" until 0.15.0, when the real
 - **Fix (0.14.0):** each recording has its own recorder (`patches/@fugood+react-native-audio-pcm-stream+1.1.4.patch`).
 - **Tests:** two quick holds on the mic on the phone, tablet and foldable emulators, with no crash. Emulators have no microphone input, so this wasn't tested with real speech.
 - **See also:** [crash 7](#7-crash-while-reading-from-the-microphone), which is likely caused by the same shared recorder.
+- **Retested (0.15.0 release build, 2026-12-03):** ten pairs of quick holds on the mic on the Pixel, small phone, tablet and foldable emulators: same process afterwards, no `AudioRecord.release` error, no fatal errors. No real speech (the emulators' mics are silent; the app said "No speech detected").
 - **Status:** fixed, not confirmed. **0.13.0 doesn't have the patch** (checked in commit `4f74cc7`), so the LGE K51 crash doesn't mean the fix failed. More reports from 0.13.0 and earlier are possible. If it happens in 0.14.0 or later, the fix didn't work. When updating that library, check that the new version has the fix or update the patch.
 
 ### 3. OpenMP stopped the app on a Chromebook
@@ -77,6 +79,7 @@ Called "Model freed while a reply was being written" until 0.15.0, when the real
 - **Cause:** Android apps run in a virtual machine on Chromebooks. The OpenMP library inside ExecuTorch failed its own check while reading the CPU layout.
 - **Fix (0.13.0):** `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` before the library loads. **The fix is in 0.13.0, not 0.14.0.** Both crashes were on 0.12.0, which doesn't have it.
 - **Tests:** `tests/unit/openmp-env-module.test.ts`. On an emulator, the setting was in place at start-up, and chat and photo questions worked. Emulators don't have this crash, so the fix needs a real Chromebook.
+- **Retested (0.15.0 release build, 2026-12-03):** `OfflineMateOpenMP: KMP_TOPOLOGY_METHOD=flat` was logged at startup on the Pixel, small phone, tablet and foldable emulators. Not run on a Chromebook.
 - **Status:** fixed, not confirmed. Look for `__kmp_abort_process` in 0.13.0 and later. 0.13.0 (version code 18) is in use: crash 5 came from it. No repeat on 0.13.0 has been passed on as of 2026-11-29, but that doesn't confirm the fix. We don't know whether any Chromebooks have 0.13.0 yet.
 
 ### 4. App closed while switching tabs
@@ -88,6 +91,7 @@ Called "Model freed while a reply was being written" until 0.15.0, when the real
 - **Trace:** none. The tester's video shows the app closing after about a minute of switching tabs. Play has no crash report for that phone.
 - **Cause:** not known. It could be related to the microphone permission loop fixed in 0.13.0, but that isn't confirmed. It's also not known whether it was a crash, an ANR or Android closing the app.
 - **Tests:** it didn't happen in about 1,100 tab switches on a similar emulator, on 0.11.0 and 0.13.0, and memory use stayed flat. Those tests had the microphone permission undecided, not denied.
+- **Retested (0.15.0 release build, 2026-12-03), with the microphone permission denied this time:** 600 tab switches each on the small phone and tablet emulators, with no crash, ANR or permission prompt, and the same process throughout. Memory went from about 220 MB to 267 MB in the first 300 (screens opened for the first time), then stayed level (+5 MB and −1 MB in the next 300).
 - **Status:** open. If it happens on 0.13.0 or later, ask for a bug report (`adb bugreport`, or Developer options → Take bug report) soon afterwards.
 
 ### 5. JavaScript error closed the app (message missing)
@@ -104,6 +108,7 @@ Called "Model freed while a reply was being written" until 0.15.0, when the real
 - **32-bit test (2026-11-29):** on a 32-bit Android 7 emulator (x86), 0.14.0 gave `TypeError: undefined is not a function` each time an AI model tried to load, in Chat and when saving a note. **The app caught it each time, so it didn't crash.** This shows a JavaScript error caused by the missing library, but not the crash. 0.13.0 uses the same versions of ExecuTorch, Whisper and React Native, and also catches this error when loading the notes search model. **The 0.13.0 app itself wasn't run**, and neither photos nor Android 9 was tested ([results](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models)).
 - **Checked:** the 0.13.0 code (commit `4f74cc7`) was searched for native modules it requires at start-up, date formatting, newer JavaScript features and direct database calls. This didn't identify a cause, but it was a search, not a full review. The app has no error boundary (a screen shown instead of closing when part of the app fails) or JavaScript error handler of its own. It wasn't reproduced, and 0.13.0 wasn't run on Android 9.
 - **Fix:** none known. 0.14.0 doesn't load AI models when ExecuTorch isn't available, which removes one source of JavaScript errors. **Nothing shows that this caused the crash, so don't assume 0.14.0 fixes it.**
+- **Retested (0.15.0 release build, 2026-12-03):** the APK has only `arm64-v8a` and `x86_64` libraries, and installing it on the 32-bit Android 7 emulator failed with `INSTALL_FAILED_NO_MATCHING_ABIS`, so 32-bit phones can't install 0.15.0. Android 9 still wasn't tested.
 - **Status:** open. To find the cause, we need one of these:
   1. The text after `JavascriptException:` in Play Console, if it's there. Check the full trace and the crash's other reports, and note whether each one has the same message. Remove any personal text before adding it here, because error messages can include it.
   2. What the user was doing, such as opening the app, chatting, using voice typing or downloading a model.
@@ -122,6 +127,7 @@ Called "Model freed while a reply was being written" until 0.15.0, when the real
 - **Cause:** not known. Possible causes include too little memory, a problem in Whisper's 32-bit code and a damaged model file. None is confirmed. The trace doesn't show how much memory was free.
 - **Tests:** not reproduced. On a 32-bit Android 7 emulator (x86), Whisper loaded without crashing when Chat opened, after each recording and after five restarts, using the tiny English model on 0.14.0. **That doesn't rule this crash out:** x86 uses `librnwhisper.so`, but the crash was in the 32-bit ARM library, `librnwhisper_vfpv4.so`. Loading that library hasn't been tested. With the 32-bit fix, a Galaxy S23 Ultra (Android 17) running the 32-bit ARM version of 0.14.0 **didn't load Whisper in any of 4 starts**, including opening Chat, and had no crashes. This shows that the fix avoids the code that crashed, not that Whisper is fixed.
 - **Avoided on 32-bit (0.14.0), not fixed:** when ExecuTorch isn't available, the app doesn't show the message box that loads Whisper. On a 32-bit x86 emulator, Whisper no longer loaded at all. The bug in Whisper is still there, and a 64-bit phone could still have it. JavaScript can't catch a native crash like this ([options](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models)).
+- **Retested (0.15.0 release build, 2026-12-03):** 0.15.0 can't be installed on 32-bit Android (see crash 5), so this 32-bit crash can't happen in it. Whisper loaded without crashes on the four 64-bit emulators during the mic test.
 - **Status:** avoided on 32-bit, not confirmed. The fix worked on 32-bit ARM on an S23 Ultra, but not yet on a J7 Prime2 or another phone with only 32-bit Android. Look for `wsp_ggml_gallocr_alloc_graph` in 0.14.0 and later, and note whether each report is 32-bit or 64-bit. **A 64-bit report would mean the 32-bit fix isn't enough.** Also note the signal, abort message and memory details if Play shows them.
 
 ### 7. Crash while reading from the microphone
@@ -136,6 +142,7 @@ Called "Model freed while a reply was being written" until 0.15.0, when the real
 - **Fix (likely, 0.14.0):** the crash 2 patch gives each recording thread its own recorder, so two threads can't read from the same one. 0.13.0 doesn't have this patch.
 - **Tests:** the two quick holds tested for crash 2 didn't reproduce this crash. They ran on 64-bit emulators without microphone input. On 2026-11-29, ten pairs of quick presses on 0.14.0 also caused no crash on either a 32-bit (x86) or a 64-bit Android 7 emulator, again without microphone input. 0.13.0 wasn't run for comparison, so this doesn't show that the fix works. This wasn't tested on a 32-bit phone or with real speech.
 - **32-bit:** this bug doesn't depend on 32-bit. The AI models still can't run on this install. 0.14.0 hides voice typing there, so this phone can't show whether the recorder fix works ([details](./PLATFORM_ISSUES.md#32-bit-android-cant-run-the-ai-models)).
+- **Retested (0.15.0 release build, 2026-12-03):** the crash 2 test on four 64-bit emulators gave no `releaseBuffer` abort. 0.15.0 can't be installed on 32-bit Android.
 - **Status:** likely fixed, not confirmed. If `ClientProxy::releaseBuffer` appears in 0.14.0 or later, the shared recorder wasn't the only cause.
 
 ## Found in testing

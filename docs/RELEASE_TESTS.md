@@ -160,6 +160,16 @@ A quick pass to catch anything broken elsewhere.
     - P11: `promptMessages= 2` on all three, but Light didn't use "I do not drink coffee.": the small phone and tablet listed every drink; the Fold said "I do not have the ability to determine which drinks you can have."
     - Not run there: "Schedule weekly retro…" adding an event (Pixel only), and the out-of-memory messages.
   - Unit tests only: the repeat check (whole earlier reply plus more), "Your chats were still loading", and the out-of-memory messages when opening a backup.
+- **Earlier crashes and issues, retested (0.15.0 release build, 2026-12-03):** the installed APK is the same file as the build, and it contains the strings added by every review fix. Details are in `docs/CRASHES.md`.
+  - Crash 1: arm64 `Module::~Module` has no LSE atomics; on the Pixel emulator, freeing Balanced while a reply was being written, switching back, and a force stop and reopen didn't crash.
+  - Crashes 2 and 7: ten pairs of quick mic holds on four emulators, no crash.
+  - Crash 3: the OpenMP setting was logged at startup on four emulators.
+  - Crash 4: 600 tab switches each on the small phone and tablet with the mic permission denied, no crash or ANR; memory levelled off.
+  - Crashes 5 and 6: the APK won't install on 32-bit Android 7 (`INSTALL_FAILED_NO_MATCHING_ABIS`).
+  - Keyboard: on the Pixel, Back, reopen straight away and tap the message box, 5 of 5 times the header stayed and the message box sat on the keyboard. No gap on the foldable (unfolded and half-open) or the tablet. The tablet and foldable emulators had Gboard turned off, so earlier typing there went through voice input; it was turned back on.
+  - The newest reply: 6 of 6 fully shown above the message box on each of the Pixel, small phone, tablet and foldable.
+  - Missed reminders: on the small phone, a 2-minute reminder was set, the emulator was turned off for 4 minutes, and after it started again "OfflineMate Reminder: stretch" was shown.
+  - Not tested: an ARMv8.0 phone, a Chromebook, Android 9, a real microphone, and any of this on a real phone.
 - **Expo patch updates and `expo-file-system` 58.0.16 (release builds, 2026-12-03):**
   - iPhone 18 Pro simulator: Light (LFM 2.5 VL 450M, 649 MB) downloaded with the app sent to the Home screen at about 190 MB; the model and tokenizers finished in the background, no crash report, and the model answered "Give me one tip for sleeping better."
   - Pixel emulator: the app opened with no errors (OpenMP setting logged); a 2-minute reminder kept its alarm after a force stop and arrived; "What is the phone number of Sara?" found Sara Ahmed; Light downloaded (702 MB with voice typing) and described a photo; Back up now saved 64 MB with a password.
