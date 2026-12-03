@@ -99,5 +99,5 @@ A quick pass to catch anything broken elsewhere.
 
 - **Pixel phone emulator:** all sections passed, including P2 and P3 (187 ms).
 - **Tablet emulator (Light):** all passed; two-pane layout fine; P7 passed.
-- **iPhone 18 Pro and iPad Pro 11 simulators:** reminders, C1, C4, everyday chat and the message box passed. C4 found an empty event title on iOS, fixed in 0.15.0.
+- **iPhone 18 Pro and iPad Pro 11 simulators:** reminders, C1, C4, everyday chat and the message box passed. C4 found an empty event title on iOS. After the fix, the iPhone simulator's moved event kept its title, time and length.
 - **Not yet run:** a real phone, C10, P8.
