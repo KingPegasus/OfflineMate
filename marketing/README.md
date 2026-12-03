@@ -89,6 +89,22 @@ python tools/check_flashes.py ../website/media/*.mp4 ../website/media/*.webm ../
 - Gboard's floating toolbar covers the chat on the emulator, so the Gboard package was disabled during recording (`pm disable-user com.google.android.inputmethod.latin`) and text was typed with `adb shell input text`. Re-enable it with `pm enable`.
 - Clips: `adb shell screenrecord --bit-rate 16000000`. screenrecord writes variable-frame-rate video, so `build-screen.sh` converts each clip to 30 fps before cutting.
 
+## Gold promo video (0.15.0)
+
+A fast 30-second promo for the Play listing and YouTube, in the gold, navy and blue of the feature graphic: "No signal?" with the signal bars dropping out, then a drop on "Still got answers." and one feature every few beats (photo question, QR code, reminder, calendar, memory), a quick montage, "No account needed." and an end card. Every clip is a real recording of the 0.15.0 release build on `ops_pixel` (Balanced, LFM 2.5 VL 1.6B), airplane mode on, On-time reminders on. Waiting times are cut, and the video says so.
+
+| Output (`out/promo/`) | For |
+| --- | --- |
+| `offlinemate-promo-1920x1080.mp4` | Play promo video (YouTube), website |
+| `offlinemate-promo-1080x1920.mp4` | Shorts, Reels, Stories |
+| `offlinemate-promo-1080x1080.mp4` | LinkedIn, Instagram feed |
+| `offlinemate-promo.en.srt` | Captions (the voiceover), for all three |
+
+- `tools/promo-record.sh <name> <new\|same> <none\|/sdcard/photo> "<prompt>"` records one clip into `raw/promo/`. Each clip is converted to 30 fps all-intra (`<name>-cfr.mp4`) so any frame can be sought. The photos (`raw/promo/cafe-menu.jpg`, `qr-wifi.png`) are drawn in code.
+- `video/promo.html?f=<landscape|vertical|square>` is the template. `SCENES` holds each scene's beat, words and cut points in the clips (seconds in the `-cfr` files). Scenes start on the beat: 128 bpm, drop at 2.5 s.
+- `tools/promo_audio.py <kokoro-models> <out.wav> <out.srt>` makes the soundtrack (generated in code, no samples) and the captions. The voice is Kokoro `af_bella`, cached in `video/vo-promo/`. Its scene times must match `SCENES`.
+- `tools/render-promo.mjs - <format> raw/promo/video-<format>.mp4 30` renders one format (paths are relative to `marketing/`). Then mux with `-af "loudnorm=I=-14:TP=-1:LRA=9" -c:v copy -c:a aac -b:a 256k -shortest -movflags +faststart` and run `tools/check_flashes.py`. Keep the phone in frame through every cut: an all-gold frame between two dark screens counts as a flash.
+
 ## Use-case videos
 
 Short videos that each show one real request from start to finish: the prompt typed on the phone, the real reply, and the result (the alarm in the Clock app, the note in the Notes tab). They're for Instagram Reels, YouTube (Shorts and the main channel) and LinkedIn. Big captions repeat the prompt and the reply word for word, because the phone screen is too small to read on a phone feed.

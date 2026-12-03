@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<!--
+  Gold promo video (0.15.0), matching the Play feature graphic: "No signal? Still got answers."
+  ?f=landscape (1920x1080, Play and YouTube), vertical (1080x1920) or square (1080x1080); &t=12 shows a moment.
+  renderFrame(t) draws one moment: tools/render-promo.mjs seeks it frame by frame.
+  Screen clips are real recordings of the 0.15.0 release build, airplane mode on (raw/promo/, git-ignored;
+  see marketing/README.md). Waits for replies are cut, never sped up.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&display=block" rel="stylesheet" />
+<style>
+  :root { --gold: #ffcf3f; --navy: #0b1a6e; --blue: #1436c9; --red: #f0342c; }
+  html, body { margin: 0; overflow: hidden; }
+  body { font-family: Outfit, sans-serif; color: var(--navy); background: var(--gold); }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  #bg { position: absolute; inset: -200px;
+    background: radial-gradient(circle at 70% 30%, #fff2b0 0, #ffe27a 260px, rgba(255,226,122,0) 760px), var(--gold); }
+  /* Speed lines: low contrast, they only drift (no flashing). */
+  #lines { position: absolute; inset: -400px; opacity: .16;
+    background: repeating-linear-gradient(-58deg, transparent 0 46px, #e8a800 46px 50px); }
+  #phone { position: absolute; width: 600px; height: 1340px; border-radius: 76px;
+    background: var(--navy); box-shadow: 0 40px 80px rgba(138,90,0,.38), 0 0 0 4px rgba(11,26,110,.15); transform-origin: 50% 22%; }
+  #screen { position: absolute; left: 18px; top: 18px; width: 564px; height: 1253px; border-radius: 60px; overflow: hidden; background: #0b1020; }
+  #screen video, #screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; visibility: hidden; }
+  .words { position: absolute; display: flex; flex-direction: column; justify-content: center; }
+  .big { font-weight: 900; line-height: .9; letter-spacing: -.035em; text-transform: uppercase; white-space: nowrap; }
+  .word { display: block; transform-origin: 0 60%; }
+  .word.b { color: var(--blue); }
+  #bars { position: relative; width: 220px; height: 150px; margin-bottom: 34px; }
+  #bars i { position: absolute; bottom: 0; width: 38px; border-radius: 9px; background: var(--navy); }
+  #slash { position: absolute; left: -10px; top: 66px; width: 250px; height: 22px; border-radius: 11px; background: var(--red);
+    transform-origin: 0 50%; transform: rotate(-32deg) scaleX(0); box-shadow: 0 0 0 7px var(--gold); }
+  #pill { position: absolute; display: flex; align-items: center; gap: 16px; transform-origin: 0 50%;
+    padding: 16px 30px 16px 22px; border-radius: 999px; background: var(--navy); color: #fff; font: 700 38px/1 Outfit, sans-serif; }
+  #pill svg { width: 46px; height: 46px; }
+  #note { position: absolute; font: 600 24px/1.3 Outfit, sans-serif; color: rgba(11,26,110,.72); }
+  #end { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #end .logo { width: 210px; height: 210px; border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle at 36% 30%, #5a9bff 0, #1f5ef0 55%, #1238c9 100%); box-shadow: 0 22px 44px rgba(138,90,0,.4); }
+  #end .logo img { width: 128px; }
+  #end .name { font: 900 150px/1 Outfit, sans-serif; letter-spacing: -.035em; margin-top: 40px; }
+  #end .tag { font: 800 64px/1.1 Outfit, sans-serif; color: var(--blue); margin-top: 18px; letter-spacing: -.01em; }
+  #end .url { font: 700 52px/1 Outfit, sans-serif; margin-top: 40px; padding: 18px 40px; border-radius: 999px; background: var(--navy); color: #fff; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg"></div>
+  <div id="lines"></div>
+  <div class="words" id="hook">
+    <div id="bars"><i style="left:0;height:40px"></i><i style="left:58px;height:72px"></i><i style="left:116px;height:106px"></i><i style="left:174px;height:146px"></i><div id="slash"></div></div>
+    <div class="big"><span class="word">No</span><span class="word b">signal?</span></div>
+  </div>
+  <div class="words" id="caption"><div class="big"><span class="word" id="l1"></span><span class="word b" id="l2"></span></div></div>
+  <div id="phone"><div id="screen">
+    <video id="air" src="../raw/promo/a-cfr.mp4" muted preload="auto"></video>
+    <video id="jet" src="../raw/promo/b-cfr.mp4" muted preload="auto"></video>
+    <video id="menu" src="../raw/promo/menu-cfr.mp4" muted preload="auto"></video>
+    <video id="wifi" src="../raw/promo/wifi-cfr.mp4" muted preload="auto"></video>
+    <video id="remind" src="../raw/promo/remind-cfr.mp4" muted preload="auto"></video>
+    <video id="cal" src="../raw/promo/cal-cfr.mp4" muted preload="auto"></video>
+    <video id="mem1" src="../raw/promo/mem1-cfr.mp4" muted preload="auto"></video>
+    <video id="mem2" src="../raw/promo/mem2-cfr.mp4" muted preload="auto"></video>
+    <img id="settings" src="../raw/promo/settings.png" alt="" />
+  </div></div>
+  <div id="pill"><svg viewBox="0 0 24 24" fill="#ffcf3f"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>Airplane mode on</div>
+  <div id="end">
+    <div class="logo"><img src="feature-logo.png" alt="" /></div>
+    <div class="name">OfflineMate</div>
+    <div class="tag">No signal? Still got answers.</div>
+    <div class="url">offlinemate.com</div>
+  </div>
+  <div id="note">Waiting times shortened</div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeIn = (x) => x * x * x;
+const easeBack = (x) => { const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+
+const FORMAT = new URLSearchParams(location.search).get('f') || 'landscape';
+const SIZE = { landscape: [1920, 1080], vertical: [1080, 1920], square: [1080, 1080] }[FORMAT];
+document.documentElement.style.width = document.body.style.width = SIZE[0] + 'px';
+document.documentElement.style.height = document.body.style.height = SIZE[1] + 'px';
+
+// Where things go in each format. Words: box (left, top, width, height) and the largest font size.
+// Phone: left, top and scale (the phone is 600x1340 and bleeds off the bottom).
+const LAYOUT = {
+  landscape: { words: [120, 0, 940, 1080], font: 186, phone: [1080, 112, 1], shift: 170, zoom: 1.22,
+               pill: [120, 92, 1], note: [120, 1012], end: 1 },
+  vertical:  { words: [80, 250, 920, 560], font: 170, phone: [240, 830, 1], shift: 0, zoom: 1.12,
+               pill: [80, 120, 1], note: [80, 196], end: 0.9 },
+  square:    { words: [60, 150, 470, 800], font: 120, phone: [520, 110, 0.7], shift: 0, zoom: 1.12,
+               pill: [70, 60, 0.8], note: [70, 1030], end: 0.78 },
+}[FORMAT];
+
+const BEAT = 60 / 128, DROP = 2.5, b = (n) => DROP + n * BEAT;
+// Scenes on the beat. shots: [clip, from, length] played in order at real speed (cuts skip the waits).
+const SCENES = [
+  { from: 0, to: DROP, hook: true, shots: [['air', 0.05, 2.5]] },
+  { from: b(0), to: b(6), l1: 'Still got', l2: 'answers.', shots: [['jet', 4.05, 0.4], ['jet', 6.4, 2.5]] },
+  { from: b(6), to: b(13), l1: 'Snap it.', l2: 'Ask it.', shots: [['menu', 4.8, 0.75], ['menu', 59.75, 2.6]] },
+  { from: b(13), to: b(19), l1: 'Reads', l2: 'QR codes', shots: [['wifi', 4.55, 2.9]] },
+  { from: b(19), to: b(25), l1: 'Sets', l2: 'reminders', shots: [['remind', 4.55, 0.65], ['remind', 25.7, 2.3]] },
+  { from: b(25), to: b(31), l1: 'Plans', l2: 'your week', shots: [['cal', 4.5, 0.65], ['cal', 24.45, 2.3]] },
+  { from: b(31), to: b(38), l1: 'Remembers', l2: 'for you', shots: [['mem1', 4.5, 1.4], ['mem2', 4.6, 2.0]] },
+  { from: b(38), to: b(42), l1: 'All on', l2: 'your phone.', punch: true,
+    shots: [['menu', 61.8, BEAT], ['wifi', 6.0, BEAT], ['remind', 27.0, BEAT], ['mem2', 6.5, BEAT]] },
+  { from: b(42), to: b(47), l1: 'No account', l2: 'needed.', shots: [['settings', 0, 2.4]] },
+  { from: b(47), to: 30, end: true, shots: [] },
+];
+window.DURATION = 30;
+window.SCENES = SCENES;
+
+function sceneAt(t) { return SCENES.find((s) => t >= s.from && t < s.to) || SCENES[SCENES.length - 1]; }
+function shotAt(s, t) {
+  let local = t - s.from;
+  for (const [clip, from, len] of s.shots) {
+    if (local < len) return [clip, from + local];
+    local -= len;
+  }
+  const last = s.shots[s.shots.length - 1];
+  return last ? [last[0], last[1] + last[2]] : null;
+}
+
+function slam(el, t, at) {
+  const p = prog(t, at, at + 0.22);
+  el.style.opacity = clamp(p / 0.3);  // over ~2 frames: a big dark word appearing in one frame reads as a blink
+  el.style.transform = `scale(${1.55 - 0.55 * easeBack(p)})`;
+  el.style.filter = `blur(${(1 - p) * 14}px)`;
+}
+
+// Fit the caption's longest line to the words box.
+const fitCache = {};
+function fitFont(key, lines) {
+  if (fitCache[key]) return fitCache[key];
+  const probe = document.createElement('span');
+  probe.className = 'big'; probe.style.cssText = `position:absolute;visibility:hidden;font-size:${LAYOUT.font}px`;
+  document.body.appendChild(probe);
+  let w = 0; for (const l of lines) { probe.textContent = l; w = Math.max(w, probe.getBoundingClientRect().width); }
+  probe.remove();
+  return (fitCache[key] = Math.min(LAYOUT.font, Math.floor(LAYOUT.font * LAYOUT.words[2] / w)));
+}
+
+function place(el, x, y, w, h) {
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  if (w) el.style.width = w + 'px'; if (h) el.style.height = h + 'px';
+}
+
+async function renderFrame(t) {
+  const s = sceneAt(t);
+  const idx = SCENES.indexOf(s);
+  const local = t - s.from;
+  $('lines').style.transform = `translateX(${(t * 120) % 98}px)`;
+
+  // The drop's punch.
+  const shake = t >= DROP && t < DROP + 0.24 ? Math.sin((t - DROP) * 90) * (1 - (t - DROP) / 0.24) * 7 : 0;
+  $('stage').style.transform = `translate(${shake}px, ${shake * 0.6}px)`;
+
+  // Whip: words leave left in the last 0.16 s of a scene and arrive from the right in the first 0.2 s.
+  const last = idx === SCENES.length - 1;
+  const out = last ? 0 : easeIn(prog(t, s.to - 0.16, s.to));
+  const inn = idx === 0 ? 0 : 1 - easeOut(prog(local, 0, 0.2));
+  const W = SIZE[0];
+  const dx = inn * W * 0.75 - out * W * 0.75;
+  const blur = (inn + out) * 30;
+
+  const [wx, wy, ww, wh] = LAYOUT.words;
+  const hook = $('hook');
+  hook.style.display = s.hook ? 'flex' : 'none';
+  if (s.hook) {
+    place(hook, wx, wy, ww, wh);
+    hook.querySelector('.big').style.fontSize = LAYOUT.font + 'px';
+    hook.style.transform = `translateX(${dx}px)`; hook.style.filter = `blur(${blur}px)`;
+    const w = hook.querySelectorAll('.word'); slam(w[0], t, 0.12); slam(w[1], t, 0.3);
+    hook.querySelectorAll('#bars i').forEach((bar, i) => {
+      const gone = prog(t, 1.05 - i * 0.12, 1.15 - i * 0.12);
+      bar.style.opacity = 1 - gone * 0.8; bar.style.transform = `translateY(${gone * 10}px)`;
+    });
+    $('bars').style.opacity = prog(t, 0, 0.12);
+    $('slash').style.transform = `rotate(-32deg) scaleX(${easeOut(prog(t, 1.3, 1.45))})`;
+  }
+
+  const cap = $('caption');
+  cap.style.display = s.l1 ? 'flex' : 'none';
+  if (s.l1) {
+    place(cap, wx, wy, ww, wh);
+    $('l1').textContent = s.l1; $('l2').textContent = s.l2;
+    cap.querySelector('.big').style.fontSize = fitFont(idx, [s.l1, s.l2]) + 'px';
+    cap.style.transform = `translateX(${dx}px)`; cap.style.filter = `blur(${blur}px)`;
+    slam($('l1'), t, s.from + 0.06); slam($('l2'), t, s.from + 0.22);
+  }
+
+  // Phone: tilted, a slow push in each scene, a nudge on each cut. It stays in frame through cuts (a frame
+  // of only gold would read as a flash), and slides away for the end card.
+  const [px, py, ps] = LAYOUT.phone;
+  const phone = $('phone');
+  place(phone, px, py);
+  const zoom = s.hook ? 1 + 0.05 * easeOut(clamp(local / 2.4)) : LAYOUT.zoom + 0.1 * easeOut(clamp(local / (s.to - s.from)));
+  let beatPunch = 0;
+  if (s.punch) { const k = (local % BEAT) / BEAT; beatPunch = 0.06 * (1 - easeOut(clamp(k * 3))); }
+  // On a cut the phone punches in (it would otherwise shrink as the push-in restarts, and with the words
+  // off screen the frame would be mostly gold for a moment, which reads as a flash).
+  if (idx > 0 && !s.end) beatPunch += (idx === 1 ? 0.03 : 0.14) * (1 - easeOut(clamp(local / 0.35)));
+  beatPunch += out * 0.08;
+  const shiftX = s.hook ? 0 : LAYOUT.shift;
+  const enter = t < 0.25 ? (1 - easeOut(prog(t, 0, 0.25))) * 900 : 0;
+  const leave = s.end ? easeIn(prog(local, 0, 0.35)) * 1600 : 0;
+  const lift = s.hook ? 0 : 30 - 20 * easeOut(clamp(local / 2.4));
+  phone.style.display = s.end && local > 0.4 ? 'none' : 'block';
+  phone.style.transform = `translate(${-Math.abs(dx) * 0.05 + enter + shiftX + leave}px, ${lift}px) rotate(-5deg) scale(${ps * (zoom + beatPunch)})`;
+  phone.style.filter = `blur(${blur * 0.4}px)`;
+
+  // Pill: on once airplane mode is on, until the end card.
+  const [lx, ly, lsc] = LAYOUT.pill;
+  place($('pill'), lx, ly);
+  const pp = easeBack(prog(t, 1.45, 1.7));
+  $('pill').style.opacity = s.end ? 1 - prog(local, 0, 0.2) : prog(t, 1.45, 1.55);
+  $('pill').style.transform = `scale(${lsc * (0.6 + 0.4 * pp)})`;
+
+  const [nx, ny] = LAYOUT.note;
+  place($('note'), nx, ny);
+  $('note').textContent = s.end ? 'Waiting times shortened. Recorded in airplane mode.' : 'Waiting times shortened';
+  $('note').style.opacity = t >= DROP ? 1 : 0;
+
+  const end = $('end');
+  end.style.display = s.end ? 'flex' : 'none';
+  if (s.end) {
+    end.style.transform = `scale(${LAYOUT.end})`;
+    const parts = end.children;
+    const pop = (el, at) => {
+      const p = easeBack(prog(t, at, at + 0.3));
+      el.style.opacity = prog(t, at, at + 0.12); el.style.transform = `scale(${0.4 + 0.6 * p})`;
+    };
+    parts[1].style.transformOrigin = parts[2].style.transformOrigin = '50% 60%';
+    pop(parts[0], s.from + 0.15); pop(parts[1], s.from + 0.35); slam(parts[2], t, s.from + 0.75); pop(parts[3], s.from + 1.2);
+  }
+
+  const shot = s.end ? ['settings', 0] : shotAt(s, t);  // the last screen stays on while the phone slides away
+  for (const el of $('screen').children) el.style.visibility = shot && el.id === shot[0] ? 'visible' : 'hidden';
+  if (shot && shot[0] !== 'settings') {
+    const v = $(shot[0]);
+    if (Math.abs(v.currentTime - shot[1]) > 0.001) {
+      await new Promise((r) => { v.addEventListener('seeked', r, { once: true }); v.currentTime = shot[1]; });
+    }
+  }
+}
+window.renderFrame = renderFrame;
+window.READY = (async () => {
+  await document.fonts.ready;
+  const vids = [...document.querySelectorAll('#screen video')];
+  await Promise.all(vids.map((v) => new Promise((r) => { if (v.readyState >= 2) r(); else v.addEventListener('loadeddata', r, { once: true }); })));
+  await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
+  await renderFrame(Number(new URLSearchParams(location.search).get('t') || 0));
+  return true;
+})();
+</script>
+</body>
+</html>
