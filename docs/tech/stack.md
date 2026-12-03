@@ -10,7 +10,7 @@ This document lists the target stack and why each technology is selected.
   - managed native builds with **EAS** (Expo Application Services)
   - **Development builds** (custom dev client) required for native modules like ExecuTorch and whisper.rn—Expo Go is not sufficient for this stack
 - Note: SDK 58 requires the New Architecture. Use `expo-dev-client` for local and EAS development builds.
-- **ExecuTorch stack:** `react-native-executorch@^0.11.0`, consumed through the `react-native-executorch/legacy` entry point (the app's imperative `LLMModule`/`TextEmbeddingsModule` usage predates the 0.10 rewrite, which is a full API redesign). The legacy API (deprecated, slated for removal in 1.0) still works on 0.11 with Expo SDK 58 / RN 0.88. Prebuilt native binaries and backends are fetched at install time by `scripts/download-libs.js`; validate native builds after bumps.
+- **ExecuTorch stack:** `react-native-executorch@^0.11.0`, consumed through the `react-native-executorch/legacy` entry point (the app's imperative `LLMModule`/`TextEmbeddingsModule` usage predates the 0.10 rewrite, which is a full API redesign). The legacy API (deprecated, slated for removal in 1.0) still works on 0.11 with Expo SDK 58 / RN 0.88. Prebuilt native binaries and backends are fetched at install time by `scripts/download-libs.js`, which our postinstall runs after a patch moves it to the `v0.11.5-libs` release (the 0.11.1 libraries crash ARMv8.0 phones; see `docs/PLATFORM_ISSUES.md`); validate native builds after bumps.
 
 ## On-Device AI Runtime
 

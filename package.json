@@ -11,7 +11,7 @@
     "prepare": "husky",
     "validate": "npm run typecheck && npm run lint && npm run test:unit && npm run test:integration && npm run test:e2e && npm run test:perf && npm run audit:ci",
     "audit:ci": "audit-ci --config audit-ci.jsonc",
-    "postinstall": "patch-package",
+    "postinstall": "patch-package && node scripts/executorch-native-libs.cjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
@@ -107,6 +107,6 @@
     "vitest": "^5.1.2"
   },
   "allowScripts": {
-    "react-native-executorch@0.11.1": true
+    "react-native-executorch@0.11.1": false
   }
 }

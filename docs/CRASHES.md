@@ -18,7 +18,7 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 
 | # | What happened | Device | App | Status |
 |---|---|---|---|---|
-| 1 | Model freed while a reply was being written | Kyocera URBANO V04, Samsung Galaxy A50, **Oppo F9** | 0.12.0, **0.14.0** | **Came back in 0.14.0** (Oppo F9); open |
+| 1 | Crash when a model is freed, on older (ARMv8.0) phones | Kyocera URBANO V04, Samsung Galaxy A50, **Oppo F9** | 0.12.0, **0.14.0** | Cause found; fixed in **0.15.0** (newer ExecuTorch libraries), not released or confirmed |
 | 2 | Voice recorder released twice | Xiaomi Mi A3, LGE K51 | 0.12.0, 0.13.0 | Fixed in 0.14.0, not confirmed |
 | 3 | OpenMP stopped the app on a Chromebook (2 crashes) | Google Intel Jasper Lake Chromebook | 0.12.0 | Fixed in **0.13.0**, not confirmed |
 | 4 | App closed while switching tabs | Redmi Note 14 Pro+ | 0.11.0 | Cause not known |
@@ -34,25 +34,23 @@ Every crash and ANR ("App isn't responding") we know about, with its cause, fix 
 
 ## Reported by users
 
-### 1. Model freed while a reply was being written
+### 1. Crash when a model is freed, on older (ARMv8.0) phones
 
-| Device | Android | App | Reported | Happened |
-|---|---|---|---|---|
-| Kyocera URBANO V04 | 10 (SDK 29) | 0.12.0 (version code 17) | 2026-11-21 | About 25 hours earlier |
-| Samsung Galaxy A50 | 11 (SDK 30) | 0.12.0 | 2026-11-27 | About 3 hours earlier |
-| Oppo F9 | 10 (SDK 29) | **0.14.0 (version code 20)** | 2026-12-03 | About 8 hours earlier |
+Called "Model freed while a reply was being written" until 0.15.0, when the real cause was found.
 
-- **Trace:** native crash in `executorch::extension::module::Module::~Module()` (`libexecutorch_jni.so`), called from `MultimodalRunner::~MultimodalRunner` and `LLM::unload`.
-- **Cause:** switching models, downloading one again or leaving the app freed the model while its reply was still running. Stopping a reply only takes effect once the native code notices. The native code can also still be finishing for a moment after a reply returns.
-- **Fix (0.14.0):** freeing the model waits for the reply to return, then until 1.5 seconds have passed since it returned (`waitUntilSettled`, `DISPOSE_SETTLE_MS` in `src/ai/llm-engine.ts`).
-- **Tests:** `tests/unit/llm-engine-unload.test.ts`. Switching models while a reply was being written was also checked on an emulator. The crash itself wasn't reproduced.
-- **Came back in 0.14.0 (Oppo F9, reported 2026-12-03):** the same trace, `Module::~Module()+612` ← `Module::~Module()+16` ← `MultimodalRunner::~MultimodalRunner` ← `LLM::unload` ← `ModelHostObject<LLM>::unload`, called from JavaScript on the React Native JS thread (`RuntimeScheduler_Modern::performMicrotaskCheckpoint`, so from a promise callback). It was marked user-perceived. The trace has no JavaScript frames, so it doesn't say which path freed the model. So the 0.14.0 fix doesn't cover every case. Possible causes, none checked yet:
-  - The native runner was still working more than 1.5 seconds after its generate returned. The Oppo F9 (Helio P60) is slow, and a photo's prefill can take longer than on the emulator.
-  - Something other than `generate` was still running natively and isn't tracked by `generationInFlight`: a load still in progress, or another native call on the model.
-  - The model was freed twice, or freed after a load that failed partway (low memory), so its destructor ran on a broken object.
-  - The delayed free (`pendingDispose`) ran while a new load or reply had started with the same native module.
-- **Next:** find every path that calls `unload()` or `deleteModule()` (switching models, downloading again, leaving the app, Delete data, low memory) and check what native work can still be running. Try to reproduce on a slow emulator (CPU slowed, as in the backup tests) with a photo question, then switch models or leave the app while it's answering.
-- **Status:** **open.** Fixed in 0.14.0 for the cases tested, but it came back there. Look for `Module::~Module` or `LLM::unload` in each new version.
+| Device | Chip (CPU cores) | Android | App | Reported | Happened |
+|---|---|---|---|---|---|
+| Kyocera URBANO V04 | Snapdragon 630 class (Cortex-A53) | 10 (SDK 29) | 0.12.0 (version code 17) | 2026-11-21 | About 25 hours earlier |
+| Samsung Galaxy A50 | Exynos 9610 (Cortex-A73/A53) | 11 (SDK 30) | 0.12.0 | 2026-11-27 | About 3 hours earlier |
+| Oppo F9 | Helio P60 (Cortex-A73/A53) | 10 (SDK 29) | **0.14.0 (version code 20)** | 2026-12-03 | About 8 hours earlier |
+
+- **Trace:** native crash in `executorch::extension::module::Module::~Module()+612` (`libexecutorch.so`) ← `Module::~Module()+16` ← `MultimodalRunner::~MultimodalRunner` ← `LLM::unload` ← `ModelHostObject<LLM>::unload`, on the React Native JS thread.
+- **Cause (found 2026-12-03):** react-native-executorch 0.11.1 downloads prebuilt ExecuTorch libraries from its `v0.11.1-libs` release. Their Android arm64 `libexecutorch.so` was built for ARMv8.2 and uses ARMv8.1 atomic instructions (LSE) that ARMv8.0 cores (Cortex-A53, A73) don't have. The instruction at `~Module()+612` is `ldaddal` (a reference count going down when the model is freed), so the app stops with SIGILL every time a model is freed on these phones. All three phones have ARMv8.0 chips. Newer phones (ARMv8.2 and up, such as the S23 Ultra) are fine, which is why it never happened in testing. Checked with `llvm-objdump` on our `libexecutorch.so`: `~Module` starts at 0x2ed8f4 and the `ldaddal` is at 0x2edb58, which is exactly +612. Upstream: [software-mansion/react-native-executorch#1665](https://github.com/software-mansion/react-native-executorch/issues/1665), fixed in ExecuTorch by [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) (the `-march=armv8.2-a` flag leaked into other libraries).
+- **The 0.14.0 fix didn't address this.** It made freeing a model wait for a reply to finish (`waitUntilSettled`, `DISPOSE_SETTLE_MS` in `src/ai/llm-engine.ts`), on the theory that the model was freed mid-reply. That wait is harmless and stays, but the crash happens on any free, reply or not.
+- **Fix (0.15.0):** `patches/react-native-executorch+0.11.1.patch` makes the library download the `v0.11.5-libs` release, rebuilt with the fix. `scripts/executorch-native-libs.cjs` runs the download after `patch-package` (npm runs the library's own postinstall first, so `allowScripts` turns that off) and refuses anything older than 0.11.5. In the new arm64 `libexecutorch.so`, `~Module` (at 0x306e74) has no `ldaddal`.
+- **Tests:** `tests/unit/install-scripts.test.ts` checks the patch, the postinstall and `allowScripts`. The crash itself can't be reproduced here: the emulators are x86_64 and the test phone is ARMv9. The 0.15.0 release build was checked on an emulator (models load, answer, read photos and switch) and the APK's arm64 library was checked with `llvm-objdump`. See [RELEASE_TESTS.md](./RELEASE_TESTS.md).
+- **Before releasing:** check the release APK's `lib/arm64-v8a/libexecutorch.so` has no `ldaddal` in `Module::~Module` (the command is in `docs/PLATFORM_ISSUES.md`). If possible, test on a phone with a Cortex-A53/A73 chip (for example Helio P60/G-series, Exynos 9610, Snapdragon 4xx/6xx): load a model, then switch to another.
+- **Status:** **fixed in 0.15.0, not released.** Not confirmed until 0.15.0 is in use and `Module::~Module` stops appearing. Reports from 0.14.0 and older will keep coming.
 
 ### 2. Voice recorder released twice
 

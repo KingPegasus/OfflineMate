@@ -27,6 +27,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | **Backups:** on a real phone, back up to Google Drive and Dropbox, then restore; check OneDrive appears once signed in | [Backups and Android's Save screen](#backups-and-androids-save-screen) |
 | **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
 | **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
+| **ExecuTorch libraries:** check the APK's arm64 `libexecutorch.so` has no ARMv8.1 atomics in `Module::~Module` | [Older ARM phones](#executorch-libraries-crashed-older-arm-phones) |
 
 ## Keyboard and Chat replies
 
@@ -354,6 +355,19 @@ If a field has a character limit, keep the first sentences.
 | `@fugood/react-native-audio-pcm-stream` 1.1.4 | A patch gives each recording its own recorder ([crash 2](./CRASHES.md#2-voice-recorder-released-twice)) | Check that the new version has the fix, or update the patch |
 | `react-native-keyboard-controller` 1.22.7 | A patch removes the old `package` name from its Android manifest and renames two method parameters to match Android's | Check whether the patch is still needed |
 | OpenMP in `react-native-executorch` | `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` ([crash 3](./CRASHES.md#3-openmp-stopped-the-app-on-a-chromebook)) | Keep it until a Chromebook works without it. Emulators don't have this crash |
+| `react-native-executorch` 0.11.1 | A patch sets `nativeLibsVersion` to 0.11.5, and `scripts/executorch-native-libs.cjs` downloads those libraries ([details](#executorch-libraries-crashed-older-arm-phones)) | Remove the patch, the script and the `allowScripts: false` once a version names 0.11.5 or newer itself; repeat the `ldaddal` check |
+
+## ExecuTorch libraries crashed older ARM phones
+
+Checked 2026-12-03.
+
+- **Problem:** react-native-executorch 0.11.1 downloads its native libraries from the [`v0.11.1-libs`](https://github.com/software-mansion/react-native-executorch/releases/tag/v0.11.1-libs) release. Their Android arm64 `libexecutorch.so` uses ARMv8.1 atomic instructions (LSE, such as `ldaddal`), so ARMv8.0 phones (Cortex-A53/A73 chips, such as Helio P60, Exynos 9610 and many Snapdragon 4xx/6xx) stop with SIGILL when a model is freed ([crash 1](./CRASHES.md#1-crash-when-a-model-is-freed-on-older-armv80-phones)). Reported upstream as [software-mansion/react-native-executorch#1665](https://github.com/software-mansion/react-native-executorch/issues/1665). The cause was `-march=armv8.2-a+dotprod` reaching other libraries, fixed by [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302).
+- **Fixed libraries:** [`v0.11.5-libs`](https://github.com/software-mansion/react-native-executorch/releases/tag/v0.11.5-libs) (published 2026-11-30, ExecuTorch 1.6.0). [PR #1641](https://github.com/software-mansion/react-native-executorch/pull/1641), still open on 2026-12-03, moves the library itself to them.
+- **What we do (0.15.0):** `patches/react-native-executorch+0.11.1.patch` changes `nativeLibsVersion` to 0.11.5. npm runs the library's postinstall before our `patch-package`, so `allowScripts` turns it off and `scripts/executorch-native-libs.cjs` runs the library's `download-libs.js` after the patch. The script stops the install if the version is older than 0.11.5. The download is cached in `~/.cache/react-native-executorch/<version>`; the library's `RNET_*` settings still work.
+- **How to check a build:** unzip `lib/arm64-v8a/libexecutorch.so` from the APK or AAB, then with the NDK's tools:
+  `llvm-nm -C --print-size libexecutorch.so | grep "Module::~Module()"` gives the address and size, and
+  `llvm-objdump -d --start-address=<address> --stop-address=<address+size> libexecutorch.so | grep -c "ldadd\|swpal\|casal"` must print 0. With the 0.11.1 libraries it found `ldaddal` at `~Module+0x264` (+612), the crash address. Elsewhere in the library, LSE atomics right after a `cbz` on a CPU flag are compiler helpers with an ARMv8.0 fallback and are fine. Among the other arm64 libraries, `librnwhisper_v8fp16_va_2.so` is expected to have them: whisper.rn loads it only on CPUs with fp16 (ARMv8.2).
+- **Check next:** when updating react-native-executorch, see whether its `nativeLibsVersion` is 0.11.5 or newer. If so, remove the patch, `scripts/executorch-native-libs.cjs`, the postinstall step and the `allowScripts` entry (set it back to `true`), then repeat the check above. The model files weren't changed: our XNNPACK `.pte` files load with the 0.11.5 libraries (tested 2026-12-03).
 
 ## Backups and Android's Save screen
 

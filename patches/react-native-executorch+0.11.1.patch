@@ -1,0 +1,13 @@
+diff --git a/node_modules/react-native-executorch/package.json b/node_modules/react-native-executorch/package.json
+index 0000000..0000000 100644
+--- a/node_modules/react-native-executorch/package.json
++++ b/node_modules/react-native-executorch/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "react-native-executorch",
+   "version": "0.11.1",
+-  "nativeLibsVersion": "0.11.1",
++  "nativeLibsVersion": "0.11.5",
+   "description": "An easy way to run AI models in React Native with ExecuTorch",
+   "main": "./lib/module/index.js",
+   "module": "./lib/module/index.js",
