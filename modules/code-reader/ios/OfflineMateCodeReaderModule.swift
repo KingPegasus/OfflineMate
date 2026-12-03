@@ -1,3 +1,4 @@
+import CoreML
 import ExpoModulesCore
 import ImageIO
 import QuartzCore
@@ -18,7 +19,14 @@ public class OfflineMateCodeReaderModule: Module {
         throw Exception(name: "NOT_AN_IMAGE", description: "Couldn't open the photo.")
       }
       let request = VNDetectBarcodesRequest()
-      try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+      do {
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+      } catch {
+        // The iOS Simulator can't make Vision's default context ("Could not create inference context", code 9),
+        // so try again on the CPU. Real iPhones normally don't need this.
+        guard OfflineMateCodeReaderModule.useCPU(request) else { throw error }
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+      }
       var seen = Set<String>()
       var codes: [[String: String]] = []
       for observation in request.results ?? [] {
@@ -29,6 +37,14 @@ public class OfflineMateCodeReaderModule: Module {
       }
       return ["codes": codes, "ms": Int((CACurrentMediaTime() - started) * 1000)]
     }
+  }
+
+  /// Moves the request onto the CPU. Returns false if there's no CPU device to move it to.
+  static func useCPU(_ request: VNDetectBarcodesRequest) -> Bool {
+    guard let devices = try? request.supportedComputeStageDevices[.main],
+          let cpu = devices.first(where: { if case .cpu = $0 { return true } else { return false } }) else { return false }
+    request.setComputeDevice(cpu, for: .main)
+    return true
   }
 
   /// The same names as ZXing on Android.
