@@ -68,7 +68,7 @@ This list adds to the release checks in [PLATFORM_ISSUES.md](./PLATFORM_ISSUES.m
 | P5 | Photo with no code | The vision model describes it; no "no code found" message | |
 | P6 | Photo of food: "What is the calorie count?" | Goes to the model, not the code reader | |
 | P7 | *(tablet, Light model)* Photo button | "This model can't see images" | |
-| P8 | *(iOS, real iPhone)* QR photo | Read correctly (not yet checked on a real iPhone) | |
+| P8 | *(iOS)* P3–P6 with photos chosen from the library (in the Simulator: `xcrun simctl addmedia <UDID> image.png`), then on a real iPhone with the camera | The same replies as Android. A QR photo that only gets a description ("a QR code on a white background") means the code reader failed | Simulator log: `log show --info --predicate 'eventMessage CONTAINS "Photo codes"'` should say "1 found", not "reading failed" |
 
 ## Message box *(tablet, iOS)*
 
@@ -100,4 +100,5 @@ A quick pass to catch anything broken elsewhere.
 - **Pixel phone emulator:** all sections passed, including P2 and P3 (187 ms).
 - **Tablet emulator (Light):** all passed; two-pane layout fine; P7 passed.
 - **iPhone 18 Pro and iPad Pro 11 simulators:** reminders, C1, C4, everyday chat and the message box passed. C4 found an empty event title on iOS. After the fix, the iPhone simulator's moved event kept its title, time and length.
-- **Not yet run:** a real phone, C10, P8.
+- **QR codes on iOS (P8, iPhone simulator):** at first every QR photo only got a description from the model. Apple's default reader doesn't work in the Simulator. After the fix, the Wi-Fi, web address, payment and tilted-photo codes were read in 95–147 ms, and the photo with no code went to the model. Android passed the same five images (47–277 ms).
+- **Not yet run:** a real phone, C10, P8 on a real iPhone.
