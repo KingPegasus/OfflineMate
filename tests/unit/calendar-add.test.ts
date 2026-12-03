@@ -24,6 +24,30 @@ describe("adding a calendar event in everyday words", () => {
     expect(selectToolFromInput(text)?.name).toBe("calendar.createEvent");
   });
 
+  // Found testing 0.15.0: any other name listed the day's events, or the model claimed "Weekly standup scheduled".
+  it.each([
+    ["Add yoga class on Tuesday at 7 am to my calendar", "Yoga class"],
+    ["Schedule weekly standup on Monday at 10 am", "Weekly standup"],
+    ["Put physio session in my calendar on Monday at 3 pm", "Physio session"],
+    ["Book a call with the bank on Friday at 10 am", "Call with the bank"],
+    ["Create a calendar event called physio session on Monday at 3 pm", "Physio session"],
+  ])("%s → calendar.createEvent, titled %s", (text, title) => {
+    expect(routeIntent(text)).toBe("tool");
+    expect(selectToolFromInput(text)?.name).toBe("calendar.createEvent");
+    expect(extractEventTitle(text)).toBe(title);
+  });
+
+  it("leaves reminders, alarms and calendar questions alone", () => {
+    for (const text of [
+      "Schedule a reminder for 5 pm",
+      "What's on my calendar on Monday at 10 am?",
+      "Do I have anything in my calendar tomorrow?",
+      "How do I add a calendar to my phone?",
+    ]) {
+      expect(selectToolFromInput(text)?.name).not.toBe("calendar.createEvent");
+    }
+  });
+
   it("needs a day or time, so coding and how-to questions stay direct", () => {
     expect(wantsCalendarAddIntent("how do i add an event listener in javascript")).toBe(false);
     // The add verb has to start the request.

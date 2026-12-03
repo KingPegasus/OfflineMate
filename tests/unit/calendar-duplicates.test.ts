@@ -107,8 +107,10 @@ describe("correcting the event just added", () => {
     const result = await createCalendarTool.execute({ query: "Add dentist appointment on Monday at 3 pm" });
     expect(result.message).toMatch(/already in your calendar/);
     vi.mocked(Calendar.updateEventAsync).mockClear();
-    // Moving it would move every week's copy.
-    expect(await moveLastEvent("make it 4 pm", now)).toBeNull();
+    // Moving it would move every week's copy; the app says so instead of leaving it to the model.
+    expect(await moveLastEvent("make it 4 pm", now)).toBe(
+      `"Dentist appointment" repeats, so I didn't move it: that would move every one. To change it, open your Calendar app.`,
+    );
     expect(Calendar.updateEventAsync).not.toHaveBeenCalled();
   });
 
@@ -119,5 +121,18 @@ describe("correcting the event just added", () => {
     setToolConversation(null);
     expect(await moveLastEvent("make it 4 pm", now, "chat-b")).toBeNull();
     expect(await moveLastEvent("make it 4 pm", now, "chat-a")).toMatch(/^Moved "Dentist appointment"/);
+  });
+
+  it("moves each chat's own event, even after another chat added one", async () => {
+    setToolConversation("chat-b");
+    vi.mocked(Calendar.createEventAsync).mockResolvedValueOnce("lunch");
+    await createCalendarTool.execute({ query: "Add team lunch on Monday at 1 pm" });
+    setToolConversation("chat-a");
+    vi.mocked(Calendar.createEventAsync).mockResolvedValueOnce("dentist");
+    await createCalendarTool.execute({ query: "Add dentist appointment on Tuesday at 3 pm" });
+    setToolConversation(null);
+    vi.mocked(Calendar.updateEventAsync).mockClear();
+    expect(await moveLastEvent("make it 2 pm", now, "chat-b")).toMatch(/^Moved "Team lunch" to Mon, Dec 7, 2:00/);
+    expect(vi.mocked(Calendar.updateEventAsync).mock.calls[0]![0]).toBe("lunch");
   });
 });

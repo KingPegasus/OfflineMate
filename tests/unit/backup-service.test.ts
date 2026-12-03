@@ -7,12 +7,25 @@ const db = vi.hoisted(() => ({
   notes: [] as { id: string; title: string; content: string; created_at: number }[],
   memories: [] as { id: string; content: string; created_at: number }[],
   deletedNoteVectors: 0,
+  /** Inserts fail, like SQLite with a full disk. */
+  failInserts: false,
 }));
 vi.mock("@/db/database", () => ({
   isSqliteVecReady: () => false,
   getDb: () => ({
-    withTransactionSync: (fn: () => void) => fn(),
+    // Rolls back on an error, like SQLite.
+    withTransactionSync: (fn: () => void) => {
+      const before = { notes: [...db.notes], memories: [...db.memories] };
+      try {
+        fn();
+      } catch (e) {
+        db.notes = before.notes;
+        db.memories = before.memories;
+        throw e;
+      }
+    },
     runSync: (sql: string, p: unknown[] = []) => {
+      if (db.failInserts && sql.startsWith("INSERT")) throw new Error("Error code 13: database or disk is full");
       if (sql.startsWith("INSERT OR IGNORE INTO notes")) {
         if (!db.notes.some((n) => n.id === p[0])) db.notes.push({ id: String(p[0]), title: String(p[1]), content: String(p[2]), created_at: Number(p[3]) });
       } else if (sql.startsWith("INSERT OR IGNORE INTO conversation_memory")) {
@@ -96,6 +109,7 @@ vi.mock("@/native/backup-files", () => ({
 
 import {
   addPlace,
+  backupProblem,
   backUpNow,
   changeBackup,
   makeKey,
@@ -103,6 +117,7 @@ import {
   placeLabel,
   removePlace,
   restoreBackup,
+  RestoreError,
   runWeeklyBackupIfDue,
   saveBackup,
   setUpBackup,
@@ -110,6 +125,7 @@ import {
   unlockBackup,
 } from "@/backup/backup-service";
 import { WEEK_MS } from "@/backup/backup-format";
+import { backupFiles } from "@/native/backup-files";
 import { useBackupStore } from "@/stores/backup-store";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -236,6 +252,42 @@ describe("restoring on a phone that already has things", () => {
     expect(useChatStore.getState().conversations.map((c) => c.id)).toEqual(["conv-1"]);
     expect(db.deletedNoteVectors).toBeGreaterThan(0);
     expect(useSettingsStore.getState()).toMatchObject({ webSearchEnabled: true, voiceEnabled: false });
+  });
+
+  it("a Replace that fails in the database changes nothing, and says so", async () => {
+    const { picked } = await saveAndPick(null);
+    db.notes.push({ id: "note-3", title: "New", content: "made after the backup", created_at: 9 });
+    useChatStore.getState().addConversations([{ id: "conv-9", title: "Later", createdAt: 9, updatedAt: 9 }], []);
+    const opened = await unlockBackup(picked.envelope, null);
+    if (!opened.ok) throw new Error("no");
+    db.failInserts = true;
+    try {
+      const error = await restoreBackup(opened.content, "replace").catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(RestoreError);
+      expect((error as RestoreError).changed).toBe(false);
+    } finally {
+      db.failInserts = false;
+    }
+    expect(db.notes.map((n) => n.id)).toEqual(["note-1", "note-2", "note-3"]);
+    expect(useChatStore.getState().conversations.map((c) => c.id)).toContain("conv-9");
+  });
+});
+
+describe("what a failed backup says", () => {
+  it("says a backup too big for the memory free is too big, not that the file moved", async () => {
+    await setUp("content://drive/backup", "hunter22");
+    vi.spyOn(backupFiles!, "encrypt").mockRejectedValueOnce(
+      new Error("Call to function 'OfflineMateBackupFiles.encrypt' has been rejected.\n→ Caused by: java.lang.OutOfMemoryError: Failed to allocate a 72812512 byte allocation"),
+    );
+    const run = await backUpNow();
+    expect(run.tooBig).toBe(true);
+    expect(backupProblem(run)).toMatch(/^The backup is too big for the memory free now\. .+turn off Photos in chats/);
+    files.writable.delete("content://drive/backup");
+    const moved = await backUpNow();
+    expect(moved.tooBig).toBeFalsy();
+    expect(backupProblem(moved)).toMatch(/moved or deleted/);
+    files.writable.add("content://drive/backup");
+    expect(backupProblem(await backUpNow())).toBeNull();
   });
 });
 

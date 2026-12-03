@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { backUpNow, pickBackup, placeName } from "@/backup/backup-service";
+import { backUpNow, backupProblem, pickBackup, placeName } from "@/backup/backup-service";
 import type { BackupEnvelope } from "@/backup/backup-format";
 import { BACKUP_HELP, BackupSettingsDialog, Info, RestoreBackupDialog } from "@/components/BackupDialogs";
 import { useBackupStore, type BackupSetup } from "@/stores/backup-store";
@@ -34,12 +34,8 @@ export function BackupSection({ onRestored }: { onRestored: () => void }) {
     setWorking(true);
     try {
       const run = await backUpNow();
-      if (run.missingPassword) Alert.alert("Not backed up", "Set the backup password again in Backup settings.");
-      else if (run.failed.length > 0)
-        Alert.alert(
-          run.saved.length > 0 ? `Not backed up to ${run.failed.join(", ")}` : "Not backed up",
-          "The file may have been moved or deleted. In Backup settings, remove that place and add it again.",
-        );
+      const problem = backupProblem(run);
+      if (problem) Alert.alert(run.saved.length > 0 ? `Not backed up to ${run.failed.join(", ")}` : "Not backed up", problem);
     } finally {
       setWorking(false);
     }

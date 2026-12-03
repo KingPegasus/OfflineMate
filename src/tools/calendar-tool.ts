@@ -75,10 +75,15 @@ export async function findSameEvent(
 }
 
 /**
- * The event added (or found already there) last in this run of the app, and the chat that asked for it, so
- * "make it 4 pm" in that chat can move it.
+ * The event added (or found already there) last in each chat in this run of the app, so "make it 4 pm" there moves
+ * that chat's own event, even after another chat added one. `recurring`: a repeating event, which isn't moved.
  */
-let lastEvent: { id: string; title: string; start: Date; end: Date; conversationId: string | null } | null = null;
+const lastEvents = new Map<string | null, { id: string; title: string; start: Date; end: Date; recurring?: boolean }>();
+
+/** Forgets every chat's last event (tests). */
+export function forgetLastEvents(): void {
+  lastEvents.clear();
+}
 
 /** The start of the replies that name the event just added, which a time correction can move. */
 export const EVENT_REPLY = /^(?:Added "|Moved "|"[^"\n]+" is already (?:in your calendar|at that time))/;
@@ -94,9 +99,12 @@ export async function moveLastEvent(
   conversationId: string | null = null,
 ): Promise<string | null> {
   const when = reminderCorrection(message);
-  const event = lastEvent;
-  // One added in another chat isn't the one this chat's reply named.
-  if (!when || !event || event.conversationId !== conversationId) return null;
+  const event = lastEvents.get(conversationId);
+  if (!when || !event) return null;
+  // Changing the series would move every copy; the model then answered as if it had moved it.
+  if (event.recurring) {
+    return `"${event.title}" repeats, so I didn't move it: that would move every one. To change it, open your Calendar app.`;
+  }
   const start = correctedDueDate(when, event.start, now);
   if (!start) return `That time is already over, so "${event.title}" wasn't moved. Say a later time, like "Monday at 4 pm".`;
   const end = new Date(start.getTime() + (event.end.getTime() - event.start.getTime()));
@@ -123,11 +131,11 @@ export async function moveLastEvent(
   } catch (err) {
     console.warn("[OfflineMate] Moving the event failed:", err);
     // Deleted in the calendar app since, say: don't keep trying to move it.
-    lastEvent = null;
+    lastEvents.delete(conversationId);
     return `I couldn't move "${event.title}". It may have been deleted. Check your calendar.`;
   }
   console.log("[OfflineMate] Event moved:", event.start.toISOString(), "->", start.toISOString());
-  lastEvent = { ...event, start, end };
+  lastEvents.set(conversationId, { ...event, start, end });
   return `Moved "${event.title}" to ${day}, ${timeOf(start)} – ${timeOf(end)}.`;
 }
 
@@ -319,9 +327,11 @@ export const getCalendarEventsTool: Tool = {
 /** "Book a meeting with the bank on Friday at 10am" -> "meeting with the bank"; null when it isn't an add command. */
 export function titleFromCommand(text: string): string | null {
   const m = text.trim().match(COMMAND_TITLE);
-  const title = m?.[1]?.replace(CALENDAR_SUFFIX, "").trim();
+  const title = m?.[1]?.replace(CALENDAR_SUFFIX, "").replace(NAMED, "").trim();
   return title || null;
 }
+/** "(a) calendar event called physio session" → "physio session". It was saved as "Calendar event called physio session". */
+const NAMED = /^(?:(?:(?:a|an|new)\s+)?(?:calendar\s+)?(?:event|entry|appointment|meeting)\s+)?(?:called|named|titled)\s+/i;
 // Stops at the first word of the date or time, weekdays included ("dentist appointment Friday at 3pm").
 const COMMAND_TITLE =
   /^(?:please\s+)?(?:add|create|schedule|book|put|set up|make)\s+(?:a\s+|an\s+|my\s+)?(.+?)\s+(?:tomorrow|today|tonight|at|on|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
@@ -341,7 +351,7 @@ export function extractEventTitle(query: string, startStr?: string): string {
   ];
   for (const p of patterns) {
     const m = text.match(p);
-    const title = m?.[1]?.replace(/\s+(?:to|on|in)\s+(?:my\s+|the\s+)?calendar$/i, "").trim();
+    const title = m?.[1]?.replace(CALENDAR_SUFFIX, "").replace(NAMED, "").trim();
     if (title) return title.charAt(0).toUpperCase() + title.slice(1);
   }
   if (startStr && lower.includes(startStr.toLowerCase())) {
@@ -411,10 +421,14 @@ export const createCalendarTool: Tool = {
       });
       if (existing) {
         console.log("[OfflineMate] Event already in the calendar, not added again");
-        // A repeating event is left alone: a correction would move the whole series.
-        lastEvent = existing.recurring
-          ? null
-          : { id: existing.id, title: title || "Event", start, end: existing.end, conversationId: toolConversation() };
+        // A repeating event is remembered as one, so a correction says it won't move the whole series.
+        lastEvents.set(toolConversation(), {
+          id: existing.id,
+          title: title || "Event",
+          start,
+          end: existing.end,
+          recurring: existing.recurring,
+        });
         return { ok: true, message: describeExistingEvent(title || "Event", start, existing.end), payload: { eventId: existing.id } };
       }
       const id = await Calendar.createEventAsync(calendar.id, {
@@ -424,7 +438,7 @@ export const createCalendarTool: Tool = {
         ...(location && { location }),
         ...(notes && { notes }),
       });
-      lastEvent = { id, title: title || "Event", start, end, conversationId: toolConversation() };
+      lastEvents.set(toolConversation(), { id, title: title || "Event", start, end });
       const msg = describeCreatedEvent(title || "Event", start, end);
       return { ok: true, message: msg, payload: { eventId: id } };
     } catch (e) {

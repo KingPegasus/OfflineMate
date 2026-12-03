@@ -218,8 +218,14 @@ export function wantsContactLookupIntent(normalizedLower: string): boolean {
  */
 export function wantsCalendarAddIntent(normalizedLower: string): boolean {
   // The add verb must start the request ("Add…", "Can you book…"), so "What should I make for dinner tonight?" stays direct.
-  const adds =
-    /^(?:(?:can|could|would) you\s+|please\s+)*(add|create|schedule|book|put|set up|make)\b[^.?!]{0,50}\b(appointment|meeting|event|lunch|dinner|interview)s?\b/;
+  const lead = /^(?:(?:can|could|would) you\s+|please\s+)*/.source;
+  // Any name ("Add yoga class … to my calendar", "Schedule weekly standup on Monday at 10 am"): before, only these six
+  // words counted, so the rest listed the day's events, or the model claimed it had scheduled them.
+  const adds = new RegExp(
+    `${lead}(?:(add|create|schedule|book|put|set up|make)\\b[^.?!]{0,50}\\b(appointment|meeting|event|lunch|dinner|interview)s?\\b` +
+      `|(add|put|create|schedule|book)\\b[^.?!]{0,60}\\b(to|in|on|into) (my|the) (calendar|diary)\\b` +
+      `|(schedule|book)\\s+(?!(?:a |an |the )?(?:reminder|alarm)s?\\b)[a-z])`,
+  );
   const when =
     /\b(today|tomorrow|tonight|this (morning|afternoon|evening)|next (week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|at \d|\d{1,2}(:\d{2})?\s?(am|pm)|\d{1,2}:\d{2})\b/;
   return adds.test(normalizedLower) && when.test(normalizedLower);

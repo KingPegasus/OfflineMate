@@ -255,6 +255,21 @@ export interface BackupRun {
   failed: string[];
   /** The password's key is missing from this phone, so nothing was saved (rather than saving it unencrypted). */
   missingPassword: boolean;
+  /** The backup was too big for the memory free now (usually many chat photos), so nothing was saved. */
+  tooBig?: boolean;
+}
+
+/** Android's OutOfMemoryError, as it reaches JavaScript from a native call. */
+export function isOutOfMemory(e: unknown): boolean {
+  return /OutOfMemoryError|out of memory/i.test(e instanceof Error ? `${e.message} ${String((e as { cause?: unknown }).cause ?? "")}` : String(e));
+}
+
+/** What to tell the user when "Back up now" or saving settings didn't save everywhere. */
+export function backupProblem(run: BackupRun): string | null {
+  if (run.missingPassword) return "Set the backup password again in Backup settings.";
+  if (run.tooBig) return "The backup is too big for the memory free now. Close other apps and try again, or turn off Photos in chats in Backup settings.";
+  if (run.failed.length > 0) return "The file may have been moved or deleted. In Backup settings, remove that place and add it again.";
+  return null;
 }
 
 let running: Promise<BackupRun> | null = null;
@@ -295,7 +310,7 @@ export function backUpNow(options: { fresh?: boolean } = {}): Promise<BackupRun>
       text = (await backupText(backup, key)).text;
     } catch (e) {
       console.warn("[OfflineMate] Backup couldn't be made:", e);
-      return { ...run, failed: backup.places.map(placeName) };
+      return { ...run, failed: backup.places.map(placeName), tooBig: isOutOfMemory(e) };
     }
     for (const place of backup.places) {
       try {
@@ -384,6 +399,17 @@ function deleteNotesAndMemories(db: ReturnType<typeof getDb>) {
   }
 }
 
+/** A restore that failed. `changed`: false when nothing on the phone was changed (the database step failed). */
+export class RestoreError extends Error {
+  constructor(
+    readonly changed: boolean,
+    readonly cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = "RestoreError";
+  }
+}
+
 export interface RestoreResult {
   added: BackupSummary;
   /** "Keep chats after closing the app" was off and has been turned on, so restored chats stay. */
@@ -415,63 +441,72 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
     : new Set(db.getAllSync<{ content: string }>("SELECT content FROM conversation_memory").map((r) => norm(r.content)));
   const newMemories = new Set(plan.memories.map((m) => norm(m.content)).filter((t) => !knownMemories.has(t))).size;
 
-  // One transaction: if adding fails, "replace" hasn't deleted anything either.
-  db.withTransactionSync(() => {
-    if (replace) deleteNotesAndMemories(db);
-    for (const n of plan.notes) {
-      db.runSync("INSERT OR IGNORE INTO notes (id, title, content, created_at) VALUES (?, ?, ?, ?)", [
-        n.id,
-        n.title,
-        n.content,
-        n.created_at,
-      ]);
-    }
-    for (const m of plan.memories) {
-      db.runSync("INSERT OR IGNORE INTO conversation_memory (id, content, created_at) VALUES (?, ?, ?)", [
-        m.id,
-        m.content,
-        m.created_at,
-      ]);
-    }
-  });
-  // A memory said again on this phone has a different id from the one in the backup: keep one of each.
   try {
-    removeDuplicateMemories();
-  } catch {
-    // Not fatal: the extra copy can be deleted in Notes → Memories.
+    // One transaction: if adding fails, "replace" hasn't deleted anything either.
+    db.withTransactionSync(() => {
+      if (replace) deleteNotesAndMemories(db);
+      for (const n of plan.notes) {
+        db.runSync("INSERT OR IGNORE INTO notes (id, title, content, created_at) VALUES (?, ?, ?, ?)", [
+          n.id,
+          n.title,
+          n.content,
+          n.created_at,
+        ]);
+      }
+      for (const m of plan.memories) {
+        db.runSync("INSERT OR IGNORE INTO conversation_memory (id, content, created_at) VALUES (?, ?, ?)", [
+          m.id,
+          m.content,
+          m.created_at,
+        ]);
+      }
+    });
+  } catch (e) {
+    throw new RestoreError(false, e);
   }
-  // Search finds notes by meaning; indexing runs in the background, like for a new note.
-  for (const n of plan.notes) indexNoteForRetrieval(n.id, n.title, n.content);
-  // Wait for the old photos to go: a restored photo can have the same name, and deleting it late would lose it.
-  if (replace) await chats.clearAllConversations();
-
-  const paths: Record<string, string> = {};
-  for (const [name, data] of Object.entries(plan.images)) {
+  try {
+    // A memory said again on this phone has a different id from the one in the backup: keep one of each.
     try {
-      paths[name] = await writeChatImageBase64(name, data);
-    } catch (e) {
-      console.warn("[OfflineMate] Restore: couldn't save a chat photo:", e);
+      removeDuplicateMemories();
+    } catch {
+      // Not fatal: the extra copy can be deleted in Notes → Memories.
     }
-  }
-  const messages: ChatMessage[] = plan.messages.map(({ imageFile, ...m }) =>
-    imageFile && paths[imageFile] ? { ...m, imageUri: paths[imageFile] } : m,
-  );
+    // Search finds notes by meaning; indexing runs in the background, like for a new note.
+    for (const n of plan.notes) indexNoteForRetrieval(n.id, n.title, n.content);
+    // Wait for the old photos to go: a restored photo can have the same name, and deleting it late would lose it.
+    if (replace) await chats.clearAllConversations();
 
-  const settings = useSettingsStore.getState();
-  let turnedOnKeepChats = false;
-  if (plan.conversations.length > 0) {
-    if (!settings.persistChatHistory) {
-      settings.setPersistChatHistory(true);
-      turnedOnKeepChats = true;
+    const paths: Record<string, string> = {};
+    for (const [name, data] of Object.entries(plan.images)) {
+      try {
+        paths[name] = await writeChatImageBase64(name, data);
+      } catch (e) {
+        console.warn("[OfflineMate] Restore: couldn't save a chat photo:", e);
+      }
     }
-    useChatStore.getState().addConversations(plan.conversations, messages);
+    const messages: ChatMessage[] = plan.messages.map(({ imageFile, ...m }) =>
+      imageFile && paths[imageFile] ? { ...m, imageUri: paths[imageFile] } : m,
+    );
+
+    const settings = useSettingsStore.getState();
+    let turnedOnKeepChats = false;
+    if (plan.conversations.length > 0) {
+      if (!settings.persistChatHistory) {
+        settings.setPersistChatHistory(true);
+        turnedOnKeepChats = true;
+      }
+      useChatStore.getState().addConversations(plan.conversations, messages);
+    }
+    if (mode === "replace") {
+      const s = plan.settings;
+      if (s.webSearchEnabled !== undefined) settings.setWebSearchEnabled(s.webSearchEnabled);
+      if (s.voiceEnabled !== undefined) settings.setVoiceEnabled(s.voiceEnabled);
+      if (s.showTechnicalDetails !== undefined) settings.setShowTechnicalDetails(s.showTechnicalDetails);
+    }
+    const added = summarize({ ...plan, images: Object.fromEntries(Object.keys(paths).map((k) => [k, ""])) });
+    return { added: { ...added, memories: newMemories }, turnedOnKeepChats };
+  } catch (e) {
+    // Notes and memories are in by now; chats or photos may not be.
+    throw new RestoreError(true, e);
   }
-  if (mode === "replace") {
-    const s = plan.settings;
-    if (s.webSearchEnabled !== undefined) settings.setWebSearchEnabled(s.webSearchEnabled);
-    if (s.voiceEnabled !== undefined) settings.setVoiceEnabled(s.voiceEnabled);
-    if (s.showTechnicalDetails !== undefined) settings.setShowTechnicalDetails(s.showTechnicalDetails);
-  }
-  const added = summarize({ ...plan, images: Object.fromEntries(Object.keys(paths).map((k) => [k, ""])) });
-  return { added: { ...added, memories: newMemories }, turnedOnKeepChats };
 }

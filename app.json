@@ -70,7 +70,8 @@
       "./plugins/with-optional-hardware",
       "./plugins/with-foldable-activity",
       "./plugins/with-text-line-breaking",
-      "./plugins/with-reminder-restart"
+      "./plugins/with-reminder-restart",
+      "./plugins/with-large-heap"
     ],
     "experiments": {
       "typedRoutes": true

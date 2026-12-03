@@ -14,6 +14,8 @@ import {
   setUpBackup,
   turnOffBackup,
   unlockBackup,
+  backupProblem,
+  RestoreError,
 } from "@/backup/backup-service";
 import { describeSummary, MIN_PASSWORD_LENGTH, type BackupContent, type BackupEnvelope } from "@/backup/backup-format";
 import { useBackupStore, type BackupPlace } from "@/stores/backup-store";
@@ -197,7 +199,8 @@ export function BackupSettingsDialog({ onClose }: { onClose: () => void }) {
     try {
       const run = await changeBackup(options, await keyChoice());
       onClose();
-      if (run.failed.length > 0) Alert.alert("Settings saved", `But the backup to ${run.failed.join(", ")} didn't work.`);
+      const problem = backupProblem(run);
+      if (problem) Alert.alert("Settings saved", `But the backup to ${run.failed.join(", ")} didn't work. ${problem}`);
     } finally {
       setBusy(false);
     }
@@ -380,7 +383,13 @@ export function RestoreBackupDialog({ envelope, onClose }: { envelope: BackupEnv
       Alert.alert("Restored", added === "nothing" ? "Everything in this backup was already here." : `Added ${added}.`);
     } catch (e) {
       console.warn("[OfflineMate] Restore failed:", e);
-      Alert.alert("Not restored", "Something went wrong. Nothing was deleted unless you chose Replace.");
+      // Since 0.15.0 a failed database step changes nothing, even with Replace; a later step can leave part of it in.
+      Alert.alert(
+        "Not restored",
+        e instanceof RestoreError && e.changed
+          ? "Only part of the backup was restored. Check your notes and chats, then try again."
+          : "Something went wrong, so nothing on this phone was changed. If the phone is nearly full, free some space and try again.",
+      );
     } finally {
       setBusy(false);
     }

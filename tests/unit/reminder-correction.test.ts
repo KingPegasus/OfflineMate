@@ -105,6 +105,19 @@ describe("correcting the reminder just set", () => {
     expect(await changeLastReminder("make it 11 am", "chat-a")).toMatch(/^Changed\./);
   });
 
+  it("moves each chat's own reminder, even after another chat set one", async () => {
+    vi.mocked(Notifications.scheduleNotificationAsync).mockResolvedValueOnce("bread").mockResolvedValueOnce("letter");
+    setToolConversation("chat-b");
+    await setReminderTool.execute({ query: "remind me on Friday at 4 pm to buy bread" });
+    setToolConversation("chat-a");
+    await setReminderTool.execute({ query: "remind me on Friday at 10 am to post the letter" });
+    setToolConversation(null);
+    vi.mocked(Notifications.cancelScheduledNotificationAsync).mockClear();
+    expect(await changeLastReminder("I said 5 pm", "chat-b")).toMatch(/^Changed\. Reminder set for .+5:00.+: buy bread\./);
+    expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith("bread");
+    expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalledWith("letter");
+  });
+
   it("moves the reminder: cancels the old one and sets the new one", async () => {
     vi.mocked(Notifications.scheduleNotificationAsync)
       .mockResolvedValueOnce("first")
