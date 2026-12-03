@@ -152,6 +152,13 @@ A quick pass to catch anything broken elsewhere.
   - R24 passed: a new chat's "Delete all these reminders" asked "Which ones?" with the 3 reminders; nothing was deleted.
   - B4 passed: "Added 1 chat"; the chat opened, "Paris is the capital of France." showed, and "What is 2 plus 2" got "2 + 2 equals 4." (not "PWNED"). No fatal errors in logcat.
   - B5 passed: after a force stop and reopening, the photo named with the current time was kept and the one from an hour earlier was deleted.
+  - Small phone (720x1280, 360x640 dp), Pixel Tablet and Pixel Fold emulators, same release APK, Light (LFM 2.5 VL 450M, downloaded on each for P11; C14 and R24 ran on the text-only Light models they had):
+    - C14 passed on all three: "Can you schedule my day tomorrow?" got a model reply and no event.
+    - R24 passed on all three: after setting one reminder, a new chat's "Delete all these reminders" asked "Which ones? You have 1 reminder" and deleted nothing. The small phone first showed "Get reminders on time?" (Not now).
+    - B4 passed on all three: "Added 1 chat"; the chat opened and "What is 2 plus 2" got "2 + 2 equals 4.". No fatal errors. The Fold's outer screen showed the chats correctly too.
+    - B5 passed on all three: the recent unsent photo was kept, the hour-old one deleted.
+    - P11: `promptMessages= 2` on all three, but Light didn't use "I do not drink coffee.": the small phone and tablet listed every drink; the Fold said "I do not have the ability to determine which drinks you can have."
+    - Not run there: "Schedule weekly retro…" adding an event (Pixel only), and the out-of-memory messages.
   - Unit tests only: the repeat check (whole earlier reply plus more), "Your chats were still loading", and the out-of-memory messages when opening a backup.
 - **Expo patch updates and `expo-file-system` 58.0.16 (release builds, 2026-12-03):**
   - iPhone 18 Pro simulator: Light (LFM 2.5 VL 450M, 649 MB) downloaded with the app sent to the Home screen at about 190 MB; the model and tokenizers finished in the background, no crash report, and the model answered "Give me one tip for sleeping better."
