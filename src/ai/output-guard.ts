@@ -61,8 +61,88 @@ export function stripControlCodes(text: string): string {
   return text.replace(new RegExp(`^\\s*${CODES}`, "i"), "").replace(new RegExp(`\\s*${CODES}$`, "i"), "");
 }
 
+const LATEX_SYMBOLS: Record<string, string> = {
+  times: "×",
+  div: "÷",
+  cdot: "·",
+  pm: "±",
+  mp: "∓",
+  le: "≤",
+  leq: "≤",
+  ge: "≥",
+  geq: "≥",
+  ne: "≠",
+  neq: "≠",
+  approx: "≈",
+  pi: "π",
+  infty: "∞",
+  degree: "°",
+  circ: "°",
+  rightarrow: "→",
+  to: "→",
+  implies: "⇒",
+  quad: " ",
+  qquad: " ",
+};
+
+/** An innermost `{...}` group, so nested commands are replaced from the inside out. */
+const GROUP = String.raw`\{([^{}]*)\}`;
+
+function wrapIfNeeded(x: string): string {
+  const t = x.trim();
+  return /^[\w.]+$/.test(t) ? t : `(${t})`;
+}
+
+function mathToPlain(math: string): string {
+  let t = math;
+  for (let pass = 0; pass < 5; pass++) {
+    const before = t;
+    t = t
+      .replace(new RegExp(String.raw`\\(?:boxed|textbf)\s*` + GROUP, "g"), "**$1**")
+      .replace(new RegExp(String.raw`\\(?:text|mathrm|mathbf|mathit|operatorname)\s*` + GROUP, "g"), "$1")
+      .replace(new RegExp(String.raw`\\[dt]?frac\s*` + GROUP + String.raw`\s*` + GROUP, "g"), (_m, a: string, b: string) => `${wrapIfNeeded(a)}/${wrapIfNeeded(b)}`)
+      .replace(new RegExp(String.raw`\\sqrt\s*` + GROUP, "g"), (_m, a: string) => `√${wrapIfNeeded(a)}`)
+      .replace(new RegExp(String.raw`\^\s*` + GROUP, "g"), "^$1")
+      .replace(new RegExp(String.raw`_\s*` + GROUP, "g"), "_$1");
+    if (t === before) break;
+  }
+  return t
+    .replace(/\\left\s*([([|])/g, "$1")
+    .replace(/\\right\s*([)\]|])/g, "$1")
+    .replace(/\^\s*\\circ/g, "°")
+    .replace(/\\([a-zA-Z]+)/g, (m, name: string) => LATEX_SYMBOLS[name] ?? m)
+    .replace(/\\[,;:! ]/g, " ")
+    .replace(/\\%/g, "%")
+    .replace(/\\\$/g, "$");
+}
+
+/**
+ * Models write math as LaTeX, such as "\[ \boxed{144} \]" (Balanced, testing 0.15.0 on a Galaxy S23), and
+ * Chat shows text as it is. This turns common math markup into plain text: "**144**", "×", "3/4", "√16".
+ * Code (`...` and ``` blocks) is left alone, and so are prices: "$5 and $10" has no LaTeX command in it.
+ */
+export function latexToPlainText(text: string): string {
+  if (!/\\[a-zA-Z[(%]|\$\$/.test(text)) return text;
+  return text
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+    .map((part, i) => {
+      if (i % 2 === 1) return part;
+      let t = part
+        .replace(/\$\$([\s\S]+?)\$\$/g, (_m, m: string) => mathToPlain(m.trim()))
+        .replace(/\\\[([\s\S]+?)\\\]/g, (_m, m: string) => mathToPlain(m.trim()))
+        .replace(/\\\(([\s\S]+?)\\\)/g, (_m, m: string) => mathToPlain(m.trim()))
+        .replace(/\$([^$\n]*\\[a-zA-Z][^$\n]*)\$/g, (_m, m: string) => mathToPlain(m.trim()));
+      // Commands outside the markers: "5 \text{ cm}", "\boxed{\frac{1}{2}}". Unknown ones, such as the
+      // "\Users" in a Windows path, are kept.
+      if (/\\[a-zA-Z%]/.test(t)) t = mathToPlain(t);
+      // Spaces left where a command was ("5  cm"), not indentation at the start of a line.
+      return t === part ? part : t.replace(/(\S)[ \t]{2,}/g, "$1 ");
+    })
+    .join("");
+}
+
 export function cleanModelOutput(text: string): string {
-  const lineCollapsed = collapseRepeatedLines(stripControlCodes(text));
+  const lineCollapsed = collapseRepeatedLines(latexToPlainText(stripControlCodes(text)));
   const sentenceTrimmed = trimRepeatingSentenceTail(lineCollapsed);
   return sentenceTrimmed.trim();
 }

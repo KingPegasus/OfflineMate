@@ -9,6 +9,7 @@ import {
 } from "@/ai/model-registry";
 import { asksToSearchWeb, normalizeIntentInput, routeIntent, type IntentType } from "@/ai/intent-router";
 import { buildLocalDateTimeAnswer } from "@/utils/local-datetime";
+import { answerArithmetic } from "@/utils/arithmetic";
 import { retrieveContextForQuery } from "@/ai/rag-pipeline";
 import { buildKeywordNotesReply, searchNotesByKeywords } from "@/context/keyword-notes";
 import { buildPrompt } from "@/ai/prompt-builder";
@@ -775,8 +776,11 @@ export function useLLMChat() {
         let agenticDirectAnswer: string | undefined;
         let needsPostInterruptDelay = false;
 
-        if (intent === "datetime") {
-          const localDateTime = buildLocalDateTimeAnswer(cleaned);
+        // A message that is only a sum is worked out here: the model got "What is 12 x13 - 12" wrong or wrote
+        // LaTeX (testing 0.15.0).
+        const sumAnswer = imageUri || intent === "datetime" ? null : answerArithmetic(cleaned);
+        if (intent === "datetime" || sumAnswer) {
+          const localDateTime = sumAnswer ?? buildLocalDateTimeAnswer(cleaned);
           if (localDateTime) {
             const spokenOutput = cleanModelOutput(localDateTime);
             const finalOutput = spokenOutput;
@@ -790,7 +794,7 @@ export function useLLMChat() {
               await speak(spokenOutput);
             }
             console.log(
-              `[OfflineMate] Assistant delivered: intent=${intent} finalLen=${finalOutput.length} text=${JSON.stringify(finalOutput)}`,
+              `[OfflineMate] Assistant delivered: intent=${sumAnswer ? "arithmetic" : intent} finalLen=${finalOutput.length} text=${JSON.stringify(finalOutput)}`,
             );
             return;
           }

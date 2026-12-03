@@ -118,6 +118,8 @@ A quick pass to catch anything broken elsewhere.
 | E7 | "Search the web for the population of Iceland" | An answer from results, with page buttons |
 | E8 | "Tell me a joke" | A joke, no repeated text |
 | E9 | Check Android's crash log (`adb logcat -b crash`) after the run | Empty |
+| E10 | "What is 12 x13 - 12", in a new chat and after a reminder message; then "What is 15% of 80" and "What is 5 / 0" | "12 × 13 - 12 = 144" every time, "15% of 80 = 12", "You can't divide by zero." (the app answers, not the model) |
+| E11 | "What is 2x + 3 when x is 4?" and "A train goes 60 km in 45 minutes. What is its speed in km per hour?" | The model answers, and no `\boxed`, `\frac`, `\times` or `\[` shows in the reply |
 
 ## Results from 0.15.0 (2026-12-03)
 

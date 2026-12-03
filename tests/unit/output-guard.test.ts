@@ -1,4 +1,4 @@
-import { cleanModelOutput, looksLikeToolEcho } from "@/ai/output-guard";
+import { cleanModelOutput, latexToPlainText, looksLikeToolEcho } from "@/ai/output-guard";
 
 describe("looksLikeToolEcho", () => {
   it("catches a reply that repeats the tool name or payload", () => {
@@ -37,3 +37,40 @@ describe("output guard", () => {
   });
 });
 
+
+describe("latexToPlainText", () => {
+  it("shows the S23 reply's boxed answer as bold text", () => {
+    // Found testing 0.15.0: Balanced ended "Therefore, the final answer is:\n\n\[ \boxed{144} \]".
+    expect(cleanModelOutput("Therefore, the final answer is:\n\n" + String.raw`\[ \boxed{144} \]`)).toBe(
+      "Therefore, the final answer is:\n\n**144**",
+    );
+  });
+
+  it.each([
+    [String.raw`\( 12 \times 13 = 156 \)`, "12 × 13 = 156"],
+    [String.raw`$$\frac{3}{4} = 0.75$$`, "3/4 = 0.75"],
+    [String.raw`$\frac{a+b}{2}$`, "(a+b)/2"],
+    [String.raw`\sqrt{16} = 4`, "√16 = 4"],
+    [String.raw`\sqrt{x + 1}`, "√(x + 1)"],
+    [String.raw`10 \div 2 \cdot 3`, "10 ÷ 2 · 3"],
+    [String.raw`5 \text{ cm}`, "5 cm"],
+    [String.raw`x \leq 3, y \neq 0, z \approx \pi`, "x ≤ 3, y ≠ 0, z ≈ π"],
+    [String.raw`\left( 2 + 3 \right) \times 4`, "( 2 + 3 ) × 4"],
+    [String.raw`30^\circ`, "30°"],
+    [String.raw`\boxed{\frac{1}{2}}`, "**1/2**"],
+    [String.raw`\(x^{2} + 1\)`, "x^2 + 1"],
+    [String.raw`50\%`, "50%"],
+  ])("turns %j into %j", (latex, plain) => {
+    expect(latexToPlainText(latex)).toBe(plain);
+  });
+
+  it.each([
+    "It costs $5 and $10 for two.",
+    String.raw`Use ` + "`" + String.raw`\frac{a}{b}` + "`" + " for a fraction in LaTeX.",
+    "```latex\n" + String.raw`\frac{a}{b}` + "\n```",
+    String.raw`Open C:\Users\name\Documents`,
+    "Plain text with no math.",
+  ])("leaves %j alone", (text) => {
+    expect(latexToPlainText(text)).toBe(text);
+  });
+});
