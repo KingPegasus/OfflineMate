@@ -160,6 +160,13 @@ A quick pass to catch anything broken elsewhere.
     - P11: `promptMessages= 2` on all three, but Light didn't use "I do not drink coffee.": the small phone and tablet listed every drink; the Fold said "I do not have the ability to determine which drinks you can have."
     - Not run there: "Schedule weekly retro…" adding an event (Pixel only), and the out-of-memory messages.
   - Unit tests only: the repeat check (whole earlier reply plus more), "Your chats were still loading", and the out-of-memory messages when opening a backup.
+- **Real phone: Galaxy S23 Ultra, 0.15.0 release build (2026-12-04):** the installed APK was the same file as the build.
+  - Keyboard: opened in a new chat with the header in place, 70 px between the text field and the keyboard; Back, reopen straight away and tap the message box, 10 of 10 the same.
+  - Newest reply: 10 of 10 fully shown in a long chat (Balanced, about 33 tokens a second).
+  - C14: "Can you schedule my day tomorrow?" added no event, but Balanced replied "Yes, I can schedule your day tomorrow.", which promises something the app didn't do.
+  - R24: with one test reminder, a new chat's "Delete all these reminders" asked "Which ones? You have 1 reminder" and deleted nothing. The test reminder was then deleted.
+  - Models: switching Balanced to Light mid-reply, Light answering, switching back, force stop and reopening all worked; the OpenMP setting was logged.
+  - Not done on the phone: the photo, backup and photo cleanup checks (they need files added to the phone), and backups to Google Drive and Dropbox.
 - **Earlier crashes and issues, retested (0.15.0 release build, 2026-12-03):** the installed APK is the same file as the build, and it contains the strings added by every review fix. Details are in `docs/CRASHES.md`.
   - Crash 1: arm64 `Module::~Module` has no LSE atomics; on the Pixel emulator, freeing Balanced while a reply was being written, switching back, and a force stop and reopen didn't crash.
   - Crashes 2 and 7: ten pairs of quick mic holds on four emulators, no crash.
