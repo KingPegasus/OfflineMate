@@ -9,7 +9,7 @@ Writes:
   ../assets/icon.png                1024, full square, no transparency (iOS and Expo's icon)
   ../assets/adaptive-icon.png       1024 = 108 dp: the orb on transparent, inside Android's safe zone (background: yellow)
   ../assets/adaptive-monochrome.png the mark alone, for Android 13+ themed icons
-  ../assets/splash-icon.png         1024, the orb on transparent (splash screen)
+  ../assets/splash-icon.png         1024, the orb on transparent, without the ring (splash screen)
   ../assets/play-store-listing/store-icon-512.png   512, full square
   ../website/apple-touch-icon.png   180, full square (iOS rounds it)
   ../website/icon-192.png, icon-512.png, offlinemate.png (384), offlinemate-s.png (64), favicon.ico (16, 32, 48):
@@ -55,8 +55,8 @@ def radial(n, cx, cy, r, stops):
     return Image.fromarray(rgb.astype(np.uint8), "RGB").convert("RGBA")
 
 
-def orb(n, visible=1.0):
-    """The shadow, orb, ring and mark on transparent. visible: the share of the canvas that is the visible icon."""
+def orb(n, visible=1.0, ring=True):
+    """The shadow, orb, ring (unless ring=False) and mark on transparent. visible: the share of the canvas that is the visible icon."""
     v = n * visible
     r, c = v * ORB_R, n / 2
     out = Image.new("RGBA", (n, n), (0, 0, 0, 0))
@@ -71,7 +71,8 @@ def orb(n, visible=1.0):
     ball.putalpha(m)
     out.alpha_composite(ball)
     rr = r * RING
-    ImageDraw.Draw(out).ellipse((c - rr, c - rr, c + rr, c + rr), outline=(255, 255, 255, 150), width=max(1, round(v * 0.012)))
+    if ring:
+        ImageDraw.Draw(out).ellipse((c - rr, c - rr, c + rr, c + rr), outline=(255, 255, 255, 150), width=max(1, round(v * 0.012)))
     return centre(out, fit(mark, v * MARK_H))
 
 
@@ -97,7 +98,8 @@ square(1024).save(assets / "icon.png")
 # 72 dp circle, so round, squircle and square launchers all show the whole orb (bigger on 2026-12-04, owner's request).
 shrink(orb(2048, visible=72 / 108), 1024).save(assets / "adaptive-icon.png")
 centre(Image.new("RGBA", (1024, 1024), (255, 255, 255, 0)), fit(mark, 1024 * 72 / 108 * MARK_H)).save(assets / "adaptive-monochrome.png")
-shrink(orb(2048, visible=1 / (ORB_R * RING * 2 + 0.04)), 1024).save(assets / "splash-icon.png")
+# No ring on the splash screen (owner's request, 2026-12-04): the orb alone on the dark background.
+shrink(orb(2048, visible=1 / (ORB_R * 2 + 0.06), ring=False), 1024).save(assets / "splash-icon.png")
 square(512, opaque=False).save(assets / "play-store-listing" / "store-icon-512.png")  # 32-bit PNG, fully opaque
 square(180).save(web / "apple-touch-icon.png")
 for name, size in (("icon-192.png", 192), ("icon-512.png", 512), ("offlinemate.png", 384), ("offlinemate-s.png", 64)):

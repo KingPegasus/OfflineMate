@@ -6,7 +6,7 @@ Upload these in **Play Console → Grow users → Store presence → Main store 
 | --- | --- | --- | --- |
 | App icon | `store-icon-512.png` | 512×512 PNG | The white bubble and lock on a 3D blue orb on yellow (#ffcf3f), full square, matching the feature graphic: Play adds its own rounded mask and shadow, and the shading is inside the artwork. Made by `marketing/tools/make_icons.py` from `assets/logo-mark.png`, with the app and website icons. New in 0.15.0: **upload it in Play Console** with the 0.15.0 release. |
 | Feature graphic | `feature-graphic-1024x500.png` | 1024×500 PNG | "No signal? Still got answers." on gold, with our logo in white surrounded by Wi-Fi off, no signal and airplane mode. Made from `marketing/video/feature.html`. See [Feature graphic](#feature-graphic). **On 2026-12-01, Play was still showing the plain one from April 2026.** |
-| Phone screenshots | `screenshots/phone/phone-01-…phone-07-*.png` | 1080×1920 (9:16) | Upload in number order; the first three show in search results. Delete the old set in Play Console first. |
+| Phone screenshots | `screenshots/phone/phone-01-…phone-08-*.png` | 1080×1920 (9:16) | Upload in number order; the first three show in search results. Delete the old set in Play Console first. Since 0.15.0 they use the gold background of the feature graphic. |
 | 7-inch tablet screenshots | `screenshots/tablet/tablet7/*.png` | 1920×1080 (16:9) | Plain screens. Taken on the Pixel Tablet emulator with `wm size 1920x1080` and `wm density 280` (about 1097×617 dp), so the tablet layout still shows. |
 | 10-inch tablet screenshots | `screenshots/tablet/tablet10/*.png` | 2560×1440 (16:9) | Plain screens. Taken on the Pixel Tablet emulator with `wm size 2560x1440` and `wm density 320` (1280×720 dp). |
 | Foldable screenshots | `screenshots/foldable/fold-01-…fold-07-*.png` | See below | **Foldable Screenshots** section. Delete the 7 old images (0.13.0) first. |
@@ -34,12 +34,15 @@ After uploading it, search for OfflineMate on Play and check that the new one sh
 1. `phone-01-offline-chat.png`: "Your AI assistant, no internet needed" (chat answered on the phone)
 2. `phone-02-ask-about-a-photo.png`: "Ask about any photo, offline" (a café menu photo answered by LFM 2.5 VL 1.6B in airplane mode)
 3. `phone-03-built-in-tools.png`: "More than chat" (Help, with examples of what to ask)
-4. `phone-04-private-notes.png`: "Notes stay on your device"
-5. `phone-05-pick-a-size.png`: "A size that fits your phone" (Setup, with Light, Balanced and Smartest)
-6. `phone-06-choose-a-model.png`: "Choose your model" (Light's model list, with file sizes and Delete)
-7. `phone-07-privacy.png`: "You control your privacy" (Settings, scrolled to the options)
+4. `phone-04-reads-qr-codes.png`: "Reads QR codes, offline" (a Wi-Fi QR code read in Chat)
+5. `phone-05-remembers.png`: "It remembers for you" (Notes → Memories, with Delete)
+6. `phone-06-private-notes.png`: "Notes stay on your device" (the three sample notes)
+7. `phone-07-pick-a-size.png`: "A size that fits your phone" (Settings, with Light, Balanced and Smartest)
+8. `phone-08-privacy.png`: "You control your privacy" (Settings, scrolled to the options and Backup)
 
-Tablet screenshots (`screenshots/tablet/tablet7/` and `tablet10/`): `tab7-01-offline-chat` … `tab7-06-privacy` and `tab10-01-offline-chat` … `tab10-06-privacy` (`01-offline-chat`, `02-ask-about-a-photo`, `03-private-notes`, `04-pick-a-size`, `05-choose-a-model`, `06-privacy`). All the images show 0.14.0. The tablet photo shot uses LFM 2.5 VL 450M on Light and asks "What drinks are on this menu, and how much is a latte?"; the phone's harder question ("Which drink is cheapest…") got a wrong answer from the 450M model, so it isn't used on tablets.
+All eight were taken on the 0.15.0 release build (`ops_pixel`, Balanced, airplane mode, demo status bar) on 2026-12-04. The Notes, Memories and Settings screens changed in 0.15.0, and "Choose your model" was dropped for the QR code and memory shots.
+
+Tablet screenshots (`screenshots/tablet/tablet7/` and `tablet10/`): `tab7-01-offline-chat` … `tab7-06-privacy` and `tab10-01-offline-chat` … `tab10-06-privacy` (`01-offline-chat`, `02-ask-about-a-photo`, `03-private-notes`, `04-pick-a-size`, `05-choose-a-model`, `06-privacy`). The chat and photo shots show 0.14.0, which looks the same; Notes (with the Notes/Memories switch), setup (with "Needs 6 GB+"), the model list and Settings (with Delete data and Backup) were retaken on the 0.15.0 release build on 2026-12-04, on Light (LFM 2.5 VL 450M in use). The tablet photo shot uses LFM 2.5 VL 450M on Light and asks "What drinks are on this menu, and how much is a latte?"; the phone's harder question ("Which drink is cheapest…") got a wrong answer from the 450M model, so it isn't used on tablets.
 
 The first three show in search results, so they carry the pitch: offline chat, photo questions and the tools. The setup screens come after. The listing text (title, descriptions, What's new) and the keyword research are in [`listing.md`](listing.md).
 
@@ -52,7 +55,9 @@ Play needs 3–8, including at least one unfolded **1:1**, one unfolded **4:3** 
 3. `fold-03-cover-10x16.png`: the same chat on the cover screen (1080×1728, **10:16**)
 4. `fold-04-notes-4x3.png`: Notes (4:3)
 5. `fold-05-models-4x3.png`: Balanced's model list (4:3)
-6. `fold-06-settings-4x3.png`: Settings, scrolled to the options (4:3)
+6. `fold-06-settings-4x3.png`: Settings, scrolled to the options and Backup (4:3)
+
+Shots 4–6 were retaken on the 0.15.0 release build on 2026-12-04 (Notes/Memories switch, Delete data, Backup); the photo and cover shots look the same in 0.15.0.
 7. `fold-07-photo-3x4.png`: photo question, upright (1656×2208, 3:4)
 
 ## Play's image rules

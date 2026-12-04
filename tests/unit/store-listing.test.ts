@@ -74,7 +74,8 @@ describe("Play store listing text", () => {
       ["tablet/tablet7", tab7, [1920, 1080]],
       ["tablet/tablet10", tab7.map((f) => f.replace("tab7-", "tab10-")), [2560, 1440]],
     ] as const;
-    expect(phone).toHaveLength(7);
+    expect(phone.length).toBeGreaterThanOrEqual(4); // Play allows 2-8; 4+ is needed for promotion
+    expect(phone.length).toBeLessThanOrEqual(8);
     expect(tab7).toHaveLength(6);
     for (const [dir, files, size] of sets) {
       expect(fs.readdirSync(path.join(root, dir)).sort(), dir).toEqual([...files].sort());

@@ -36,7 +36,31 @@
     }
   },
   {
-    "out": "../out/store/phone/phone-04-private-notes.png",
+    "out": "../out/store/phone/phone-04-reads-qr-codes.png",
+    "w": 1080,
+    "h": 1920,
+    "params": {
+      "layout": "store",
+      "shot": "qr-chat",
+      "kicker": "QR codes",
+      "head": "Reads <em>QR codes</em>, offline",
+      "sub": "Wi-Fi codes, links and more."
+    }
+  },
+  {
+    "out": "../out/store/phone/phone-05-remembers.png",
+    "w": 1080,
+    "h": 1920,
+    "params": {
+      "layout": "store",
+      "shot": "memories",
+      "kicker": "Memory",
+      "head": "It <em>remembers</em> for you",
+      "sub": "Say “remember…”. See or delete it in Notes."
+    }
+  },
+  {
+    "out": "../out/store/phone/phone-06-private-notes.png",
     "w": 1080,
     "h": 1920,
     "params": {
@@ -44,35 +68,23 @@
       "shot": "notes",
       "kicker": "Private",
       "head": "Notes stay <em>on your device</em>",
-      "sub": "No account, and no cloud sync."
+      "sub": "No account. Back up only if you choose."
     }
   },
   {
-    "out": "../out/store/phone/phone-05-pick-a-size.png",
+    "out": "../out/store/phone/phone-07-pick-a-size.png",
     "w": 1080,
     "h": 1920,
     "params": {
       "layout": "store",
-      "shot": "onboarding",
+      "shot": "settings",
       "kicker": "Simple setup",
       "head": "A size that <em>fits your phone</em>",
       "sub": "Light, Balanced or Smartest. We'll recommend one."
     }
   },
   {
-    "out": "../out/store/phone/phone-06-choose-a-model.png",
-    "w": 1080,
-    "h": 1920,
-    "params": {
-      "layout": "store",
-      "shot": "picker",
-      "kicker": "Open models",
-      "head": "Choose your <em>model</em>",
-      "sub": "The image icon means it can look at photos."
-    }
-  },
-  {
-    "out": "../out/store/phone/phone-07-privacy.png",
+    "out": "../out/store/phone/phone-08-privacy.png",
     "w": 1080,
     "h": 1920,
     "params": {
