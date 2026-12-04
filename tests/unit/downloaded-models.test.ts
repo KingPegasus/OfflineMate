@@ -198,7 +198,7 @@ describe("the two Gemma 4 E2B models, published with the same file name", () => 
   });
 
   it("having one doesn't count as having the other, or protect it", async () => {
-    install("standard", "gemma4-e2b", 2451);
+    install("standard", "gemma4-e2b", 3066);
     const choice = { selectedTier: "standard" as const, tierModelIds: { standard: "gemma4-e2b" } };
     expect(await ids(choice)).toEqual(["gemma4-e2b"]);
     install("full", "gemma4-e2b-multimodal", 4168);

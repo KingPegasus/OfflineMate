@@ -293,6 +293,7 @@ If a field has a character limit, keep the first sentences.
 
 - The text and photo versions are published with the same file name, so one could replace the other. The photo version is now stored separately (`separateGemmaPhotoModel` in `src/ai/model-manager.ts`).
 - When adding a model, check that its file names aren't already used.
+- **Android, 0.15.0:** both models' Vulkan builds close the app as they load (missing Vulkan operators, [CRASHES.md](./CRASHES.md#found-in-testing)), so Android uses the XNNPACK builds. Their published names are the same too (`gemma_4_e2b_xnnpack_8da4w.pte`), so the photo model is saved as `gemma4_e2b_multimodal_xnnpack.pte`. The XNNPACK text model (3.22 GB) is bigger than the 3 GB that `separateGemmaPhotoModel` uses to spot a photo model on iOS, so on Android that check is skipped. **Check next:** after each react-native-executorch update, whether Android still defaults to Vulkan and whether its Vulkan backend has `aten.rms_norm` and `et_vk.gemma_custom_sdpa`.
 
 ## Requests can get stuck on an address that doesn't answer
 

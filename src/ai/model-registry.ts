@@ -204,6 +204,12 @@ const qwen35_2b: ModelSpec = {
   runtime: QWEN3_5_2B_QUANTIZED,
 };
 
+// Android's default export of both Gemma 4 E2B models is Vulkan, which closes the app as it loads: the
+// text model is missing `aten.rms_norm`, the photo model `et_vk.gemma_custom_sdpa` (docs/CRASHES.md,
+// 0.15.0). Android uses the XNNPACK exports (CPU) instead; iOS keeps MLX.
+const gemma4TextDefault = models.llm.gemma4_e2b();
+export const GEMMA_TEXT_USES_XNNPACK = String(gemma4TextDefault.modelSource).includes("/vulkan/");
+const gemma4TextRuntime = GEMMA_TEXT_USES_XNNPACK ? models.llm.gemma4_e2b({ backend: "xnnpack" }) : gemma4TextDefault;
 const gemma4_e2b: ModelSpec = {
   id: "gemma4-e2b",
   provider: "gemma",
@@ -211,14 +217,14 @@ const gemma4_e2b: ModelSpec = {
   size: "E2B",
   quantization: "8da4w",
   downloadUrl: "https://huggingface.co/software-mansion/react-native-executorch-gemma-4",
-  estimatedSizeMb: 2451,
-  runtime: models.llm.gemma4_e2b(),
+  // XNNPACK: 3.22 GB on Hugging Face (v0.11.0, checked 2026-12-04).
+  estimatedSizeMb: GEMMA_TEXT_USES_XNNPACK ? 3066 : 2451,
+  runtime: gemma4TextRuntime,
 };
 
 // Same Gemma 4 E2B, exported with its vision and audio encoders: a separate, larger file than the
 // text-only one on Standard, so it is on Full, where the extra ~1.7 GB of weights fits in RAM.
-// Android's default export is Vulkan, which closes the app as it loads (docs/CRASHES.md, 0.15.0), so
-// Android uses the XNNPACK export (CPU, 4.69 GB). iOS keeps MLX (3.18 GB).
+// On Android it's the XNNPACK export (4.69 GB, see above). iOS keeps MLX (3.18 GB).
 const gemma4MultimodalDefault = models.llm.gemma4_e2b_multimodal();
 export const GEMMA_PHOTO_USES_XNNPACK = String(gemma4MultimodalDefault.modelSource).includes("/vulkan/");
 const gemma4MultimodalRuntime = GEMMA_PHOTO_USES_XNNPACK

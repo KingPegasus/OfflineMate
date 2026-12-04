@@ -1,6 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
-import { GEMMA_PHOTO_USES_XNNPACK, resolveModelForTier } from "@/ai/model-registry";
+import { GEMMA_PHOTO_USES_XNNPACK, GEMMA_TEXT_USES_XNNPACK, resolveModelForTier } from "@/ai/model-registry";
 import { assertAiModelsSupported } from "@/ai/ai-support";
 import { downloadKeepAlive } from "@/ai/download-keepalive";
 import { beginDownload, useDownloadStore, type DownloadKind } from "@/stores/download-store";
@@ -80,6 +80,8 @@ const GEMMA_TEXT_ID = "gemma4-e2b";
 const GEMMA_PHOTO_ID = "gemma4-e2b-multimodal";
 /** The photo model's file before 0.15.0; on Android it holds the Vulkan export, which crashes as it loads. */
 const OLD_GEMMA_PHOTO_FILE = "gemma4_e2b_multimodal.pte";
+/** The text model's file before 0.15.0 on Android: its Vulkan export, or a photo model saved under its name. */
+const OLD_GEMMA_TEXT_FILE = "gemma_4_e2b_vulkan_8da4w.pte";
 
 /**
  * Model files are saved under their published name, but both Gemma 4 E2B models are published with
@@ -578,15 +580,15 @@ export async function cleanupStalePartFiles(keep: readonly string[] = []): Promi
 }
 
 /**
- * Between the two Gemma 4 E2B models on every platform (Hugging Face sizes, v0.9.0). Text: 2.57 GB
- * (Android), 2.89 GB (iOS), 2.64 GB (XNNPACK). Photo: 4.37 GB, 3.18 GB and 4.69 GB.
+ * Between the two Gemma 4 E2B models on iOS (Hugging Face sizes, v0.9.0): text 2.89 GB, photo 3.18 GB.
+ * Not used on Android, where the XNNPACK text model is 3.22 GB (v0.11.0).
  */
 export const GEMMA_PHOTO_MIN_BYTES = 3_000_000_000;
 
 /**
  * Call once at app start, before anything checks which models are here. Returns true when it renamed one.
- * On Android it also deletes the Vulkan photo model saved before 0.15.0 (under either name), which
- * crashes the app as it loads; Settings then offers the XNNPACK one as a new download.
+ * On Android it instead deletes the Vulkan Gemma files saved before 0.15.0, which crash the app as they
+ * load; Settings then offers the XNNPACK models as new downloads.
  */
 export async function separateGemmaPhotoModel(): Promise<boolean> {
   const fileOf = (tier: ModelTier, id: string) =>
@@ -594,20 +596,21 @@ export async function separateGemmaPhotoModel(): Promise<boolean> {
   const shared = fileOf("standard", GEMMA_TEXT_ID);
   const photo = fileOf("full", GEMMA_PHOTO_ID);
   if (!shared || !photo || shared === photo) return false;
-  const oldPhoto = `${MODELS_DIR}/${OLD_GEMMA_PHOTO_FILE}`;
-  if (GEMMA_PHOTO_USES_XNNPACK && oldPhoto !== photo && (await FileSystem.getInfoAsync(oldPhoto)).exists) {
-    await FileSystem.deleteAsync(oldPhoto, { idempotent: true });
-    console.log("[OfflineMate] Deleted the Vulkan Gemma photo model");
+  const vulkanFiles = [
+    GEMMA_PHOTO_USES_XNNPACK ? `${MODELS_DIR}/${OLD_GEMMA_PHOTO_FILE}` : null,
+    // Either Gemma model saved under the text model's old name is a Vulkan export.
+    GEMMA_TEXT_USES_XNNPACK ? `${MODELS_DIR}/${OLD_GEMMA_TEXT_FILE}` : null,
+  ].filter((path): path is string => path !== null && path !== shared && path !== photo);
+  for (const path of vulkanFiles) {
+    if (!(await FileSystem.getInfoAsync(path)).exists) continue;
+    await FileSystem.deleteAsync(path, { idempotent: true });
+    console.log("[OfflineMate] Deleted a Vulkan Gemma model:", path.substring(path.lastIndexOf("/") + 1));
   }
+  // The XNNPACK text model is over GEMMA_PHOTO_MIN_BYTES too, so it must never be taken for a photo model.
+  if (GEMMA_TEXT_USES_XNNPACK) return false;
   const [current, renamed] = await Promise.all([FileSystem.getInfoAsync(shared), FileSystem.getInfoAsync(photo)]);
   if (!current.exists || renamed.exists) return false;
   if (!("size" in current) || typeof current.size !== "number" || current.size < GEMMA_PHOTO_MIN_BYTES) return false;
-  if (GEMMA_PHOTO_USES_XNNPACK) {
-    // A photo model under the text model's (Vulkan) name is the Vulkan export too.
-    await FileSystem.deleteAsync(shared, { idempotent: true });
-    console.log("[OfflineMate] Deleted the Vulkan Gemma photo model saved under the text model's name");
-    return false;
-  }
   await FileSystem.moveAsync({ from: shared, to: photo });
   console.log("[OfflineMate] Renamed the Gemma photo model's file:", current.size);
   return true;

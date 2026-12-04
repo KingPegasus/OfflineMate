@@ -64,7 +64,10 @@ vi.mock("react-native-executorch/legacy", () => {
     LFM2_5_VL_1_6B_QUANTIZED: { ...modelStub, capabilities: ["vision"], generationConfig: { temperature: 0.1 } },
     models: {
       llm: {
-        gemma4_e2b: () => modelStub,
+        gemma4_e2b: (opts?: { backend?: string }) => ({
+          ...modelStub,
+          modelSource: `mock/${opts?.backend ?? "vulkan"}/gemma_4_e2b_${opts?.backend ?? "vulkan"}_8da4w.pte`,
+        }),
         // As on Android, the app's platform: Vulkan by default, XNNPACK when asked.
         gemma4_e2b_multimodal: (opts?: { backend?: string }) => ({
           ...modelStub,
