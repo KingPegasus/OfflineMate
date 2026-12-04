@@ -216,8 +216,14 @@ const gemma4_e2b: ModelSpec = {
 };
 
 // Same Gemma 4 E2B, exported with its vision and audio encoders: a separate, larger file than the
-// text-only one on Standard, so it is on Full, where the extra ~1.7 GB of weights fits in RAM. Full's default since 0.15.0.
-const gemma4MultimodalRuntime = models.llm.gemma4_e2b_multimodal();
+// text-only one on Standard, so it is on Full, where the extra ~1.7 GB of weights fits in RAM.
+// Android's default export is Vulkan, which closes the app as it loads (docs/CRASHES.md, 0.15.0), so
+// Android uses the XNNPACK export (CPU, 4.69 GB). iOS keeps MLX (3.18 GB).
+const gemma4MultimodalDefault = models.llm.gemma4_e2b_multimodal();
+export const GEMMA_PHOTO_USES_XNNPACK = String(gemma4MultimodalDefault.modelSource).includes("/vulkan/");
+const gemma4MultimodalRuntime = GEMMA_PHOTO_USES_XNNPACK
+  ? models.llm.gemma4_e2b_multimodal({ backend: "xnnpack" })
+  : gemma4MultimodalDefault;
 const gemma4_e2b_multimodal: ModelSpec = {
   id: "gemma4-e2b-multimodal",
   provider: "gemma",
@@ -225,7 +231,7 @@ const gemma4_e2b_multimodal: ModelSpec = {
   size: "E2B multimodal",
   quantization: "8da4w",
   downloadUrl: "https://huggingface.co/software-mansion/react-native-executorch-gemma-4-multimodal",
-  estimatedSizeMb: 4169,
+  estimatedSizeMb: GEMMA_PHOTO_USES_XNNPACK ? 4470 : 3033,
   runtime: gemma4MultimodalRuntime,
   capabilities: gemma4MultimodalRuntime.capabilities,
   audioConfig: gemma4MultimodalRuntime.audioConfig,
@@ -301,20 +307,17 @@ export const MODEL_TIERS: TierSpec[] = [
     summary: "For newer phones with plenty of memory. Can also run the largest models, which give the best answers.",
     targetRam: "10-12+ GB RAM",
     ramLabel: "10 GB+ RAM",
-    estimatedDownload: "~4.2 GB",
-    // Gemma 4 E2B multimodal since 0.15.0 (owner's choice); LFM 2.5 VL 1.6B stays as an alternate, and settings
-    // migration v9 keeps people already on Smartest on it (PREVIOUS_FULL_DEFAULT_ID).
-    primary: gemma4_e2b_multimodal,
-    alternates: [lfm25_vl_1_6b, qwen4b, lfm25_2_6b, llama3b],
+    estimatedDownload: "~2.3-4.5 GB",
+    // Same default as Balanced: the only other photo model, Gemma 4 E2B multimodal, crashed on Android with
+    // its Vulkan export and is much larger, so it stays an alternate (0.15.0, docs/CRASHES.md).
+    primary: lfm25_vl_1_6b,
+    alternates: [qwen4b, lfm25_2_6b, llama3b, gemma4_e2b_multimodal],
     futureUpgrade: {
       id: "qwen3.5-4b",
       note: "Not exported for ExecuTorch as of react-native-executorch 0.11.0.",
     },
   },
 ];
-
-/** Smartest's default in 0.14.0. Settings migration v9 pins it for people already using Smartest. */
-export const PREVIOUS_FULL_DEFAULT_ID = "lfm2.5-vl-1.6b";
 
 /** Tier defaults before 0.14.0, when they were text-only. Settings migration v8 pins them for existing users. */
 export const OLD_TIER_DEFAULT_IDS: Record<ModelTier, string> = {

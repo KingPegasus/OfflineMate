@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import * as SecureStore from "expo-secure-store";
-import { getModelsForTier, OLD_TIER_DEFAULT_IDS, PREVIOUS_FULL_DEFAULT_ID } from "@/ai/model-registry";
+import { getModelsForTier, OLD_TIER_DEFAULT_IDS } from "@/ai/model-registry";
 import type { ModelTier } from "@/types/assistant";
 
 type TierModelIds = Record<ModelTier, string | null>;
@@ -89,12 +89,6 @@ export function migrateSettingsState(
       standard: ids.standard ?? OLD_TIER_DEFAULT_IDS.standard,
       full: ids.full ?? OLD_TIER_DEFAULT_IDS.full,
     };
-  }
-  if (version < 9 && out.hasCompletedOnboarding && out.selectedTier === "full") {
-    // 0.15.0 made Gemma 4 E2B multimodal Smartest's default. Someone already on Smartest has the old default
-    // downloaded (null = "tier default"), so keep them on it rather than ask for a 4.2 GB download.
-    const ids = out.tierModelIds as TierModelIds;
-    out.tierModelIds = { ...ids, full: ids.full ?? PREVIOUS_FULL_DEFAULT_ID };
   }
   out.persistChatHistory = Boolean(out.persistChatHistory);
   out.showTechnicalDetails = Boolean(out.showTechnicalDetails);
@@ -201,7 +195,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: "offlinemate-settings",
       storage: createJSONStorage(() => secureStorage),
-      version: 9,
+      version: 8,
       migrate: migrateSettingsState,
       partialize: (s) => ({
         selectedTier: s.selectedTier,

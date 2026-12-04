@@ -9,8 +9,8 @@ import type { ModelTier } from "@/types/assistant";
  *
  * - Balanced used about 3.1 GB on the Pixel emulator, beside Android and other apps, so it doesn't fit on
  *   a 4 GB phone. Android closes the app, or the model doesn't start.
- * - Smartest's larger models need more again. Its default (Gemma 4 E2B multimodal, since 0.15.0) is bigger than
- *   Balanced's, and Balanced reads photos too, so an 8 GB phone still has a size that does everything.
+ * - Smartest's larger models need more again. Its default is the same model as Balanced's, so an 8 GB phone
+ *   loses nothing by using Balanced.
  * - Models already on the phone are never blocked: they may work, and taking them away after an update
  *   would be worse.
  */
@@ -59,10 +59,7 @@ export function checkModelDownload(tier: ModelTier, model: ModelSpec, reportedGb
         `probably close or not start. ${sizeThatFits(sold)} works best on your phone.`,
     };
   }
-  // A size's own default isn't warned about: the size's RAM limit already covers it, and the warning
-  // would recommend the model itself.
-  const isDefault = model.id === getTierSpec(tier).primary.id;
-  if (tier !== "lite" && !isDefault && model.estimatedSizeMb >= LARGE_MODEL_MB && sold < LARGE_MODEL_SAFE_RAM_GB) {
+  if (tier !== "lite" && model.estimatedSizeMb >= LARGE_MODEL_MB && sold < LARGE_MODEL_SAFE_RAM_GB) {
     return {
       kind: "warn",
       title: "This model may be too big",

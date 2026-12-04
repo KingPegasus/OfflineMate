@@ -33,7 +33,7 @@
 
 ## Quick start
 
-**Just want to use it?** Install it free from **[Google Play](https://play.google.com/store/apps/details?id=com.offlinemate.app)**. On first launch it suggests an assistant size for your phone (Light, Balanced or Smartest); download it once (about 795 MB on Light, 2.6 GB on Balanced or 4.4 GB on Smartest), turn on airplane mode, and ask something.
+**Just want to use it?** Install it free from **[Google Play](https://play.google.com/store/apps/details?id=com.offlinemate.app)**. On first launch it suggests an assistant size for your phone (Light, Balanced or Smartest); download it once (about 795 MB on Light, or 2.6 GB on Balanced or Smartest), turn on airplane mode, and ask something.
 
 **Want to build it?** You need Node 24+, JDK 17 and the Android SDK ([full setup](BUILDING.md)). With a phone plugged in or an emulator running:
 
@@ -92,11 +92,11 @@ Details: [privacy policy](docs/legal/privacy-policy.md).
 |---|---|---|---|---|
 | Light | 3–4 GB | LFM 2.5 VL 450M | ~795 MB | Keywords |
 | Balanced | 6–8 GB | LFM 2.5 VL 1.6B | ~2.6 GB | By meaning |
-| Smartest | 10 GB+ | Gemma 4 E2B multimodal | ~4.4 GB | By meaning |
+| Smartest | 10 GB+ | LFM 2.5 VL 1.6B | ~2.6 GB | By meaning |
 
-The first download includes the default chat model (619 MB on Light, 2.3 GB on Balanced and 4.2 GB on Smartest) and the files for voice typing and notes search.
+The first download includes the default chat model (619 MB on Light, 2.3 GB on Balanced and Smartest) and the files for voice typing and notes search.
 
-All three defaults can answer questions about photos. Each size also offers alternatives you can download instead: SmolLM2 and LFM 2.5 on Light; Gemma 4 E2B, Llama 3.2, Qwen 3, Qwen 3.5, SmolLM2 and MiniCPM5 on Balanced; LFM 2.5 VL 1.6B, Qwen 3 4B, LFM 2.5 2.6B and Llama 3.2 3B on Smartest. Before version 0.14 the sizes were called Lite, Standard and Full. See [how to choose a model](https://offlinemate.com/models.html).
+All three defaults can answer questions about photos. Each size also offers alternatives you can download instead: SmolLM2 and LFM 2.5 on Light; Gemma 4 E2B, Llama 3.2, Qwen 3, Qwen 3.5, SmolLM2 and MiniCPM5 on Balanced; Qwen 3 4B, LFM 2.5 2.6B, Llama 3.2 3B and Gemma 4 E2B multimodal on Smartest. Before version 0.14 the sizes were called Lite, Standard and Full. See [how to choose a model](https://offlinemate.com/models.html).
 
 > Phone-sized models are less capable than large cloud models and can make mistakes. Check anything important.
 

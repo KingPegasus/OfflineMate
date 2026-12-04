@@ -39,7 +39,7 @@ ON-DEVICE AI MODELS FOR EVERY PHONE
 OfflineMate runs open AI models (LLMs) locally. Setup recommends a size for your phone's memory, and you can switch models or delete ones you don't use at any time. Models that can read photos are marked with an image icon.
 • Light (3–4 GB RAM): SmolLM2, LFM 2.5 and LFM 2.5 VL 450M (reads photos).
 • Balanced (6–8 GB RAM): Gemma 4, Qwen 3, Qwen 3.5, MiniCPM5, Llama 3.2, SmolLM2 and LFM 2.5 VL 1.6B (reads photos).
-• Smartest (10+ GB RAM): Gemma 4 E2B multimodal (reads photos), LFM 2.5 VL 1.6B (reads photos), Qwen 3 4B, LFM 2.5 2.6B and Llama 3.2 3B.
+• Smartest (10+ GB RAM): Qwen 3 4B, LFM 2.5 2.6B, Llama 3.2 3B, LFM 2.5 VL 1.6B and Gemma 4 E2B multimodal (reads photos).
 
 DOWNLOADS, DONE RIGHT
 Models are large, so OfflineMate checks your free storage first, asks before using mobile data, and shows the size, speed and time left, with a Cancel button.
@@ -60,7 +60,7 @@ FREE AND OPEN SOURCE
 OfflineMate is free and MIT licensed. Source code: github.com/KingPegasus/OfflineMate
 Website: offlinemate.com
 
-Requires a 64-bit version of Android 7.0 or later. The first download is about 795 MB (Light), 2.6 GB (Balanced) or 4.4 GB (Smartest), so use Wi-Fi.
+Requires a 64-bit version of Android 7.0 or later. The first download is about 795 MB (Light) or 2.6 GB (Balanced and Smartest), or up to 4.7 GB with other models, so use Wi-Fi.
 <!-- /listing:full -->
 
 ## What's new (500 max)

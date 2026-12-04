@@ -187,17 +187,6 @@ describe("migrateSettingsState", () => {
     });
   });
 
-  it("keeps people already on Smartest on LFM 2.5 VL 1.6B when Gemma 4 becomes its default (0.15.0)", () => {
-    const v8 = { selectedTier: "full", tierModelIds: { lite: null, standard: null, full: null }, hasCompletedOnboarding: true };
-    expect(migrateSettingsState(v8, 8).tierModelIds).toEqual({ lite: null, standard: null, full: "lfm2.5-vl-1.6b" });
-    const full = (state: object, version: number) => (migrateSettingsState(state, version).tierModelIds as { full: string | null }).full;
-    // Someone who picked a Smartest model keeps it; people on other sizes, and new installs, get the new default.
-    expect(full({ ...v8, tierModelIds: { lite: null, standard: null, full: "qwen3-4b" } }, 8)).toBe("qwen3-4b");
-    expect(full({ ...v8, selectedTier: "standard" }, 8)).toBeNull();
-    expect(full({ ...v8, hasCompletedOnboarding: false }, 8)).toBeNull();
-    expect(full(v8, 9)).toBeNull();
-  });
-
   it("gives new installs and unfinished setups the photo-model defaults", () => {
     expect(migrateSettingsState({ hasCompletedOnboarding: false }, 7).tierModelIds).toEqual({
       lite: null,

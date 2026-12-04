@@ -65,8 +65,10 @@ vi.mock("react-native-executorch/legacy", () => {
     models: {
       llm: {
         gemma4_e2b: () => modelStub,
-        gemma4_e2b_multimodal: () => ({
+        // As on Android, the app's platform: Vulkan by default, XNNPACK when asked.
+        gemma4_e2b_multimodal: (opts?: { backend?: string }) => ({
           ...modelStub,
+          modelSource: `mock/${opts?.backend ?? "vulkan"}/gemma_4_e2b_${opts?.backend ?? "vulkan"}_8da4w.pte`,
           capabilities: ["vision", "audio"],
           audioConfig: { samplesPerBlock: 7680, tokensPerBlock: 12 },
         }),

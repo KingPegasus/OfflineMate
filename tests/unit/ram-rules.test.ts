@@ -55,9 +55,6 @@ describe("large models", () => {
   it("the recommended models download without a warning where their size is allowed", () => {
     expect(checkModelDownload("standard", getTierSpec("standard").primary, PHONE["6 GB"])).toEqual({ kind: "ok" });
     expect(checkModelDownload("lite", getTierSpec("lite").primary, PHONE["3 GB"])).toEqual({ kind: "ok" });
-    // Smartest's default (Gemma 4 E2B multimodal, 4.2 GB) is over the large-model size, but isn't warned about
-    // on a 10 GB phone: the warning would recommend the same model.
-    expect(getTierSpec("full").primary.estimatedSizeMb).toBeGreaterThanOrEqual(LARGE_MODEL_MB);
     expect(checkModelDownload("full", getTierSpec("full").primary, PHONE["10 GB"])).toEqual({ kind: "ok" });
     expect(checkModelDownload("full", getModelsForTier("full").find((m) => m.id === "qwen3-4b")!, PHONE["10 GB"]).kind).toBe("warn");
   });

@@ -203,6 +203,8 @@ section[id], main[id] { scroll-margin-top: 1rem; }
 .breadcrumb { padding-top: 2rem; font-size: .9rem; }
 .breadcrumb a { color: var(--muted); }
 .back { display: inline-block; padding-top: 2rem; font-size: .95rem; color: var(--muted); }
+/* The header rings reach past the page edges; clip them so phones don't scroll sideways. */
+.page { overflow-x: clip; }
 .page-header { position: relative; isolation: isolate; padding: 2.5rem 0 3rem; border-bottom: 1px solid var(--line); }
 .page-header::before { content: ""; position: absolute; z-index: -1; inset: 0 -100vw; pointer-events: none; background: repeating-radial-gradient(circle at 85% 30%, transparent 0 46px, rgba(160, 190, 255, .08) 46px 47px); mask-image: linear-gradient(to left, #000 20%, transparent 70%); }
 .page-header h1 { font-size: clamp(2.1rem, 4vw, 3.2rem); max-width: 48rem; }
@@ -235,10 +237,21 @@ section > .card + .card, .card + .card { margin-top: 1.25rem; }
 .table-wrap thead th { color: var(--text); font-weight: 600; background: rgba(255, 255, 255, .03); }
 .table-wrap tbody tr:last-child > * { border-bottom: 0; }
 .table-wrap tbody th { color: var(--text); font-weight: 600; }
-.steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 1rem; max-width: 46rem; }
-.steps li { counter-increment: step; position: relative; padding: 1.25rem 1.5rem 1.25rem 4rem; border-radius: 1.25rem; background: var(--night-2); border: 1px solid var(--line); }
-.steps li::before { content: counter(step); position: absolute; left: 1.5rem; top: 1.15rem; font: 700 1.5rem var(--display); color: var(--gold); }
-.steps h3 { margin: 0 0 .3rem; }
+/* Inner pages: numbered cards, two per row (the homepage's .steps are the three gold-ruled columns above). */
+.shell .steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+/* Inner pages: rows of cards that fill the page width. */
+.card-grid { display: grid; gap: 1rem; }
+.card-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.card-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card-grid > .card + .card { margin-top: 0; }
+.card-grid h3, .shell .card-grid h3 { margin: 0 0 .4rem; }
+.card-grid p { margin: 0; }
+.card--gold { border-color: rgba(255, 207, 63, .45); }
+.card-grid + .note { margin-top: 1rem; }
+.shell .steps li { padding: 1.5rem 1.75rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--night-2); }
+.shell .steps li::before { font-size: 1.75rem; margin-bottom: .6rem; }
+.shell .steps h3 { margin: 0 0 .35rem; }
+.shell .steps p { margin: 0; }
 .settings-shots { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 2rem; align-items: center; margin-bottom: 2.5rem; }
 .shot-card { margin: 0; text-align: center; }
 .shot-card .shot { width: 100%; border-radius: 1rem; box-shadow: 0 1.25rem 2.5rem rgba(0, 0, 0, .4); }
@@ -281,5 +294,23 @@ section > .card + .card, .card + .card { margin-top: 1.25rem; }
   .settings-shots { grid-template-columns: 1fr; }
   .settings-shots .shot-card:first-child .shot { max-width: 15rem; margin: 0 auto; }
   .card, .shell section.card { padding: 1.25rem; }
-  .steps li { padding-left: 3.5rem; }
+  .shell .steps, .card-grid--2, .card-grid--3 { grid-template-columns: 1fr; }
+  .shell .steps li { padding: 1.25rem; }
 }
+@media (min-width: 761px) and (max-width: 1000px) {
+  .shell .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card-grid--3 { grid-template-columns: 1fr; }
+}
+/* Wide screens: text cards and option lists use the page's full width in two columns. */
+@media (min-width: 861px) {
+  .shell .prose.card { max-width: none; column-count: 2; column-gap: 3rem; column-rule: 1px solid var(--line); }
+  .shell .prose.card > * { break-inside: avoid; }
+  .shell .prose.card > .card-cta { column-span: all; }
+  .shell .prose.card:has(> .settings-list) { column-count: 1; }
+  .card .settings-list { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 3rem; }
+  .card .settings-list > div:nth-child(2) { padding-top: 0; }
+  .card .settings-list > div:nth-last-child(2):nth-child(odd) { padding-bottom: 0; border-bottom: 0; }
+}
+/* Every table splits its columns the same way, so the model tables line up. */
+.table-wrap table { table-layout: fixed; }
+.table-wrap thead th:first-child { width: 50%; }

@@ -242,7 +242,7 @@ export default function OnboardingScreen() {
                     style={[styles.sizeCell, selected && styles.optionSelected, isDownloading && styles.disabled]}
                   >
                     <Text style={styles.optionTitle}>{tier.label}</Text>
-                    {/* RAM, not download size: what decides the size is the phone's memory. */}
+                    {/* RAM, not download size: Balanced and Smartest download the same model. */}
                     <Text style={styles.meta}>{tier.ramLabel}</Text>
                     {tier.key === recommended ? (
                       // One line on narrow phones (360 dp wide): shrink the text rather than wrap "Recommende / d".
