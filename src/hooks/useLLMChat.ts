@@ -255,20 +255,6 @@ function createMessage(role: ChatMessage["role"], content: string): ChatMessage 
   return { id: `${role}-${Date.now()}-${Math.random()}`, role, content, createdAt: Date.now() };
 }
 
-function buildGemmaFallbackMessages(messages: ChatMessage[]): ChatMessage[] {
-  const mergedSystem = messages
-    .filter((m) => m.role === "system")
-    .map((m) => m.content.trim())
-    .filter(Boolean)
-    .join("\n\n");
-  const lastUser = [...messages].reverse().find((m) => m.role === "user");
-  const userPrompt = lastUser?.content?.trim() || "Answer briefly and clearly.";
-  return [
-    createMessage("system", mergedSystem || "You are OfflineMate, a local private assistant."),
-    createMessage("user", userPrompt),
-  ];
-}
-
 /**
  * Below this, the span after the first token batch is too short to time (two batches can arrive a
  * few ms apart), so the speed falls back to the whole call, prompt reading included.
@@ -1235,34 +1221,6 @@ export function useLLMChat() {
           };
 
           reply = await runGenerate(promptMessages);
-          const activeModelSpec = resolveModelForTier(activeTier, activeModelId);
-          // Never try again after Stop: that would start writing again.
-          if (reply.end === "done" && !reply.text.trim() && activeModelSpec.provider === "gemma") {
-            console.warn("[OfflineMate] Gemma returned empty output; retrying with fallback prompt shape");
-            const gemmaFallbackMessages = buildGemmaFallbackMessages(promptMessages);
-            reply = await runGenerate(gemmaFallbackMessages);
-            if (reply.end === "done" && !reply.text.trim()) {
-              try {
-                console.warn("[OfflineMate] Gemma still empty; reloading model from runtime sources and retrying");
-                llmEngine.cancelPendingLoad();
-                setLlmInitDownloadContext(activeTier, activeModelId);
-                await llmEngine.initialize(activeTier, {
-                  modelId: activeModelId,
-                  forceRuntimeSources: true,
-                  onDownloadProgress: reportLlmInitDownloadProgress,
-                });
-                reply = await runGenerate(gemmaFallbackMessages);
-              } catch (reloadErr) {
-                console.warn(
-                  "[OfflineMate] Gemma runtime-source reload failed:",
-                  reloadErr instanceof Error ? reloadErr.message : String(reloadErr),
-                );
-              } finally {
-                endLlmInitDownload();
-              }
-            }
-          }
-
           if (
             (reply.end === "done" || reply.end === "repeating") &&
             repeatsEarlierReply(parseThinkTaggedContent(reply.text).response, promptMessages)

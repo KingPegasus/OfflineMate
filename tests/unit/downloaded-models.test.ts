@@ -5,7 +5,8 @@ import {
   checkDownloadPreflight,
   getTierAssets,
   getTierChatAssets,
-  separateGemmaPhotoModel,
+  deleteRemovedModelFiles,
+  REMOVED_MODEL_FILE_PREFIXES,
   setResumePartialDownloads,
 } from "@/ai/model-manager";
 import { getModelsForTier, getTierSpec, MODEL_TIERS } from "@/ai/model-registry";
@@ -45,18 +46,6 @@ vi.mock("react-native-executorch/legacy", async () => {
   return {
     ...Object.fromEntries(names.map((name) => [name, runtime(name)])),
     ALL_MINILM_L6_V2: runtime("minilm"),
-    // As published: both Gemma 4 E2B models have the same file name, in different folders.
-    models: {
-      llm: new Proxy(
-        {},
-        {
-          get: (_t, name) => () => ({
-            ...runtime(String(name)),
-            modelSource: `https://example.com/${String(name)}/gemma_4_e2b.pte`,
-          }),
-        },
-      ),
-    },
   };
 });
 
@@ -179,13 +168,8 @@ describe("deleting a model", () => {
   });
 });
 
-describe("the two Gemma 4 E2B models, published with the same file name", () => {
-  const text = () => assetsOf("standard", "gemma4-e2b").find((a) => a.id.endsWith("-model"))!;
-  const photo = () => assetsOf("full", "gemma4-e2b-multimodal").find((a) => a.id.endsWith("-model"))!;
-  const name = (url: string) => url.split("/").pop();
-
+describe("model files", () => {
   it("no two models save to the same file", () => {
-    expect(name(text().url)).toBe(name(photo().url));
     const owner = new Map<string, string>();
     for (const { key } of MODEL_TIERS) {
       for (const model of getModelsForTier(key)) {
@@ -197,35 +181,29 @@ describe("the two Gemma 4 E2B models, published with the same file name", () => 
     }
   });
 
-  it("having one doesn't count as having the other, or protect it", async () => {
-    install("standard", "gemma4-e2b", 3066);
-    const choice = { selectedTier: "standard" as const, tierModelIds: { standard: "gemma4-e2b" } };
-    expect(await ids(choice)).toEqual(["gemma4-e2b"]);
-    install("full", "gemma4-e2b-multimodal", 4168);
-    expect(await deleteDownloadedModel("gemma4-e2b-multimodal", choice)).toBe(true);
-    expect(isInstalled("standard", "gemma4-e2b")).toBe(true);
-  });
-
-  // Real sizes: Android, iOS, XNNPACK.
-  it.each([4_371_419_520, 3_180_710_400, 4_687_431_680])("renames a %i-byte photo model saved under the shared name", async (bytes) => {
-    disk.set(text().destination, bytes);
-    expect(await separateGemmaPhotoModel()).toBe(true);
-    expect(disk.get(photo().destination)).toBe(bytes);
-    expect(disk.has(text().destination)).toBe(false);
-    expect(await separateGemmaPhotoModel()).toBe(false);
-  });
-
-  it.each([2_570_073_732, 2_894_305_792, 2_635_017_344])("leaves a %i-byte text model where it is", async (bytes) => {
-    disk.set(text().destination, bytes);
-    expect(await separateGemmaPhotoModel()).toBe(false);
-    expect(disk.get(text().destination)).toBe(bytes);
-  });
-
-  it("never replaces a photo model that's already there", async () => {
-    disk.set(text().destination, 4_371_419_520);
-    disk.set(photo().destination, 1);
-    expect(await separateGemmaPhotoModel()).toBe(false);
-    expect(disk.get(photo().destination)).toBe(1);
+  // Gemma 4 E2B and Llama 3.2 were removed in 0.15.0 (docs/CRASHES.md). Their files are 1 to 4.7 GB.
+  it("deletes removed models' files at start, and nothing else", async () => {
+    for (const { key } of MODEL_TIERS) for (const model of getModelsForTier(key)) install(key, model.id, 10);
+    const kept = new Set(disk.keys());
+    for (const name of [
+      "gemma_4_e2b_vulkan_8da4w.pte",
+      "gemma_4_e2b_xnnpack_8da4w.pte",
+      "gemma4_e2b_multimodal.pte",
+      "gemma4_e2b_multimodal_xnnpack.pte",
+      "gemma4-e2b-tokenizer.json",
+      "gemma4-e2b-multimodal-tokenizer-config.json",
+      "llama_3_2_1b_xnnpack_spinquant.pte",
+      "llama_3_2_3b_xnnpack_spinquant.pte.part",
+      "llama3.2-1b-tokenizer.json",
+    ]) {
+      disk.set(`file:///data/models/${name}`, MB);
+    }
+    expect(await deleteRemovedModelFiles()).toBe(9);
+    expect(new Set(disk.keys())).toEqual(kept);
+    for (const path of kept) {
+      const name = path.split("/").pop()!.toLowerCase();
+      expect(REMOVED_MODEL_FILE_PREFIXES.some((prefix) => name.startsWith(prefix)), name).toBe(false);
+    }
   });
 });
 

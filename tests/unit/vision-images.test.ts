@@ -32,33 +32,35 @@ const msg = (role: ChatMessage["role"], content: string, imageUri?: string): Cha
 describe("vision models in the registry", () => {
   it("offers a vision model on every tier", () => {
     expect(getVisionModelsForTier("lite").map((m) => m.id)).toEqual(["lfm2.5-vl-450m"]);
-    expect(getVisionModelsForTier("standard").map((m) => m.id)).toEqual(["lfm2.5-vl-1.6b"]);
-    expect(getVisionModelsForTier("full").map((m) => m.id)).toEqual(["lfm2.5-vl-1.6b", "gemma4-e2b-multimodal"]);
+    expect(getVisionModelsForTier("standard").map((m) => m.id)).toEqual(["lfm2.5-vl-1.6b", "lfm3-vl-2b"]);
+    expect(getVisionModelsForTier("full").map((m) => m.id)).toEqual(["lfm2.5-vl-1.6b", "lfm3-vl-2b"]);
   });
 
-  it("loads Gemma 4 multimodal with the audio settings its export needs", () => {
-    const spec = resolveModelForTier("full", "gemma4-e2b-multimodal");
-    expect(spec.capabilities).toEqual(["vision", "audio"]);
-    expect(spec.audioConfig).toEqual({ samplesPerBlock: 7680, tokensPerBlock: 12 });
-    expect(visionUnsupportedMessage("full", "qwen3-4b")).toContain("LFM 2.5 VL 1.6B or Gemma 4 E2B multimodal for Smartest");
+  it("names Smartest's photo models for a text-only one", () => {
+    expect(visionUnsupportedMessage("full", "lfm2.5-2.6b")).toContain("pick LFM 2.5 VL 1.6B or LFM3 VL 2B for Smartest");
   });
 
   it("makes a photo model the default on every tier, keeping the old text-only defaults as choices", () => {
     for (const tier of ["lite", "standard", "full"] as const) {
       expect(modelSupportsVision(resolveModelForTier(tier, null))).toBe(true);
       const old = resolveModelForTier(tier, OLD_TIER_DEFAULT_IDS[tier]);
+      // Balanced's and Smartest's old defaults, Gemma 4 E2B and Qwen 3 4B, were removed in 0.15.0.
+      if (tier !== "lite") {
+        expect(old.id).toBe(resolveModelForTier(tier, null).id);
+        continue;
+      }
       expect(old.id).toBe(OLD_TIER_DEFAULT_IDS[tier]);
       expect(modelSupportsVision(old)).toBe(false);
     }
-    expect(getModelsForTier("standard").filter(modelSupportsVision)).toHaveLength(1);
+    expect(getModelsForTier("standard").filter(modelSupportsVision)).toHaveLength(2);
   });
 
   it("explains which model to pick when the active one is text-only", () => {
     expect(visionUnsupportedMessage("standard", "lfm2.5-vl-1.6b")).toBeNull();
     expect(visionUnsupportedMessage("standard", null)).toBeNull();
-    const message = visionUnsupportedMessage("standard", "gemma4-e2b");
-    expect(message).toContain("Gemma 4 E2B can only read text");
-    expect(message).toContain("LFM 2.5 VL 1.6B for Balanced in Settings");
+    const message = visionUnsupportedMessage("standard", "qwen3-1.7b");
+    expect(message).toContain("Qwen 3 1.7B can only read text");
+    expect(message).toContain("LFM 2.5 VL 1.6B or LFM3 VL 2B for Balanced in Settings");
   });
 
   it("carries the model card sampling overrides", () => {

@@ -289,11 +289,19 @@ If a field has a character limit, keep the first sentences.
 
 ## Two Gemma 4 E2B models share a file name
 
-**Status:** handled in 0.14.0.
+**Status:** no longer applies: Gemma 4 E2B (text and photo) was removed in 0.15.0. **Checked:** 2026-12-05.
 
-- The text and photo versions are published with the same file name, so one could replace the other. The photo version is now stored separately (`separateGemmaPhotoModel` in `src/ai/model-manager.ts`).
-- When adding a model, check that its file names aren't already used.
-- **Android, 0.15.0: both Gemma models close the app** with the `v0.11.5-libs` native libraries (ExecuTorch 1.6.0), which we use for crash 1's fix. Their Vulkan backend lacks `et_vk.gemma_custom_sdpa` and `aten.rms_norm`, which Gemma's Vulkan files on Hugging Face need; `v0.11.1-libs` has `gemma_custom_sdpa`. Gemma's XNNPACK text file crashed in `xnn_weights_cache_alias_data` on the x86_64 emulator (not tried on arm64). The XNNPACK files share a published name, so the photo one is saved as `gemma4_e2b_multimodal_xnnpack.pte`, and the XNNPACK text file (3.22 GB) is over the 3 GB `separateGemmaPhotoModel` uses to spot a photo model, so Android skips that check ([CRASHES.md](./CRASHES.md#found-in-testing)). **Check next:** a react-native-executorch release whose libraries and Gemma files match; until then, try Gemma on an arm64 phone.
+- The text and photo versions were published with the same file name, so one could replace the other (0.14.0 stored the photo one separately). Every model now saves under its own published file name, and a test checks that no two models share one (`tests/unit/downloaded-models.test.ts`). When adding a model, check that its file names aren't already used.
+- **Why Gemma was removed:** with the `v0.11.5-libs` native libraries (ExecuTorch 1.6.0), used for crash 1's fix, the Vulkan backend lacks `et_vk.gemma_custom_sdpa` and `aten.rms_norm`, which Gemma's Vulkan files need, and the XNNPACK text file crashed in `xnn_weights_cache_alias_data` on the x86_64 emulator. On a Samsung S23 (8 GB) the XNNPACK text file answered but slowed to 0.5 tok/s ([CRASHES.md](./CRASHES.md#found-in-testing)). Startup deletes Gemma's files (`deleteRemovedModelFiles`).
+- **Check next:** only if Gemma is added back: a react-native-executorch release whose libraries and Gemma files match.
+
+## LFM3 photo model needs smaller prefill steps
+
+**Status:** patched in 0.15.0. **Checked:** 2026-12-05.
+
+- Software Mansion's LFM3 VL 2B export (v0.11.1) takes at most 256 tokens per step; LFM 2.5 2.6B and Qwen 3 4B take 128. react-native-executorch 0.11.1 splits long text prompts but sent a photo's whole prefill at once, which failed with "Failed to generate multimodal response". `multimodal_prefiller.cpp` in our patch now reads each input's limit from the model file.
+- LFM3's chat template opens `<think>` itself, so both LFM3 models are marked `startsInThink`.
+- **Check next:** when updating react-native-executorch (1.0 adds LFM3 to its own registry), check whether the patch is still needed, and try a photo on LFM3 VL 2B.
 
 ## Requests can get stuck on an address that doesn't answer
 
@@ -361,13 +369,13 @@ If a field has a character limit, keep the first sentences.
 
 ## x86_64 Android without AVX
 
-**Status:** not fixed (library limit). **Checked:** 2026-12-04.
+**Status:** library limit; the affected models were removed in 0.15.0. **Checked:** 2026-12-05.
 
-- react-native-executorch's x86_64 `libexecutorch.so` (both `v0.11.1-libs` and `v0.11.5-libs`) uses AVX in its fast Hadamard transform, so **Llama 3.2 1B and 3B** (SpinQuant) close the app with SIGILL on an x86_64 CPU without AVX. XNNPACK picks its kernels at run time, but on such a CPU it uses a fallback path, where **Gemma 4 E2B's XNNPACK build** crashed ([CRASHES.md](./CRASHES.md#found-in-testing)).
-- **Affected:** emulators whose CPU has no AVX (our 10 GB `ops_redmi` emulator shows only SSE4.2 and F16C in `/proc/cpuinfo`) and Intel Chromebooks without AVX (some Celerons, such as N4000/N4020). arm64 phones aren't affected.
-- **Testing:** Llama and Gemma can't be checked on that emulator. Use an arm64 phone, or an emulator with AVX.
+- react-native-executorch's x86_64 `libexecutorch.so` (both `v0.11.1-libs` and `v0.11.5-libs`) uses AVX in its fast Hadamard transform, so **Llama 3.2 1B and 3B** (SpinQuant) closed the app with SIGILL on an x86_64 CPU without AVX. XNNPACK picks its kernels at run time, but on such a CPU it uses a fallback path, where **Gemma 4 E2B's XNNPACK build** crashed ([CRASHES.md](./CRASHES.md#found-in-testing)). Both were removed in 0.15.0. The models that remain worked on that emulator, only slowly.
+- **Affected:** emulators whose CPU has no AVX and Intel Chromebooks without AVX (some Celerons, such as N4000/N4020). arm64 phones aren't affected.
+- **Our test PC can't give emulators AVX.** The `ops_redmi` emulator (now 12 GB RAM, 6 cores, the most the emulator allows) shows only SSE4.2 and F16C in `/proc/cpuinfo`. Windows 10's hypervisor (WHPX, build 19045) doesn't pass AVX on: `-qemu -cpu qemu64,+avx,...` was ignored and `-cpu host` hung at boot. Model speeds there are 3–5 times lower than on a Samsung S23, and Qwen 3 4B timed out, so use a phone to judge speed.
 
-**Check next:** whether Android Studio's emulator can be started with AVX on this PC, and whether a Chromebook without AVX is in the Play device list.
+**Check next:** whether Windows 11 or another hypervisor gives the emulator AVX, and whether a Chromebook without AVX is in the Play device list.
 
 ## Patched and adjusted libraries
 

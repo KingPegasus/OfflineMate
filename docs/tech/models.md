@@ -13,12 +13,13 @@ This document tracks model families, target tiers, and migration strategy. For u
 - Qwen 3 family (0.6B, 1.7B, 4B as available in runtime ecosystem)
 - Qwen 2.5 family (0.5B, 1.5B, 3B as conservative built-in alternates)
 - SmolLM2 family (135M, 360M, 1.7B)
-- Llama 3.2 family (1B, 3B class options)
+- Llama 3.2 family (removed in 0.15.0)
 - Hammer 2.1 family (0.5B, 1.5B, 3B tool-calling candidates)
 - LFM 2.5 (350M, 1.2B, VL variants)
 - Phi 4 Mini 4B (Full-tier reasoning candidate)
 - Qwen 3.5 (0.8B, 2B; legacy-only exports with experimental prefill)
-- Gemma 4 E2B (Standard primary) and E2B Omni (vision + audio)
+- Gemma 4 E2B and E2B multimodal (removed in 0.15.0)
+- LFM3 1.7B and LFM3 VL 2B (added in 0.15.0)
 - MiniCPM5 2B (new in react-native-executorch 0.11.0)
 - LFM 2.5 2.6B (new in react-native-executorch 0.11.0)
 - Bielik v3.0 1.5B (Polish/CEE locale)
@@ -26,14 +27,14 @@ This document tracks model families, target tiers, and migration strategy. For u
 ## Tier-Driven Model Assignment
 
 - Lite tier:
-  - SmolLM2 135M (primary)
-  - Settings alternates: SmolLM2 360M, LFM 2.5 350M
+  - LFM 2.5 VL 450M (primary)
+  - Settings alternates: SmolLM2 135M, SmolLM2 360M, LFM 2.5 350M
 - Standard tier:
-  - Gemma 4 E2B (primary)
-  - Settings alternates: Qwen 3 1.7B, Qwen 3.5 2B, MiniCPM5 2B, SmolLM2 1.7B, Llama 3.2 1B
+  - LFM 2.5 VL 1.6B (primary)
+  - Settings alternates: LFM3 VL 2B, LFM3 1.7B, Qwen 3 1.7B, Qwen 3.5 2B, MiniCPM5 2B, SmolLM2 1.7B
 - Full tier:
-  - Qwen 3 4B (primary)
-  - Settings alternates: LFM 2.5 2.6B, Llama 3.2 3B
+  - LFM 2.5 VL 1.6B (primary)
+  - Settings alternates: LFM3 VL 2B, LFM 2.5 2.6B
 
 ## Quantization and Performance
 
@@ -72,15 +73,15 @@ low-end devices.
 - Qwen 3.5 **0.8B and 2B** pre-exports exist only in the deprecated `react-native-executorch/legacy` registry (`QWEN3_5_*_QUANTIZED`). They are not in the new 0.11 `models` registry.
 - Support is **experimental**: Gated DeltaNet causes slow prefill. Benchmark before enabling `QWEN35_MIGRATION_FLAG`.
 - The 0.8B 8da4w export is **~1.4 GB**, too large for Lite.
-- **Qwen 3.5 4B** is still not exported; Full tier stays on Qwen 3 4B.
+- **Qwen 3.5 4B** is still not exported. Qwen 3 4B was removed in 0.15.0.
 - **Detailed research:** See [qwen35-compatibility-research.md](./qwen35-compatibility-research.md)
 
 ## 2026 Compatibility Watchlist (October recheck)
 
 - **react-native-executorch v0.11.0:** installed. OfflineMate still uses the deprecated `legacy` entry point. MiniCPM5 2B and LFM 2.5 2.6B are new-API-only, so the registry references their v0.11.0 asset URLs directly. Migrating to the new API unlocks 16K-context re-exports, constrained decoding, and `enable_thinking`.
-- **Gemma 4:** E2B is the Standard primary; E2B Omni available; E4B not exported.
+- **Gemma 4:** removed in 0.15.0 (crashed with RNE 0.11.1's native libraries).
 - **Qwen 3.5:** 2B wired as Standard alternate; 0.8B too large for Lite; 4B/9B still missing; Qwen 3.6–3.8 have no phone-class sizes.
-- **LFM3 (Oct 2026):** strongest new phone-class family, but GGUF/MLX/ONNX only. Track for an ExecuTorch export.
+- **LFM3:** 1.7B and VL 2B ExecuTorch exports (v0.11.1) are in the app since 0.15.0. The photo model needs the multimodal prefill patch in `patches/react-native-executorch+0.11.1.patch`.
 - **Kimi K2.x / DeepSeek V3/V4 / MiniMax M2 / GLM-4-9B / Mistral Small 3:** not practical for phone tiers (see research doc).
 - **Built-in options not yet wired:** Qwen 3 0.6B, LFM 2.5 1.2B, Hammer 2.1, Phi 4 Mini, Bielik v3.0.
 

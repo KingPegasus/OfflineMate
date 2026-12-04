@@ -1,6 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Network from "expo-network";
-import { GEMMA_PHOTO_USES_XNNPACK, GEMMA_TEXT_USES_XNNPACK, resolveModelForTier } from "@/ai/model-registry";
+import { resolveModelForTier } from "@/ai/model-registry";
 import { assertAiModelsSupported } from "@/ai/ai-support";
 import { downloadKeepAlive } from "@/ai/download-keepalive";
 import { beginDownload, useDownloadStore, type DownloadKind } from "@/stores/download-store";
@@ -76,23 +76,6 @@ function urlToFilename(url: string) {
   return sanitizeFilename(basename || `asset-${Date.now()}.bin`);
 }
 
-const GEMMA_TEXT_ID = "gemma4-e2b";
-const GEMMA_PHOTO_ID = "gemma4-e2b-multimodal";
-/** The photo model's file before 0.15.0; on Android it holds the Vulkan export, which crashes as it loads. */
-const OLD_GEMMA_PHOTO_FILE = "gemma4_e2b_multimodal.pte";
-/** The text model's file before 0.15.0 on Android: its Vulkan export, or a photo model saved under its name. */
-const OLD_GEMMA_TEXT_FILE = "gemma_4_e2b_vulkan_8da4w.pte";
-
-/**
- * Model files are saved under their published name, but both Gemma 4 E2B models are published with
- * the same one. Since 0.12.0 each counted as the other's file, so the wrong one could load. The text
- * model keeps that name; `separateGemmaPhotoModel` renames a photo model saved under it.
- */
-const MODEL_FILENAMES: Record<string, string> = {
-  // Android's XNNPACK photo model gets its own name, so the Vulkan one saved before 0.15.0 never loads.
-  [`${GEMMA_PHOTO_ID}-model`]: GEMMA_PHOTO_USES_XNNPACK ? "gemma4_e2b_multimodal_xnnpack.pte" : OLD_GEMMA_PHOTO_FILE,
-};
-
 export function isTokenizerAssetId(id: string) {
   return id.endsWith("-tokenizer") || id.endsWith("-tokenizer-config");
 }
@@ -137,7 +120,7 @@ export function getTierAssets(tier: ModelTier, modelId?: string | null): AssetTo
             ? // Every model publishes `tokenizer.json` / `tokenizer_config.json`; key by asset id so
               // alternates (and the embedding model) never reuse another model's tokenizer file.
               sanitizeFilename(`${it.id}.json`)
-            : (MODEL_FILENAMES[it.id] ?? urlToFilename(it.url))
+            : urlToFilename(it.url)
     }`,
   }));
 }
@@ -580,40 +563,28 @@ export async function cleanupStalePartFiles(keep: readonly string[] = []): Promi
 }
 
 /**
- * Between the two Gemma 4 E2B models on iOS (Hugging Face sizes, v0.9.0): text 2.89 GB, photo 3.18 GB.
- * Not used on Android, where the XNNPACK text model is 3.22 GB (v0.11.0).
+ * Models removed from the app in 0.15.0: Gemma 4 E2B (text and photo), Llama 3.2 (1B and 3B) and Qwen 3 4B. Their
+ * files start with these names, both the model files (from their published names) and the tokenizers (from their
+ * ids). No model still offered has a file starting with them.
  */
-export const GEMMA_PHOTO_MIN_BYTES = 3_000_000_000;
+export const REMOVED_MODEL_FILE_PREFIXES = ["gemma", "llama", "qwen_3_4b_", "qwen3-4b-"] as const;
 
 /**
- * Call once at app start, before anything checks which models are here. Returns true when it renamed one.
- * On Android it instead deletes the Vulkan Gemma files saved before 0.15.0, which crash the app as they
- * load; Settings then offers the XNNPACK models as new downloads.
+ * Call once at app start: deletes the files of removed models, which can be 1 to 4.7 GB each. Anyone who had one
+ * selected gets the size's default model (settings migration), which Chat or Settings then downloads.
  */
-export async function separateGemmaPhotoModel(): Promise<boolean> {
-  const fileOf = (tier: ModelTier, id: string) =>
-    getTierAssets(tier, id).find((asset) => asset.id === `${id}-model`)?.destination;
-  const shared = fileOf("standard", GEMMA_TEXT_ID);
-  const photo = fileOf("full", GEMMA_PHOTO_ID);
-  if (!shared || !photo || shared === photo) return false;
-  const vulkanFiles = [
-    GEMMA_PHOTO_USES_XNNPACK ? `${MODELS_DIR}/${OLD_GEMMA_PHOTO_FILE}` : null,
-    // Either Gemma model saved under the text model's old name is a Vulkan export.
-    GEMMA_TEXT_USES_XNNPACK ? `${MODELS_DIR}/${OLD_GEMMA_TEXT_FILE}` : null,
-  ].filter((path): path is string => path !== null && path !== shared && path !== photo);
-  for (const path of vulkanFiles) {
-    if (!(await FileSystem.getInfoAsync(path)).exists) continue;
-    await FileSystem.deleteAsync(path, { idempotent: true });
-    console.log("[OfflineMate] Deleted a Vulkan Gemma model:", path.substring(path.lastIndexOf("/") + 1));
+export async function deleteRemovedModelFiles(): Promise<number> {
+  const dir = await FileSystem.getInfoAsync(MODELS_DIR);
+  if (!dir.exists) return 0;
+  const names = await FileSystem.readDirectoryAsync(MODELS_DIR);
+  const removed = names.filter((name) =>
+    REMOVED_MODEL_FILE_PREFIXES.some((prefix) => name.toLowerCase().startsWith(prefix)),
+  );
+  for (const name of removed) {
+    await FileSystem.deleteAsync(`${MODELS_DIR}/${name}`, { idempotent: true });
+    console.log("[OfflineMate] Deleted a removed model's file:", name);
   }
-  // The XNNPACK text model is over GEMMA_PHOTO_MIN_BYTES too, so it must never be taken for a photo model.
-  if (GEMMA_TEXT_USES_XNNPACK) return false;
-  const [current, renamed] = await Promise.all([FileSystem.getInfoAsync(shared), FileSystem.getInfoAsync(photo)]);
-  if (!current.exists || renamed.exists) return false;
-  if (!("size" in current) || typeof current.size !== "number" || current.size < GEMMA_PHOTO_MIN_BYTES) return false;
-  await FileSystem.moveAsync({ from: shared, to: photo });
-  console.log("[OfflineMate] Renamed the Gemma photo model's file:", current.size);
-  return true;
+  return removed.length;
 }
 
 const REMOTE_SIZE_TIMEOUT_MS = 8000;

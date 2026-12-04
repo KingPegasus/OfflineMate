@@ -203,7 +203,6 @@ describe("Chat", () => {
   });
 
   it("doesn't write the reply again after it was stopped", () => {
-    expect(hook).toMatch(/reply\.end === "done" && !reply\.text\.trim\(\) && activeModelSpec/);
     expect(hook).toMatch(/\(reply\.end === "done" \|\| reply\.end === "repeating"\) &&\s*repeatsEarlierReply\(/);
     expect(hook).toContain('if (ticket.stopped) return { text: "", end: "stopped" };');
   });

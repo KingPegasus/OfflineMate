@@ -17,7 +17,7 @@ import { registerBackgroundUnload } from "@/utils/performance";
 import { restoreReminders } from "@/utils/reminder-alarms";
 import { attachReminderAlarmsModule } from "@/utils/reminder-alarms-native";
 import { llmEngine } from "@/ai/llm-engine";
-import { cleanupStalePartFiles, separateGemmaPhotoModel } from "@/ai/model-manager";
+import { cleanupStalePartFiles, deleteRemovedModelFiles } from "@/ai/model-manager";
 import { attachDownloadKeepAlive } from "@/ai/download-keepalive-native";
 import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
 import { runWeeklyBackupIfDue } from "@/backup/backup-service";
@@ -49,7 +49,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     runMigrations();
-    separateGemmaPhotoModel().catch((e) => console.warn("[OfflineMate] Renaming the Gemma photo model failed:", e));
+    deleteRemovedModelFiles().catch((e) => console.warn("[OfflineMate] Deleting removed models failed:", e));
     attachDownloadKeepAlive();
     // Nothing is downloading yet at launch, so any .part file is from an interrupted download.
     cleanupStalePartFiles().catch((e) => console.warn("[OfflineMate] Partial download cleanup failed:", e));

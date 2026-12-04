@@ -55,28 +55,10 @@ vi.mock("react-native-executorch/legacy", () => {
     SMOLLM2_1_360M_QUANTIZED: modelStub,
     SMOLLM2_1_1_7B_QUANTIZED: modelStub,
     QWEN3_1_7B_QUANTIZED: modelStub,
-    QWEN3_4B_QUANTIZED: modelStub,
     QWEN3_5_2B_QUANTIZED: modelStub,
-    LLAMA3_2_1B_SPINQUANT: modelStub,
-    LLAMA3_2_3B_SPINQUANT: modelStub,
     LFM2_5_350M_QUANTIZED: modelStub,
     LFM2_5_VL_450M_QUANTIZED: { ...modelStub, capabilities: ["vision"], generationConfig: { temperature: 0.1 } },
     LFM2_5_VL_1_6B_QUANTIZED: { ...modelStub, capabilities: ["vision"], generationConfig: { temperature: 0.1 } },
-    models: {
-      llm: {
-        gemma4_e2b: (opts?: { backend?: string }) => ({
-          ...modelStub,
-          modelSource: `mock/${opts?.backend ?? "vulkan"}/gemma_4_e2b_${opts?.backend ?? "vulkan"}_8da4w.pte`,
-        }),
-        // As on Android, the app's platform: Vulkan by default, XNNPACK when asked.
-        gemma4_e2b_multimodal: (opts?: { backend?: string }) => ({
-          ...modelStub,
-          modelSource: `mock/${opts?.backend ?? "vulkan"}/gemma_4_e2b_${opts?.backend ?? "vulkan"}_8da4w.pte`,
-          capabilities: ["vision", "audio"],
-          audioConfig: { samplesPerBlock: 7680, tokensPerBlock: 12 },
-        }),
-      },
-    },
   };
 });
 

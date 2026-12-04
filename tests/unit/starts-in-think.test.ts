@@ -30,9 +30,12 @@ const RAW = "The user wants the capital. It is Paris.</think>The capital of Fran
 const ASK = [{ id: "1", role: "user" as const, content: "Capital of France?", createdAt: 0 }];
 
 describe("models whose template starts the thinking", () => {
-  it("LFM 2.5 2.6B is marked, and the other Smartest models aren't", () => {
+  it("LFM 2.5 2.6B and LFM3 are marked, and the other models aren't", () => {
     expect(resolveModelForTier("full", "lfm2.5-2.6b").startsInThink).toBe(true);
-    expect(resolveModelForTier("full", "qwen3-4b").startsInThink).toBeFalsy();
+    expect(resolveModelForTier("standard", "lfm3-1.7b").startsInThink).toBe(true);
+    expect(resolveModelForTier("standard", "lfm3-vl-2b").startsInThink).toBe(true);
+    expect(resolveModelForTier("standard", null).startsInThink).toBeFalsy();
+    expect(resolveModelForTier("standard", "qwen3-1.7b").startsInThink).toBeFalsy();
     expect(resolveModelForTier("full", null).startsInThink).toBeFalsy();
   });
 
@@ -73,5 +76,14 @@ describe("long prompts on models with a small input", () => {
     const patch = readFileSync("patches/react-native-executorch+0.11.1.patch", "utf8");
     expect(patch).toContain("legacy/cpp/runner/text_runner.cpp");
     expect(patch).toMatch(/\+\s+\(tokens_per_call > 1 && tokens_per_call < config_\.max_seq_len\)/);
+  });
+
+  // Found the same week: LFM3 VL 2B takes at most 256 tokens per call, and a photo with its question (302 tokens)
+  // failed with "Failed to generate multimodal response". The photo runner now splits both steps too.
+  it("the patch also splits a photo's message into pieces of the model's input size", () => {
+    const patch = readFileSync("patches/react-native-executorch+0.11.1.patch", "utf8");
+    expect(patch).toContain("legacy/cpp/runner/multimodal_prefiller.cpp");
+    expect(patch).toContain("+    const int64_t embed_cap = tokens_per_call(kTokenEmbeddingMethod, 1);");
+    expect(patch).toContain("+    const int64_t decoder_cap = tokens_per_call(kTextModelMethod, 1);");
   });
 });

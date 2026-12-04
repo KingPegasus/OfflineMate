@@ -56,7 +56,10 @@ describe("large models", () => {
     expect(checkModelDownload("standard", getTierSpec("standard").primary, PHONE["6 GB"])).toEqual({ kind: "ok" });
     expect(checkModelDownload("lite", getTierSpec("lite").primary, PHONE["3 GB"])).toEqual({ kind: "ok" });
     expect(checkModelDownload("full", getTierSpec("full").primary, PHONE["10 GB"])).toEqual({ kind: "ok" });
-    expect(checkModelDownload("full", getModelsForTier("full").find((m) => m.id === "qwen3-4b")!, PHONE["10 GB"]).kind).toBe("warn");
+    // Smartest's largest model, Qwen 3 4B, was removed in 0.15.0; none of the others needs a warning.
+    for (const model of getModelsForTier("full")) {
+      expect(checkModelDownload("full", model, PHONE["10 GB"]), model.id).toEqual({ kind: "ok" });
+    }
   });
 });
 
