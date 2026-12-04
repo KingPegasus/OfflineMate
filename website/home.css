@@ -321,7 +321,8 @@ a, summary, [role="tab"], .arrows button { transition: color .15s, background-co
 a:not(.btn):not(.brand):not(.skip-link):hover { color: var(--gold); text-decoration-color: var(--gold); }
 .site-header nav a:not(.btn):hover { text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .brand:hover { color: var(--gold); }
-.get a:not(.btn):hover { color: #0a1430; text-decoration-thickness: 2px; }
+/* On gold, the gold link hover above would hide the text: navy highlight instead. Same specificity as that rule, and later, so it wins. */
+.get a:not(.btn):not(.brand):not(.skip-link):hover { color: #fff; background: #0a1430; text-decoration-color: #0a1430; box-shadow: 0 0 0 .2em #0a1430; border-radius: .15em; }
 summary:hover { color: var(--gold); }
 [role="tab"]:not([aria-selected="true"]):hover { color: var(--text); background: rgba(255, 255, 255, .08); }
 .arrows button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px var(--gold); }
