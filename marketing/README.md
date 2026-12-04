@@ -7,7 +7,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 | Path | What it is |
 | --- | --- |
 | `video/overlay.html` | The video's branded background, phone frame, captions and end card. Open it with `?f=vertical`, `?f=landscape` or `?f=square`, plus `&t=12` to see a moment. The screen area is transparent; the recording goes underneath. |
-| `video/stills.html` | Template for store screenshots (`layout=store`, `tablet`), the social image (`og`), framed phone screens (`device`) and framed tablet screens (`tablet-device`). |
+| `video/stills.html` | Gold theme since 0.15.0 (navy and blue on #ffcf3f, like the feature graphic), except the framed screens for the still-dark website (`device`, `tablet-device`). Template for store screenshots (`layout=store`, `tablet`), the social image (`og`), framed phone screens (`device`) and framed tablet screens (`tablet-device`). |
 | `video/feature.html` | The Play feature graphic. Its layout rules are at the top of the file, and `tools/check-feature-graphic.mjs` checks most of them. |
 | `video/shots/` | Clean emulator screenshots (1080×2400) used by the stills. |
 | `video/shots/tools-chat.png` | One Lite chat using four tools (reminder, calendar, note, note search), for the website's "One chat, four tools" block. Captured with the emulator's display size reduced (`adb shell wm density 360`; undo with `wm density reset`) so all four exchanges fit, and status bar demo mode (9:41, battery only). It needs a calendar event tomorrow and a saved note that mentions "dentist". |
@@ -69,7 +69,7 @@ tools/build-screen.sh                               # needs raw/v1.mp4 to v5.mp4
 python tools/audio.py video/vo raw/soundtrack.wav
 tools/build-video.sh
 python tools/check_flashes.py out/offlinemate-demo-*.mp4   # must find no flashes or dark blinks
-python tools/logo_white.py   # the feature graphic's white logo, from ../assets/icon.png
+python tools/make_icons.py   # every app, Play and website icon, and the feature graphic's white logo, from ../assets/logo-mark.png
 rm -rf out/store   # stale renders with old file names would otherwise be copied below
 cd tools && node stills.mjs stills-jobs.json && cd ..
 # If a file was renamed or removed, delete its old copy from ../assets/play-store-listing/screenshots/ too.
@@ -99,10 +99,11 @@ A fast 30-second promo for the Play listing and YouTube, in the gold, navy and b
 | `offlinemate-promo-1080x1920.mp4` | Shorts, Reels, Stories |
 | `offlinemate-promo-1080x1080.mp4` | LinkedIn, Instagram feed |
 | `offlinemate-promo.en.srt` | Captions (the voiceover), for all three |
+| `promo-thumb-youtube-1280x720.png` | YouTube thumbnail (`tools/promo-thumb.json`, from `video/shots/promo-menu.png`, a frame of the photo clip) |
 
 - `tools/promo-record.sh <name> <new\|same> <none\|/sdcard/photo> "<prompt>"` records one clip into `raw/promo/`. Each clip is converted to 30 fps all-intra (`<name>-cfr.mp4`) so any frame can be sought. The photos (`raw/promo/cafe-menu.jpg`, `qr-wifi.png`) are drawn in code.
 - `video/promo.html?f=<landscape|vertical|square>` is the template. `SCENES` holds each scene's beat, words and cut points in the clips (seconds in the `-cfr` files). Scenes start on the beat: 128 bpm, drop at 2.5 s.
-- `tools/promo_audio.py <kokoro-models> <out.wav> <out.srt>` makes the soundtrack (generated in code, no samples) and the captions. The voice is Kokoro `af_bella`, cached in `video/vo-promo/`. Its scene times must match `SCENES`.
+- `tools/promo_audio.py <kokoro-models> <out.wav> <out.srt>` makes the soundtrack (generated in code, no samples) and the captions. The voice is Kokoro `af_bella` at about normal speed (faster lines were hard to follow), cached in `video/vo-promo/`. Its scene times must match `SCENES`.
 - `tools/render-promo.mjs - <format> raw/promo/video-<format>.mp4 30` renders one format (paths are relative to `marketing/`). Then mux with `-af "loudnorm=I=-14:TP=-1:LRA=9" -c:v copy -c:a aac -b:a 256k -shortest -movflags +faststart` and run `tools/check_flashes.py`. Keep the phone in frame through every cut: an all-gold frame between two dark screens counts as a flash.
 
 ## Use-case videos

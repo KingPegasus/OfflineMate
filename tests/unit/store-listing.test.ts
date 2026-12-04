@@ -132,7 +132,7 @@ describe("Play feature graphic", () => {
   it("uses only our own logo and shapes drawn in the page, with no outside artwork whose licence is unclear", () => {
     const html = fs.readFileSync("marketing/video/feature.html", "utf8");
     expect(html).not.toMatch(/<img\b|url\((?!#)/);
-    // The font stylesheet and our white logo (made from assets/icon.png by tools/logo_white.py) are the only files.
+    // The font stylesheet and our white logo (assets/logo-mark.png, copied by tools/make_icons.py) are the only files.
     const outside = [...html.matchAll(/\bhref="([^"]+)"/g)].map((m) => m[1]).filter((h) => !h.startsWith("#"));
     expect(outside.filter((h) => !h.startsWith("https://fonts.googleapis.com/"))).toEqual(["feature-logo.png"]);
     expect(fs.existsSync("marketing/video/feature-logo.png")).toBe(true);
@@ -141,6 +141,6 @@ describe("Play feature graphic", () => {
   it("is made only from feature.html, so the old ones can't replace it", () => {
     const jobs = JSON.parse(fs.readFileSync("marketing/tools/stills-jobs.json", "utf8")) as { out: string; page?: string }[];
     expect(jobs.filter((j) => j.out.includes("feature-graphic")).map((j) => j.page)).toEqual(["feature.html"]);
-    expect(fs.readFileSync("scripts/generate-play-store-assets.ps1", "utf8")).not.toMatch(/feature-graphic|Private AI on your phone/);
+    expect(fs.existsSync("scripts/generate-play-store-assets.ps1")).toBe(false);
   });
 });

@@ -3,11 +3,11 @@
 No signal?
 
 2
-00:00:02,600 --> 00:00:03,600
+00:00:02,600 --> 00:00:03,602
 Still got answers!
 
 3
-00:00:05,412 --> 00:00:07,050
+00:00:05,412 --> 00:00:07,175
 Snap a photo. Ask about it.
 
 4
@@ -23,7 +23,7 @@ Set reminders.
 Plan your week.
 
 7
-00:00:17,131 --> 00:00:18,131
+00:00:17,131 --> 00:00:18,193
 It remembers for you.
 
 8
@@ -31,7 +31,7 @@ It remembers for you.
 All on your phone.
 
 9
-00:00:22,288 --> 00:00:23,288
+00:00:22,288 --> 00:00:23,337
 No account needed.
 
 10

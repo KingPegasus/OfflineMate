@@ -3,31 +3,31 @@
 <head>
 <meta charset="utf-8" />
 <title>OfflineMate stills</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600;700;800&display=block" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600;700;800;900&display=block" rel="stylesheet" />
 <style>
-  :root { --bg: #020617; --bg2: #0b1530; --text: #f8fafc; --muted: #c4ced9; --accent: #5ac8fa; --line: rgba(180,198,216,.16); }
+  /* Gold theme (0.15.0), the same as the feature graphic and the promo video: navy and blue on gold. */
+  :root { --gold: #ffcf3f; --navy: #0b1a6e; --blue: #1436c9; --text: var(--navy); --muted: rgba(11,26,110,.78); --accent: var(--blue); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
   body { font-family: Inter, system-ui, sans-serif; color: var(--text); }
   .canvas { position: absolute; inset: 0; overflow: hidden;
-    background: radial-gradient(60% 45% at 80% 12%, rgba(47,140,255,.30), transparent 70%),
-                radial-gradient(55% 40% at 10% 92%, rgba(90,200,250,.18), transparent 70%),
-                linear-gradient(160deg, var(--bg2), var(--bg) 62%); }
-  .grid { position: absolute; inset: 0; opacity: .45;
-    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
-    background-size: 64px 64px; -webkit-mask-image: radial-gradient(70% 55% at 50% 35%, #000, transparent); }
+    background: radial-gradient(55% 50% at 78% 30%, #fff2b0, rgba(255,226,122,.6) 45%, transparent 75%), var(--gold); }
+  .grid { position: absolute; inset: 0; opacity: .5;
+    background-image: repeating-linear-gradient(-58deg, rgba(255,255,255,.28) 0 2px, transparent 2px 46px); }
   .phone { position: absolute; overflow: hidden; background: #0b1020;
-    box-shadow: 0 0 0 var(--bz) #0f172a, 0 0 0 calc(var(--bz) + 2px) #334155, 0 40px 120px rgba(0,0,0,.55), 0 0 90px rgba(47,140,255,.22); }
+    box-shadow: 0 0 0 var(--bz) var(--navy), 0 30px 60px rgba(138,90,0,.38); }
+  /* The website (still dark) keeps its own frame for the framed screens (device, tablet-device). */
+  .web .phone { box-shadow: 0 0 0 var(--bz) #0f172a, 0 0 0 calc(var(--bz) + 2px) #334155, 0 40px 120px rgba(0,0,0,.55), 0 0 90px rgba(47,140,255,.22); }
   .phone img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
   .text { position: absolute; display: flex; flex-direction: column; gap: 18px; }
-  .kicker { font: 600 26px/1 Inter; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
-  .head { font: 800 76px/1.05 Outfit; letter-spacing: -.02em; }
+  .kicker { font: 700 26px/1 Inter; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  .head { font: 900 80px/1.02 Outfit; letter-spacing: -.02em; }
   .head em { font-style: normal; color: var(--accent); }
   .sub { font: 500 34px/1.35 Inter; color: var(--muted); }
-  .brand { position: absolute; display: flex; align-items: center; gap: 18px; font: 700 40px/1 Outfit; }
-  .brand img { border-radius: 22%; box-shadow: 0 0 40px rgba(47,140,255,.4); }
+  .brand { position: absolute; display: flex; align-items: center; gap: 18px; font: 900 42px/1 Outfit; }
+  .brand img { border-radius: 22%; box-shadow: 0 10px 24px rgba(138,90,0,.3); }
   .chips { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-  .chip { font: 600 22px/1 Inter; padding: 12px 18px; border-radius: 999px; border: 1px solid var(--line); background: rgba(15,23,42,.7); }
+  .chip { font: 600 22px/1 Inter; padding: 12px 18px; border-radius: 999px; color: var(--navy); background: rgba(255,255,255,.75); }
 </style>
 </head>
 <body>
@@ -89,13 +89,13 @@ if (layout === 'store') {
   imgs.push(phone(q.get('shot') || 'settings', Math.round(W - 64 * s - ph * 0.45), Math.round(H - ph * 0.94), ph).img);
 } else if (layout === 'device') {
   // Just the framed screen on a transparent background (website gallery).
-  c.style.background = 'none'; c.innerHTML = '';
+  c.style.background = 'none'; c.innerHTML = ''; c.classList.add('web');
   const ratio = q.get('ar') ? Number(q.get('ar')) : 0.45;
   const pad = Math.round(W * 0.06), h = H - pad * 2;
   imgs.push(phone(q.get('shot'), Math.round((W - h * ratio) / 2), pad, h, ratio).img);
 } else if (layout === 'tablet-device') {
   // A framed landscape tablet on a transparent background (website gallery).
-  c.style.background = 'none'; c.innerHTML = '';
+  c.style.background = 'none'; c.innerHTML = ''; c.classList.add('web');
   const pad = Math.round(W * 0.06), tw = W - pad * 2, th = Math.round(tw / (q.get('ar') ? Number(q.get('ar')) : 1.6));
   const p = el('div', 'phone');
   Object.assign(p.style, { left: pad + 'px', top: Math.round((H - th) / 2) + 'px', width: tw + 'px', height: th + 'px', borderRadius: Math.round(tw * .03) + 'px' });

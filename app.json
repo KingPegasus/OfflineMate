@@ -12,7 +12,8 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icon.png",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#030712"
         }
@@ -83,8 +84,9 @@
       "package": "com.offlinemate.app",
       "playStoreUrl": "https://play.google.com/store/apps/details?id=com.offlinemate.app",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#0f172a"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#ffcf3f"
       },
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [

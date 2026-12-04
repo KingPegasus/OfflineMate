@@ -29,17 +29,17 @@ def b(n):
 CUTS = [b(n) for n in (0, 6, 13, 19, 25, 31, 38, 42)]  # scene changes after the hook
 END = b(47)  # end card
 # (text, start, speed). Each starts just after its scene's cut.
-LINES = [
-    ("No signal?", 0.32, 1.05),
-    ("Still got answers!", b(0) + 0.1, 1.12),
-    ("Snap a photo. Ask about it.", b(6) + 0.1, 1.15),
-    ("Scan a code.", b(13) + 0.1, 1.1),
-    ("Set reminders.", b(19) + 0.1, 1.1),
-    ("Plan your week.", b(25) + 0.1, 1.1),
-    ("It remembers for you.", b(31) + 0.1, 1.12),
-    ("All on your phone.", b(38) + 0.1, 1.12),
-    ("No account needed.", b(42) + 0.1, 1.1),
-    ("OfflineMate.", END + 0.4, 1.0),
+LINES = [  # speeds slowed about 10% on 2026-12-04: the first cut was too fast to follow
+    ("No signal?", 0.32, 0.95),
+    ("Still got answers!", b(0) + 0.1, 1.0),
+    ("Snap a photo. Ask about it.", b(6) + 0.1, 1.03),
+    ("Scan a code.", b(13) + 0.1, 1.0),
+    ("Set reminders.", b(19) + 0.1, 1.0),
+    ("Plan your week.", b(25) + 0.1, 1.0),
+    ("It remembers for you.", b(31) + 0.1, 1.0),
+    ("All on your phone.", b(38) + 0.1, 1.0),
+    ("No account needed.", b(42) + 0.1, 1.0),
+    ("OfflineMate.", END + 0.4, 0.92),
 ]
 
 rng = np.random.default_rng(7)
