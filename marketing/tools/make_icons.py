@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw, ImageFilter
 YELLOW = (255, 207, 63)
 ORB = [(0, (90, 155, 255)), (0.55, (31, 94, 240)), (1, (18, 56, 201))]  # feature.html's #orb gradient
 SHADOW = (138, 90, 0)  # feature.html's warm drop shadow
-ORB_R, MARK_H = 0.40, 0.43  # orb radius and mark height, as shares of the visible icon
+ORB_R, MARK_H, RING = 0.44, 0.48, 1.08  # orb radius and mark height (shares of the visible icon), ring radius (x orb)
 
 here = Path(__file__).resolve().parent
 root = here.parent.parent
@@ -70,7 +70,7 @@ def orb(n, visible=1.0):
     ImageDraw.Draw(m).ellipse((c - r, c - r, c + r, c + r), fill=255)
     ball.putalpha(m)
     out.alpha_composite(ball)
-    rr = r * 1.125
+    rr = r * RING
     ImageDraw.Draw(out).ellipse((c - rr, c - rr, c + rr, c + rr), outline=(255, 255, 255, 150), width=max(1, round(v * 0.012)))
     return centre(out, fit(mark, v * MARK_H))
 
@@ -93,11 +93,11 @@ def shrink(im, size):
 
 assets, web, video = root / "assets", root / "website", here.parent / "video"
 square(1024).save(assets / "icon.png")
-# Android shows the middle 72 of 108 dp; the ring (0.45 of the visible width from the centre) stays inside the
-# 66 dp safe zone, so round, squircle and square launchers all show the whole orb.
+# Android shows the middle 72 of 108 dp; the ring (0.475 of the visible width from the centre) stays inside the
+# 72 dp circle, so round, squircle and square launchers all show the whole orb (bigger on 2026-12-04, owner's request).
 shrink(orb(2048, visible=72 / 108), 1024).save(assets / "adaptive-icon.png")
 centre(Image.new("RGBA", (1024, 1024), (255, 255, 255, 0)), fit(mark, 1024 * 72 / 108 * MARK_H)).save(assets / "adaptive-monochrome.png")
-shrink(orb(2048, visible=1 / (ORB_R * 1.125 * 2 + 0.04)), 1024).save(assets / "splash-icon.png")
+shrink(orb(2048, visible=1 / (ORB_R * RING * 2 + 0.04)), 1024).save(assets / "splash-icon.png")
 square(512, opaque=False).save(assets / "play-store-listing" / "store-icon-512.png")  # 32-bit PNG, fully opaque
 square(180).save(web / "apple-touch-icon.png")
 for name, size in (("icon-192.png", 192), ("icon-512.png", 512), ("offlinemate.png", 384), ("offlinemate-s.png", 64)):
