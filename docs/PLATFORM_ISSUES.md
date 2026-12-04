@@ -401,6 +401,10 @@ Checked 2026-12-03 in `node_modules/expo-calendar` (`EventRepository.kt`, `build
 - **Still affected:** reading a day's events misses one that runs past the end of the range (say, past midnight). Not fixed yet.
 - **Next check:** when expo-calendar is updated, see whether the Android search includes overlapping events.
 
+## The app icon on the Pixel launcher (Android 16)
+
+Checked 2026-12-04 on the `ops_pixel` emulator (Android 16, API 36, Pixel Launcher 16). The 0.15.0 icon (`marketing/tools/make_icons.py`) is a proper adaptive icon: `aapt2 dump badging` shows `res/BW.xml` (an `<adaptive-icon>`) at every density. Even so, this launcher draws it smaller on a pale circle whose colour it takes from the icon (light yellow when the yellow was wider, light blue once the orb got bigger). It does the same to other apps, such as Ops and Clock, so it's the launcher's style, not our icon. On a Samsung S23 Ultra (One UI), the owner checked the icon and it looked right. Don't redesign the icon to "fix" this. Next: check on a real Pixel phone, and look at Android's adaptive icon docs (https://developer.android.com/develop/ui/views/launch/icon_design_adaptive) again if Pixel launchers change.
+
 ## Google Play warnings
 
 These come from the 0.8.1 changelog and **weren't checked again** on 2026-11-29. Check them after the next upload.
