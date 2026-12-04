@@ -359,6 +359,16 @@ If a field has a character limit, keep the first sentences.
 
 **Check next:** look for a React Native issue or fix, check the other pop-ups with Escape, and check Android 15 and older.
 
+## x86_64 Android without AVX
+
+**Status:** not fixed (library limit). **Checked:** 2026-12-04.
+
+- react-native-executorch's x86_64 `libexecutorch.so` (both `v0.11.1-libs` and `v0.11.5-libs`) uses AVX in its fast Hadamard transform, so **Llama 3.2 1B and 3B** (SpinQuant) close the app with SIGILL on an x86_64 CPU without AVX. XNNPACK picks its kernels at run time, but on such a CPU it uses a fallback path, where **Gemma 4 E2B's XNNPACK build** crashed ([CRASHES.md](./CRASHES.md#found-in-testing)).
+- **Affected:** emulators whose CPU has no AVX (our 10 GB `ops_redmi` emulator shows only SSE4.2 and F16C in `/proc/cpuinfo`) and Intel Chromebooks without AVX (some Celerons, such as N4000/N4020). arm64 phones aren't affected.
+- **Testing:** Llama and Gemma can't be checked on that emulator. Use an arm64 phone, or an emulator with AVX.
+
+**Check next:** whether Android Studio's emulator can be started with AVX on this PC, and whether a Chromebook without AVX is in the Play device list.
+
 ## Patched and adjusted libraries
 
 | Library | What we change | When updating |
