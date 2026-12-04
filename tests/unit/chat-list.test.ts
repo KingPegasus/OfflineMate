@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createChangeOnlyStorage } from "@/stores/chat-storage";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
-import { formatChatTime } from "@/utils/chat-time";
+import { formatChatTime, formatFullTime } from "@/utils/chat-time";
 
 type State = { messages: string[]; title: string };
 
@@ -143,10 +143,54 @@ describe("chat list", () => {
     expect(make).toHaveBeenCalledTimes(2);
   });
 
-  it("shows the date and time without seconds", () => {
-    const text = formatChatTime(new Date(2026, 11, 1, 16, 50, 5).getTime());
-    expect(text).toContain("2026");
-    expect(text).toMatch(/50/);
-    expect(text).not.toMatch(/50:05/);
+  // "12/3/2026" is 3 December in the US and 12 March in most other places.
+  describe("dates, like a messaging app", () => {
+    const now = new Date(2026, 11, 5, 14, 0).getTime(); // Sat 5 Dec 2026, 2 PM
+    const at = (month: number, day: number, hour = 9, minute = 30, year = 2026) =>
+      new Date(year, month, day, hour, minute, 5).getTime();
+
+    it("shows only the time today, without seconds", () => {
+      const text = formatChatTime(at(11, 5, 0, 5), now);
+      expect(text).toMatch(/12:05|0:05/);
+      expect(text).not.toMatch(/2026|Dec|:05:05/);
+    });
+
+    it("says Yesterday, then the weekday for the rest of the week", () => {
+      expect(formatChatTime(at(11, 4, 23, 59), now)).toBe("Yesterday");
+      expect(formatChatTime(at(11, 3), now)).toBe("Thu");
+      expect(formatChatTime(at(10, 29), now)).toBe("Sun");
+    });
+
+    it("writes the month as a word, with the year only for earlier years", () => {
+      const thisYear = formatChatTime(at(10, 28), now);
+      expect(thisYear).toMatch(/Nov/);
+      expect(thisYear).toMatch(/28/);
+      expect(thisYear).not.toMatch(/2026|\//);
+      const earlier = formatChatTime(at(11, 3, 9, 30, 2025), now);
+      expect(earlier).toMatch(/Dec/);
+      expect(earlier).toMatch(/2025/);
+      expect(earlier).not.toMatch(/\//);
+    });
+
+    it("shows the whole date if the time is later than now (a wrong clock)", () => {
+      expect(formatChatTime(at(11, 9), now)).toMatch(/Dec.*2026|2026.*Dec/);
+    });
+
+    it("counts days by the calendar across a clock change", () => {
+      // 1 Nov to 2 Nov is 25 hours where clocks go back; it's still Yesterday.
+      expect(formatChatTime(new Date(2026, 10, 1, 1, 0).getTime(), new Date(2026, 10, 2, 23, 0).getTime())).toBe(
+        "Yesterday",
+      );
+    });
+
+    it("gives notes the whole date and time, without seconds or a numeric month", () => {
+      const text = formatFullTime(at(11, 3, 16, 50));
+      expect(text).toMatch(/Dec/);
+      expect(text).toMatch(/2026/);
+      expect(text).toMatch(/50/);
+      expect(text).not.toMatch(/50:05|\//);
+      expect(read("app/(tabs)/notes.tsx")).toContain("{formatFullTime(selectedNote.created_at)}");
+      expect(read("app/(tabs)/notes.tsx")).not.toContain("toLocaleString()");
+    });
   });
 });

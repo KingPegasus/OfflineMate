@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { createNote, deleteNote, listNotes, type NoteRow } from "@/db/notes-repository";
 import { useBreakpoint, useHingeSplit } from "@/hooks/useBreakpoint";
 import { LIST_PANE_WIDTH, READABLE_MAX_WIDTH } from "@/utils/layout";
+import { formatFullTime } from "@/utils/chat-time";
 import { MemoriesList } from "@/components/MemoriesList";
 
 const PANE_GAP = 16;
@@ -182,7 +183,7 @@ export default function NotesScreen() {
                   <Text style={styles.detailTitle}>{selectedNote.title}</Text>
                   {deleteButton(selectedNote)}
                 </View>
-                <Text style={styles.detailMeta}>{new Date(selectedNote.created_at).toLocaleString()}</Text>
+                <Text style={styles.detailMeta}>{formatFullTime(selectedNote.created_at)}</Text>
                 <Text style={styles.detailBody}>{selectedNote.content}</Text>
               </ScrollView>
             ) : (
