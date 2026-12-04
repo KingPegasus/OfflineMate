@@ -20,8 +20,8 @@ describe("app text", () => {
     expect(settings).toContain('Linking.openURL("https://rhymesolutions.com/")');
   });
 
-  it("Chat shows the gold typing dots until the reply or its thinking steps start", () => {
+  it("Chat shows the gold typing dots until the reply (or, with technical details on, its thinking steps) starts", () => {
     const chat = read("app/(tabs)/chat.tsx");
-    expect(chat).toMatch(/isLoading && !isWaiting && !streamingResponse && !streamingHasThinkTag \? <TypingBubble \/>/);
+    expect(chat).toMatch(/isLoading && !isWaiting && !streamingResponse && !showLiveThinking \? <TypingBubble \/>/);
   });
 });

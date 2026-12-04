@@ -89,7 +89,7 @@ const SETTING_INFO = {
   },
   technical: {
     title: "Show technical details",
-    body: "Shows the reply speed under each answer (in tokens per second), the exact model name and id in Chat and Settings, and tool ids in the Tools tab. Off by default.",
+    body: "Shows how the model thought each answer through (while it thinks, and under the answer), the reply speed under each answer (in tokens per second), the exact model name and id in Chat and Settings, and tool ids in the Tools tab. Off by default: while the model thinks, Chat shows dots until the answer starts.",
   },
 } as const;
 

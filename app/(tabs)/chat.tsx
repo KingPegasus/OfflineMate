@@ -114,6 +114,8 @@ export default function ChatScreen() {
   const isLiveThinkingOpen = liveThinkingExpandedOverride ?? autoLiveThinkingOpen;
 
   const resetLiveThinkingOverride = () => setLiveThinkingExpandedOverride(null);
+  // The thinking steps are shown only with technical details on; otherwise the gold dots stay until the answer starts.
+  const showLiveThinking = showTechnicalDetails && isLoading && streamingHasThinkTag;
 
   const canSubmit = useMemo(
     () => (prompt.trim().length > 0 || !!pendingImageUri) && !isLoading,
@@ -275,7 +277,8 @@ export default function ChatScreen() {
                 key={m.id}
                 role={m.role}
                 content={m.content}
-                thinking={m.thinking}
+                // The model's thinking is a technical detail too; it's still saved, so turning the setting on shows it.
+                thinking={showTechnicalDetails ? m.thinking : undefined}
                 // Reply speed is a technical detail, off unless chosen in Settings → Advanced.
                 tokensPerSecond={showTechnicalDetails ? m.tokensPerSecond : undefined}
                 imageUri={m.imageUri}
@@ -284,7 +287,7 @@ export default function ChatScreen() {
               />
             ))}
             <LiveThinkingPanel
-              visible={isLoading && streamingHasThinkTag}
+              visible={showLiveThinking}
               lines={streamingThinking}
               expanded={isLiveThinkingOpen}
               active={!streamingResponse}
@@ -293,8 +296,8 @@ export default function ChatScreen() {
               }
             />
             {streamingResponse ? <StreamingText text={streamingResponse} /> : null}
-            {/* Gold dots where the reply will appear, until its first words (or thinking steps) arrive. */}
-            {isLoading && !isWaiting && !streamingResponse && !streamingHasThinkTag ? <TypingBubble /> : null}
+            {/* Gold dots where the reply will appear, until its first words (or, with technical details on, its thinking) arrive. */}
+            {isLoading && !isWaiting && !streamingResponse && !showLiveThinking ? <TypingBubble /> : null}
             {isWaiting ? (
               <Text style={styles.waiting} accessibilityLiveRegion="polite">
                 Another chat is being answered. This one will be answered after it.
