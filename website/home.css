@@ -46,10 +46,14 @@ section + section { border-top: 1px solid var(--line); }
 .site-header nav a:hover { color: var(--text); }
 
 .btn { display: inline-flex; align-items: center; gap: .5rem; padding: .85rem 1.4rem; border-radius: 999px; font-weight: 600; text-decoration: none; font-size: 1rem; border: 0; cursor: pointer; font-family: inherit; }
+.btn { transition: background-color .15s, color .15s, box-shadow .15s, transform .15s; }
+.btn:hover { transform: translateY(-2px); }
+.btn:active { transform: none; }
 .btn-gold { background: var(--gold); color: #1b1300; }
-.btn-gold:hover { background: #ffd95f; }
+.btn-gold:hover { background: #fff; color: #0a1430; box-shadow: 0 .6rem 1.6rem rgba(255, 207, 63, .35); }
 .btn-quiet { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
-.btn-quiet:hover { box-shadow: inset 0 0 0 1px var(--muted); }
+.btn-quiet:hover { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px var(--gold); }
+@media (prefers-reduced-motion: reduce) { .btn, .btn:hover { transition: none; transform: none; } }
 
 .hero { padding: 3.5rem 0 5.5rem; border: 0; }
 .hero .wrap { display: grid; grid-template-columns: 1.35fr .65fr; gap: 4rem; align-items: center; }
@@ -158,7 +162,7 @@ details p { padding: 0 2rem 1.25rem 0; }
 .get p { margin-top: .5rem; font-size: 1.125rem; }
 .get a:not(.btn) { color: #0a1430; }
 .get .btn { background: #0a1430; color: #fff; }
-.get .btn:hover { background: #18295a; }
+.get .btn:hover { background: #fff; color: #0a1430; box-shadow: 0 .6rem 1.6rem rgba(10, 20, 48, .35); }
 
 /* Skip link */
 .skip-link { position: absolute; left: 1rem; top: -100px; z-index: 10; padding: .6rem 1rem; border-radius: .5rem; background: var(--gold); color: #1b1300; font-weight: 600; }
