@@ -11,3 +11,29 @@ index 0000000..0000000 100644
    "description": "An easy way to run AI models in React Native with ExecuTorch",
    "main": "./lib/module/index.js",
    "module": "./lib/module/index.js",
+diff --git a/node_modules/react-native-executorch/legacy/cpp/runner/text_runner.cpp b/node_modules/react-native-executorch/legacy/cpp/runner/text_runner.cpp
+--- a/node_modules/react-native-executorch/legacy/cpp/runner/text_runner.cpp
++++ b/node_modules/react-native-executorch/legacy/cpp/runner/text_runner.cpp
+@@ -36,12 +36,19 @@ Error TextRunner::load_subcomponents() {
+ 
+     int32_t prefill_chunk_size = 0;
+     auto fwd_meta = module_->method_meta("forward");
+-    if (fwd_meta.ok() && fwd_meta->uses_backend("MLXBackend")) {
++    if (fwd_meta.ok()) {
+         auto input_meta = fwd_meta->input_tensor_meta(0);
+         if (input_meta.ok()) {
+             auto sizes = input_meta->sizes();
+-            if (sizes.size() >= 2 && sizes[sizes.size() - 1] > 0) {
+-                prefill_chunk_size = sizes[sizes.size() - 1];
++            const int32_t tokens_per_call =
++                sizes.size() >= 2 ? static_cast<int32_t>(sizes[sizes.size() - 1]) : 0;
++            // OfflineMate patch: some exports (LFM 2.5 2.6B) take at most 128 tokens per call while
++            // get_max_seq_len is larger, so a longer prompt failed with "Attempted to resize a bounded
++            // tensor with a maximum capacity of 128 elements". Prefill in chunks of the input's size.
++            if (tokens_per_call > 0 &&
++                (fwd_meta->uses_backend("MLXBackend") ||
++                 (tokens_per_call > 1 && tokens_per_call < config_.max_seq_len))) {
++                prefill_chunk_size = tokens_per_call;
+             }
+         }
+     }

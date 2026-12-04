@@ -165,6 +165,8 @@ export class LLMEngine {
   private initializedModelId: string | null = null;
   /** Text-only models would fail on an image, so images are sent only when the loaded model has vision. */
   private loadedSupportsVision = false;
+  /** See `ModelSpec.startsInThink`. */
+  private loadedStartsInThink = false;
   private llm: LLMModule | null = null;
   private isLoaded = false;
   /** True while `load()` is in progress; native interrupt can cancel in-flight fetch/download before `isLoaded`. */
@@ -377,6 +379,7 @@ export class LLMEngine {
       this.initializedTier = tier;
       this.initializedModelId = spec.id;
       this.loadedSupportsVision = spec.capabilities?.includes("vision") ?? false;
+      this.loadedStartsInThink = spec.startsInThink === true;
       return spec;
     } catch (error) {
       if (myGen === this.loadGeneration && this.llm) {
@@ -414,7 +417,8 @@ export class LLMEngine {
       const previousBufferLength = buffer.length;
       const charLimit = Math.max(maxNewTokens * 3, 100);
       let interruptedForCap = false;
-      const stream = (token: string) => {
+      const stream = (piece: string) => {
+        const token = buffer.length === 0 ? `${this.thinkPrefix()}${piece}` : piece;
         buffer += token;
         onToken?.(token);
         if (interruptedForCap) return;
@@ -436,7 +440,7 @@ export class LLMEngine {
       if (!llm) throw new Error("Model unloaded");
       this.streamCallback = stream;
       try {
-        return await this.runNativeGenerate(llm, mapped);
+        return this.withThinkPrefix(await this.runNativeGenerate(llm, mapped));
       } catch (e) {
         if (buffer.length > previousBufferLength) return buffer;
         if (!signal?.aborted && this.isModelBusyError(e) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
@@ -471,7 +475,8 @@ export class LLMEngine {
     while (true) {
       let streamText = "";
       let interruptedForLoop = false;
-      const stream = (token: string) => {
+      const stream = (piece: string) => {
+        const token = streamText.length === 0 ? `${this.thinkPrefix()}${piece}` : piece;
         streamText += token;
         onToken?.(token);
         if (!interruptedForLoop && shouldInterruptForRepetition(streamText)) {
@@ -492,7 +497,7 @@ export class LLMEngine {
       if (!llm) throw new Error("Model unloaded");
       this.streamCallback = stream;
       try {
-        return await this.runNativeGenerate(llm, mapped);
+        return this.withThinkPrefix(await this.runNativeGenerate(llm, mapped));
       } catch (error) {
         if (!signal?.aborted && this.isModelBusyError(error) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
           const delayMs = LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS[retries]!;
@@ -507,6 +512,15 @@ export class LLMEngine {
         if (this.streamCallback === stream) this.streamCallback = null;
       }
     }
+  }
+
+  private thinkPrefix() {
+    return this.loadedStartsInThink ? "<think>" : "";
+  }
+
+  /** The finished text with the opening tag the chat template wrote (empty stays empty, so callers keep their streamed text). */
+  private withThinkPrefix(text: string) {
+    return text && !text.startsWith("<think>") ? `${this.thinkPrefix()}${text}` : text;
   }
 
   interrupt() {

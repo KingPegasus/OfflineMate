@@ -48,7 +48,6 @@ import {
   removeTruncatedChatModel,
 } from "@/ai/model-manager";
 import { speak } from "@/voice/tts-engine";
-import { isMemoryPressureHigh } from "@/utils/performance";
 import { pickDownloadedTier } from "@/utils/tier-recommendation";
 import { withForegroundTimeout } from "@/utils/foreground-timeout";
 import { getImportantMemories, saveImportantMemory } from "@/context/long-term-memory";
@@ -755,10 +754,6 @@ export function useLLMChat() {
           endLlmInitDownload();
         }
 
-        if (await isMemoryPressureHigh() && activeTier === "full") {
-          activeTier = "standard";
-          setTier("standard");
-        }
         if (imageUri) {
           // A failed load may have fallen back to a smaller tier whose model has no vision.
           const visionError = visionUnsupportedMessage(activeTier, tierModelIds[activeTier] ?? null);

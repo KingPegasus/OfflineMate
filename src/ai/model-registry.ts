@@ -49,6 +49,11 @@ export interface ModelSpec {
    * unrelated questions. The app answers these itself (`src/context/personal-lookup.ts`).
    */
   forgetsDetails?: boolean;
+  /**
+   * The chat template ends with `<think>`, so the model's text starts inside its thinking and only the
+   * closing tag arrives. The engine adds the opening tag back (`LLMEngine.generate`).
+   */
+  startsInThink?: boolean;
 }
 
 export interface TierSpec {
@@ -271,6 +276,8 @@ const lfm25_2_6b: ModelSpec = {
     tokenizerSource: `${LFM2_5_BASE_URL}/2_6b/tokenizer.json`,
     tokenizerConfigSource: `${LFM2_5_BASE_URL}/2_6b/tokenizer_config.json`,
   },
+  // Found testing 0.15.0: its steps were shown as the answer, ending in "</think>".
+  startsInThink: true,
 };
 
 export const MODEL_TIERS: TierSpec[] = [
