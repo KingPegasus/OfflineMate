@@ -4,6 +4,11 @@ import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { ChatConversation } from "@/types/assistant";
 import { formatChatTime } from "@/utils/chat-time";
 
+/** How far a row must be dragged right-to-left before it opens Delete instead of the list scrolling. */
+const SWIPE_START_PX = 30;
+/** Larger than any screen, so a left-to-right drag never starts a swipe. */
+const SWIPE_NEVER = 100000;
+
 type Props = {
   conversation: ChatConversation;
   active: boolean;
@@ -35,6 +40,11 @@ export const ChatListRow = memo(function ChatListRow({
   return (
     <Swipeable
       overshootRight={false}
+      // Scrolling the list comes first. Nothing opens to the left, so a left-to-right drag never takes the
+      // touch, and a right-to-left one only after 30 px. With the defaults (10 px either way), a quick thumb
+      // flick that drifted sideways was taken by the row and the list didn't move.
+      dragOffsetFromLeft={SWIPE_NEVER}
+      dragOffsetFromRight={-SWIPE_START_PX}
       renderRightActions={() => (
         <View style={styles.swipeActionWrap}>
           <Pressable style={styles.swipeDeleteBtn} onPress={() => onDelete(id)}>

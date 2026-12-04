@@ -118,6 +118,15 @@ describe("chat list", () => {
     expect(read("src/components/ChatListRow.tsx")).toMatch(/\{renaming \? \(\s*<RenameBox/);
   });
 
+  // Found testing 0.15.0 with 35 chats: a quick flick drifting about 19° to the right was taken by the row's
+  // swipe-to-delete, and the list didn't move.
+  it("lets the list scroll before a row's swipe-to-delete takes the touch", () => {
+    const row = read("src/components/ChatListRow.tsx");
+    expect(row).toContain("dragOffsetFromLeft={SWIPE_NEVER}");
+    expect(row).toContain("dragOffsetFromRight={-SWIPE_START_PX}");
+    expect(row).not.toContain("renderLeftActions");
+  });
+
   it("saves a rename when you leave the screen", () => {
     expect(read("app/(tabs)/chats.tsx")).toContain("useFocusEffect(useCallback(() => () => Keyboard.dismiss(), []));");
     expect(read("src/components/ChatListRow.tsx")).toContain("onBlur={finish}");
