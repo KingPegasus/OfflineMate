@@ -42,17 +42,18 @@ async function main() {
     fs.writeFileSync(path.join(outDir, name), result);
   }
 
-  const cssIn = path.join(srcDir, "styles.css");
-  if (fs.existsSync(cssIn)) {
+  // styles.css is for the inner pages, home.css for the homepage and the Videos page.
+  const cssFiles = ["styles.css", "home.css"].filter((name) => fs.existsSync(path.join(srcDir, name)));
+  for (const name of cssFiles) {
     await esbuild.build({
-      entryPoints: [cssIn],
-      outfile: path.join(outDir, "styles.css"),
+      entryPoints: [path.join(srcDir, name)],
+      outfile: path.join(outDir, name),
       minify: true,
       bundle: false,
     });
   }
 
-  const skipRootFiles = new Set([...htmlFiles, "styles.css", "README.md"]);
+  const skipRootFiles = new Set([...htmlFiles, ...cssFiles, "README.md"]);
   for (const ent of fs.readdirSync(srcDir, { withFileTypes: true })) {
     const name = ent.name;
     const from = path.join(srcDir, name);

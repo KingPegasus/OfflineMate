@@ -33,14 +33,14 @@ describe("vision models in the registry", () => {
   it("offers a vision model on every tier", () => {
     expect(getVisionModelsForTier("lite").map((m) => m.id)).toEqual(["lfm2.5-vl-450m"]);
     expect(getVisionModelsForTier("standard").map((m) => m.id)).toEqual(["lfm2.5-vl-1.6b"]);
-    expect(getVisionModelsForTier("full").map((m) => m.id)).toEqual(["lfm2.5-vl-1.6b", "gemma4-e2b-multimodal"]);
+    expect(getVisionModelsForTier("full").map((m) => m.id)).toEqual(["gemma4-e2b-multimodal", "lfm2.5-vl-1.6b"]);
   });
 
   it("loads Gemma 4 multimodal with the audio settings its export needs", () => {
     const spec = resolveModelForTier("full", "gemma4-e2b-multimodal");
     expect(spec.capabilities).toEqual(["vision", "audio"]);
     expect(spec.audioConfig).toEqual({ samplesPerBlock: 7680, tokensPerBlock: 12 });
-    expect(visionUnsupportedMessage("full", "qwen3-4b")).toContain("LFM 2.5 VL 1.6B or Gemma 4 E2B multimodal for Smartest");
+    expect(visionUnsupportedMessage("full", "qwen3-4b")).toContain("Gemma 4 E2B multimodal or LFM 2.5 VL 1.6B for Smartest");
   });
 
   it("makes a photo model the default on every tier, keeping the old text-only defaults as choices", () => {

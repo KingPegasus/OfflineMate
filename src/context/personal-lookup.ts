@@ -5,7 +5,7 @@ import type { ChatMessage } from "@/types/assistant";
 
 /**
  * Answers questions about the user's own details without the model. LFM 2.5 VL 1.6B (the default on
- * Balanced and Smartest) refused to repeat what it had just been told. In tests on 0.15.0, "What is my
+ * Balanced, and on Smartest before 0.15.0) refused to repeat what it had just been told. In tests on 0.15.0, "What is my
  * name…?" was right in 1 of 60 replies across five prompts. Changing the message's layout also failed:
  * the best wording got 12 of 24 new questions right, and others made up an age. Quoting the user can't
  * make anything up.

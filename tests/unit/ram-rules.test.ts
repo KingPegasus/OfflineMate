@@ -3,7 +3,7 @@ import { getModelsForTier, getTierSpec, MODEL_TIERS } from "@/ai/model-registry"
 import { checkModelDownload, mayDownload, LARGE_MODEL_MB, tierInUseWarning, tierNeedsLabel, tierTooBig } from "@/utils/ram-rules";
 
 // What phones report: about 0.3–0.6 GB less than the RAM they're sold with.
-const PHONE = { "3 GB": 2.7, "4 GB": 3.6, "6 GB": 5.5, "8 GB": 7.4, "12 GB": 11.2, "16 GB": 15.1 };
+const PHONE = { "3 GB": 2.7, "4 GB": 3.6, "6 GB": 5.5, "8 GB": 7.4, "10 GB": 9.7, "12 GB": 11.2, "16 GB": 15.1 };
 
 describe("which sizes a phone can download", () => {
   it.each([
@@ -11,6 +11,7 @@ describe("which sizes a phone can download", () => {
     ["4 GB", { lite: false, standard: true, full: true }],
     ["6 GB", { lite: false, standard: false, full: true }],
     ["8 GB", { lite: false, standard: false, full: true }],
+    ["10 GB", { lite: false, standard: false, full: false }],
     ["12 GB", { lite: false, standard: false, full: false }],
     ["16 GB", { lite: false, standard: false, full: false }],
   ] as const)("%s", (phone, tooBig) => {
@@ -54,6 +55,11 @@ describe("large models", () => {
   it("the recommended models download without a warning where their size is allowed", () => {
     expect(checkModelDownload("standard", getTierSpec("standard").primary, PHONE["6 GB"])).toEqual({ kind: "ok" });
     expect(checkModelDownload("lite", getTierSpec("lite").primary, PHONE["3 GB"])).toEqual({ kind: "ok" });
+    // Smartest's default (Gemma 4 E2B multimodal, 4.2 GB) is over the large-model size, but isn't warned about
+    // on a 10 GB phone: the warning would recommend the same model.
+    expect(getTierSpec("full").primary.estimatedSizeMb).toBeGreaterThanOrEqual(LARGE_MODEL_MB);
+    expect(checkModelDownload("full", getTierSpec("full").primary, PHONE["10 GB"])).toEqual({ kind: "ok" });
+    expect(checkModelDownload("full", getModelsForTier("full").find((m) => m.id === "qwen3-4b")!, PHONE["10 GB"]).kind).toBe("warn");
   });
 });
 

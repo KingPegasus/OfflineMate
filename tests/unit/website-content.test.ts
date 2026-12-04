@@ -49,7 +49,7 @@ describe("website content", () => {
       "https://www.linkedin.com/company/rhymesolutions",
       "https://www.instagram.com/rhymesolutions/",
     ];
-    for (const page of ["index.html", "models.html", "settings.html", "run-ai-offline-on-android.html", "privacy.html", "terms.html"]) {
+    for (const page of ["index.html", "videos.html", "models.html", "settings.html", "run-ai-offline-on-android.html", "privacy.html", "terms.html"]) {
       const source = readPage(page);
       // The source has only the marker, never its own copy of the footer.
       expect(source, page).toContain("<!--#include footer.html -->");
@@ -107,29 +107,48 @@ describe("website content", () => {
     expect(home).toContain("iOS coming soon");
   });
 
-  it("video structured data has an uploadDate with a time zone (Search Console rejects a bare date)", () => {
-    const jsonLd = JSON.parse(home.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "{}");
-    const videos = jsonLd["@graph"].filter((item: { "@type": string }) => item["@type"] === "VideoObject");
-    expect(videos.length).toBeGreaterThan(1);
-    for (const video of videos) {
-      expect(video.uploadDate, video["@id"]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/);
-      expect(Number.isNaN(Date.parse(video.uploadDate))).toBe(false);
-    }
-  });
+  // The homepage has the tour; the Videos page has the tour and every clip.
+  const ldGraph = (html: string) =>
+    JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "{}")["@graph"] as {
+      "@type": string;
+      "@id"?: string;
+      uploadDate?: string;
+      contentUrl?: string;
+    }[];
 
-  it("every video, poster and caption file the home page uses exists, and each clip has structured data", () => {
-    const files = [...home.matchAll(/(?:src|poster)="(\/media\/[^"]+)"/g)].map((m) => m[1]);
-    expect(files.length).toBeGreaterThan(0);
-    for (const file of files) {
-      expect(fs.existsSync(path.join(process.cwd(), "website", file)), file).toBe(true);
-    }
-    const jsonLd = JSON.parse(home.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "{}");
-    const contentUrls = jsonLd["@graph"]
-      .filter((item: { "@type": string }) => item["@type"] === "VideoObject")
-      .map((v: { contentUrl: string }) => new URL(v.contentUrl).pathname);
-    for (const clip of files.filter((f) => f.endsWith(".mp4"))) {
-      expect(contentUrls, clip).toContain(clip);
-    }
+  it.each(["index.html", "videos.html"])(
+    "%s: video structured data has an uploadDate with a time zone (Search Console rejects a bare date)",
+    (page) => {
+      const videos = ldGraph(readPage(page)).filter((item) => item["@type"] === "VideoObject");
+      expect(videos.length).toBeGreaterThanOrEqual(page === "videos.html" ? 8 : 1);
+      for (const video of videos) {
+        expect(video.uploadDate, video["@id"]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/);
+        expect(Number.isNaN(Date.parse(video.uploadDate!))).toBe(false);
+      }
+    },
+  );
+
+  it.each(["index.html", "videos.html"])(
+    "%s: every video, poster and caption file exists, and each video has structured data",
+    (page) => {
+      const html = readPage(page);
+      const files = [...html.matchAll(/(?:src|poster)="(\/media\/[^"]+)"/g)].map((m) => m[1]!);
+      expect(files.length).toBeGreaterThan(0);
+      for (const file of files) {
+        expect(fs.existsSync(path.join(process.cwd(), "website", file)), file).toBe(true);
+      }
+      const contentUrls = ldGraph(html)
+        .filter((item) => item["@type"] === "VideoObject")
+        .map((v) => new URL(v.contentUrl!).pathname);
+      for (const clip of files.filter((f) => f.endsWith(".mp4"))) {
+        expect(contentUrls, clip).toContain(clip);
+      }
+    },
+  );
+
+  it("the homepage links to the Videos page, which is in the sitemap", () => {
+    expect(home).toContain('href="/videos.html"');
+    expect(fs.readFileSync(path.join(process.cwd(), "website/sitemap.xml"), "utf8")).toContain("https://offlinemate.com/videos.html");
   });
 
   it("FAQ structured data matches the visible answers", () => {

@@ -21,7 +21,8 @@ export function describeRecommendation(tierLabel: string, downloadSize: string |
 }
 
 /** RAM sizes phones are sold with. */
-const SOLD_RAM_GB = [1, 2, 3, 4, 6, 8, 12, 16, 18, 24, 32];
+// 10 GB phones exist (some OnePlus and Xiaomi models). Without 10 here, one (reporting about 9.7 GB) was told it has 12 GB.
+const SOLD_RAM_GB = [1, 2, 3, 4, 6, 8, 10, 12, 16, 18, 24, 32];
 
 /**
  * The RAM a phone is sold with, from the total Android or iOS reports, which is lower because the

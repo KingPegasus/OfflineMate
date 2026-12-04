@@ -50,10 +50,9 @@ describe("Play store listing text", () => {
 
     const [light, balanced, smartest] = MODEL_TIERS.map((t) => formatBytes(total(t.key)));
     const largest = Math.max(...MODEL_TIERS.flatMap((t) => getModelsForTier(t.key).map((m) => total(t.key, m.id))));
-    expect(smartest).toBe(balanced);
-    expect(block("full")).toContain(
-      `The first download is about ${light} (Light) or ${balanced} (Balanced and Smartest), or up to ${formatBytes(largest)} with other models`,
-    );
+    // Smartest's default (Gemma 4 E2B multimodal) is the largest of all, so no "up to" is needed.
+    expect(smartest).toBe(formatBytes(largest));
+    expect(block("full")).toContain(`The first download is about ${light} (Light), ${balanced} (Balanced) or ${smartest} (Smartest)`);
   });
 
   it("uses the app's size names, not the old tier names", () => {
