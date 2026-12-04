@@ -2,7 +2,7 @@ import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { getDb, isSqliteVecReady } from "@/db/database";
 import { listAllNotes } from "@/db/notes-repository";
-import { listAllMemories, removeDuplicateMemories } from "@/context/long-term-memory";
+import { listAllMemories, memoryKey, removeDuplicateMemories } from "@/context/long-term-memory";
 import { indexNoteForRetrieval } from "@/context/context-indexer";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -449,9 +449,9 @@ export async function restoreBackup(content: BackupContent, mode: "add" | "repla
         conversationIds: new Set(useChatStore.getState().conversations.map((c) => c.id)),
       };
   const plan = planRestore(content, mode, existing);
-  // Memories are kept once per text (see removeDuplicateMemories), so count only text that's new to this phone. The
-  // same spaces and letters as SQLite's trim() and lower() there: only ASCII.
-  const norm = (t: string) => t.replace(/^ +| +$/g, "").replace(/[A-Z]/g, (c) => c.toLowerCase());
+  // Memories are kept once per text (see removeDuplicateMemories), so count only text that's new to this phone,
+  // compared the same way (memoryKey).
+  const norm = memoryKey;
   const knownMemories = replace
     ? new Set<string>()
     : new Set(db.getAllSync<{ content: string }>("SELECT content FROM conversation_memory").map((r) => norm(r.content)));
