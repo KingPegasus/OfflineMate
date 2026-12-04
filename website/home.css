@@ -43,7 +43,6 @@ section + section { border-top: 1px solid var(--line); }
 .brand img { width: 34px; height: 34px; }
 .site-header nav { display: flex; gap: 1.75rem; font-size: .95rem; }
 .site-header nav a { color: var(--muted); text-decoration: none; }
-.site-header nav a:hover { color: var(--text); }
 
 .btn { display: inline-flex; align-items: center; gap: .5rem; padding: .85rem 1.4rem; border-radius: 999px; font-weight: 600; text-decoration: none; font-size: 1rem; border: 0; cursor: pointer; font-family: inherit; }
 .btn { transition: background-color .15s, color .15s, box-shadow .15s, transform .15s; }
@@ -128,7 +127,6 @@ section + section { border-top: 1px solid var(--line); }
 .nav-row { display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; gap: 1rem; }
 .arrows { display: flex; gap: .5rem; }
 .arrows button { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); cursor: pointer; display: grid; place-items: center; }
-.arrows button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--muted); }
 .arrows button:disabled { opacity: .35; cursor: default; }
 .arrows svg { width: 1.1rem; height: 1.1rem; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .count { font-size: .9rem; }
@@ -276,7 +274,7 @@ section > .card + .card, .card + .card { margin-top: 1.25rem; }
 .site-footer .footer-heading { color: var(--text); font-weight: 600; margin-bottom: .6rem; }
 .site-footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
 .site-footer a { color: var(--muted); text-decoration: none; }
-.site-footer a:hover { color: var(--text); text-decoration: underline; }
+.site-footer a:hover { text-decoration: underline; }
 .site-footer .footer-social a { display: inline-flex; align-items: center; gap: .5rem; }
 .site-footer .footer-bottom { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); font-size: .9rem; }
 
@@ -318,3 +316,13 @@ section > .card + .card, .card + .card { margin-top: 1.25rem; }
 /* Every table splits its columns the same way, so the model tables line up. */
 .table-wrap table { table-layout: fixed; }
 .table-wrap thead th:first-child { width: 50%; }
+/* Hover states: every link and control shows a visible change. */
+a, summary, [role="tab"], .arrows button { transition: color .15s, background-color .15s, box-shadow .15s, text-decoration-color .15s; }
+a:not(.btn):not(.brand):not(.skip-link):hover { color: var(--gold); text-decoration-color: var(--gold); }
+.site-header nav a:not(.btn):hover { text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.brand:hover { color: var(--gold); }
+.get a:not(.btn):hover { color: #0a1430; text-decoration-thickness: 2px; }
+summary:hover { color: var(--gold); }
+[role="tab"]:not([aria-selected="true"]):hover { color: var(--text); background: rgba(255, 255, 255, .08); }
+.arrows button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px var(--gold); }
+@media (prefers-reduced-motion: reduce) { a, summary, [role="tab"], .arrows button { transition: none; } }
