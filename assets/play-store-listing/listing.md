@@ -121,6 +121,6 @@ Use the **Foldable Screenshots** section, and delete the 7 old images first. The
 
 ## Also update in Play Console
 
-- **Data safety**: the current listing says "Data can't be deleted". Nothing is collected by us, but users read that as a red flag. If the form allows it, answer that no data is collected or that users can delete their data (chats and memories: Settings → Clear chats and memories; models: uninstall).
+- **Data safety**: the current listing says "Data can't be deleted". Nothing is collected by us, but users read that as a red flag. If the form allows it, answer that no data is collected or that users can delete their data (chats, memories and notes: Settings → Delete data; models: uninstall).
 - **Store listing experiment**: once installs pick up, A/B test the title against `OfflineMate: Private Offline AI` and screenshot 2 (photo) against the notes screenshot.
 - **Translations**: Play auto-translates if you don't, but Urdu, Hindi, Spanish, Portuguese and Indonesian listings are worth doing by hand later; offline AI matters most where data is expensive.
