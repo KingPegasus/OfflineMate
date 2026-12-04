@@ -347,6 +347,17 @@ If a field has a character limit, keep the first sentences.
 
 **Check next:** after every React Native update, see whether it includes #58280. A test in `tests/unit/text-line-breaking-plugin.test.ts` fails when React Native's `ReactTextView.java` starts setting `setUseBoundsForWidth`. Then remove the plugin and that test file, and repeat these checks.
 
+## Escape closes pop-ups without telling the app (Android 16)
+
+**Status:** not fixed. **Checked:** 2026-12-04 on the 10 GB emulator (Android 16, API 36), 0.15.0 release build.
+
+**The problem:** with a keyboard attached, pressing Escape while a pop-up (a React Native `Modal`) is open closes it, but the app still thinks it's open. In Settings, after Escape closes "Balanced: choose a model", none of the three size buttons open anything until the app is restarted. Back and the pop-up's own Cancel work properly.
+- **Cause, so far:** React Native 0.88.1's `ReactModalHostView` sends Escape to `onRequestClose` only when the key is released. On Android 16, the log shows the pop-up's window being closed through Android's back handling (`WindowOnBackDispatcher`) and `onRequestClose` doesn't seem to run. This hasn't been confirmed in React Native's code.
+- **Who it affects:** people using a hardware keyboard on Android 16: tablets, foldables and phones with a Bluetooth keyboard. Every pop-up in the app may have the same problem; only the size picker has been checked.
+- **Why it isn't patched in React Native:** React Native comes prebuilt in our Android builds, so a `patch-package` change to its Kotlin code wouldn't be used. A fix has to be in our code, for example opening each pop-up as a new one every time.
+
+**Check next:** look for a React Native issue or fix, check the other pop-ups with Escape, and check Android 15 and older.
+
 ## Patched and adjusted libraries
 
 | Library | What we change | When updating |
