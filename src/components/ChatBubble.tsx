@@ -79,9 +79,12 @@ export const ChatBubble = memo(function ChatBubble({
               style={styles.thinkingHeader}
               onPress={() => setIsThinkingOpen((v) => !v)}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: isThinkingOpen }}
+              accessibilityLabel={isThinkingOpen ? "Hide how it thought this through" : "Show how it thought this through"}
             >
-              <Text style={styles.thinkingTitle}>Thinking</Text>
-              <Text style={styles.thinkingHint}>{isThinkingOpen ? "Hide" : "Show"}</Text>
+              <Text style={styles.thinkingTitle}>How it thought this through</Text>
+              <Ionicons name={isThinkingOpen ? "chevron-up" : "chevron-down"} size={16} color="#9ca3af" />
             </TouchableOpacity>
             {isThinkingOpen ? (
               <View style={styles.thinkingBody}>
@@ -172,6 +175,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     borderWidth: 1,
     borderColor: "#243041",
+    borderLeftWidth: 3,
+    borderLeftColor: "#ffcf3f",
     borderRadius: 10,
     backgroundColor: "#0f172a",
   },
@@ -182,8 +187,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
-  thinkingTitle: { color: "#93c5fd", fontWeight: "700", fontSize: 12 },
-  thinkingHint: { color: "#9ca3af", fontSize: 12 },
+  thinkingTitle: { color: "#e5e7eb", fontWeight: "600", fontSize: 13 },
   thinkingBody: {
     borderTopWidth: 1,
     borderTopColor: "#243041",
@@ -191,7 +195,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 4,
   },
-  thinkingText: { color: "#9ca3af", fontSize: 12 },
+  thinkingText: { color: "#9ca3af", fontSize: 13, lineHeight: 18, fontStyle: "italic" },
   links: { marginTop: 10, gap: 8, alignItems: "flex-start" },
   linkBtn: {
     flexDirection: "row",

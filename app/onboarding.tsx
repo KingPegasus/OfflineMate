@@ -312,7 +312,7 @@ export default function OnboardingScreen() {
           // Chat and voice need these files, so don't offer Chat until they're here (Cancel is on the
           // progress card). Leaving mid-download used to open Chat with nothing ready.
           <Text style={styles.waitNote}>
-            You can start chatting as soon as the download finishes. Please keep OfflineMate open, as it may stop if you switch to another app.
+            You can start chatting as soon as the download finishes. It keeps going if you switch to another app.
           </Text>
         ) : (
           <>

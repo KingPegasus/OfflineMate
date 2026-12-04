@@ -914,8 +914,8 @@ export function useLLMChat() {
               console.log("[OfflineMate] Agentic search start:", correlationId, "user:", JSON.stringify(cleaned));
               setStreamingHasThinkTag(true);
               setStreamingThinkClosed(false);
-              setStreamingThinking(["Planning search..."]);
-              setStreamingResponse("Planning search...");
+              setStreamingThinking(["Working out what to search…"]);
+              setStreamingResponse("Working out what to search…");
               const searchAbort = new AbortController();
               const agentic = await withTimeout(
                 runAgenticSearchFlow({
@@ -923,8 +923,8 @@ export function useLLMChat() {
                   mustSearch: asksToSearchWeb(normalizeIntentInput(cleaned)),
                   generate: (m) => llmEngine.generateWithMaxTokens(m, 150, undefined, searchAbort.signal),
                   executeWebSearch: async (query) => {
-                    setStreamingThinking(["Planning search...", "Searching web..."]);
-                    setStreamingResponse("Searching web...");
+                    setStreamingThinking(["Working out what to search…", "Searching the web…"]);
+                    setStreamingResponse("Searching the web…");
                     const filtered = filterArgsForTool(searchTool, { query, text: query });
                     const result = await runTool(searchTool, filtered, "Web search timed out. Please try a shorter query.");
                     const payloadText =
@@ -955,14 +955,14 @@ export function useLLMChat() {
                 if (!trivial) {
                   agenticDirectAnswer = content;
                   handledByAgenticSearch = true;
-                  setStreamingThinking(["Planning search...", "Finalizing answer..."]);
+                  setStreamingThinking(["Working out what to search…", "Writing the answer…"]);
                   console.log("[OfflineMate] Agentic direct answer accepted, len:", content.length);
                 } else {
                   console.log("[OfflineMate] Agentic direct answer rejected (trivial):", JSON.stringify(content));
                 }
               } else if (agentic.status === "tool" && agentic.toolResult) {
-                setStreamingThinking(["Planning search...", "Searching web...", "Summarizing..."]);
-                setStreamingResponse("Summarizing...");
+                setStreamingThinking(["Working out what to search…", "Searching the web…", "Reading the results…"]);
+                setStreamingResponse("Reading the results…");
                 toolResult = `search.web: ${agentic.toolResult}`;
                 handledByAgenticSearch = true;
                 console.log(
@@ -977,8 +977,8 @@ export function useLLMChat() {
                   reason.toLowerCase().includes("timed out") || reason.toLowerCase().includes("failed to generate");
                 if (canDirectSearchFallback) {
                   try {
-                    setStreamingThinking(["Planning search...", "Searching web..."]);
-                    setStreamingResponse("Searching web...");
+                    setStreamingThinking(["Working out what to search…", "Searching the web…"]);
+                    setStreamingResponse("Searching the web…");
                     const filtered = filterArgsForTool(searchTool, { query: cleaned, text: cleaned });
                     const result = await runTool(searchTool, filtered, "Web search timed out. Please try a shorter query.");
                     const payloadText =

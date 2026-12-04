@@ -13,6 +13,7 @@ import { ComposerKeyboardView } from "@/components/ComposerKeyboardView";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ChatSuggestions } from "@/components/ChatSuggestions";
 import { LiveThinkingPanel } from "@/components/LiveThinkingPanel";
+import { TypingBubble } from "@/components/TypingDots";
 import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { aiModelsSupported } from "@/ai/ai-support";
 import { StreamingText } from "@/components/StreamingText";
@@ -286,11 +287,14 @@ export default function ChatScreen() {
               visible={isLoading && streamingHasThinkTag}
               lines={streamingThinking}
               expanded={isLiveThinkingOpen}
+              active={!streamingResponse}
               onToggleExpanded={() =>
                 setLiveThinkingExpandedOverride((value) => !(value ?? autoLiveThinkingOpen))
               }
             />
             {streamingResponse ? <StreamingText text={streamingResponse} /> : null}
+            {/* Gold dots where the reply will appear, until its first words (or thinking steps) arrive. */}
+            {isLoading && !isWaiting && !streamingResponse && !streamingHasThinkTag ? <TypingBubble /> : null}
             {isWaiting ? (
               <Text style={styles.waiting} accessibilityLiveRegion="polite">
                 Another chat is being answered. This one will be answered after it.

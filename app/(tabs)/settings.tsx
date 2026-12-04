@@ -7,7 +7,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { VisionBadge } from "@/components/VisionBadge";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Alert, AppState, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
+import { Alert, AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import Constants from "expo-constants";
 import { useSettingsStore } from "@/stores/settings-store";
 import {
@@ -657,6 +657,17 @@ export default function SettingsScreen() {
           </View>
         ) : null}
         <Text style={styles.versionLabel}>App version: {appVersion}</Text>
+        <Text style={styles.creditLabel}>
+          Built by{" "}
+          <Text
+            style={styles.creditLink}
+            accessibilityRole="link"
+            accessibilityHint="Opens rhymesolutions.com in your browser"
+            onPress={() => void Linking.openURL("https://rhymesolutions.com/")}
+          >
+            Rhyme Solutions
+          </Text>
+        </Text>
       </ScrollView>
 
       <DownloadedModelsSheet
@@ -950,5 +961,7 @@ const styles = StyleSheet.create({
   sectionBody: { color: "#9ca3af", fontSize: 12, lineHeight: 18 },
   advancedTitle: { marginTop: 24, color: "#e5e7eb", fontSize: 16, fontWeight: "700" },
   versionLabel: { marginTop: 20, color: "#9ca3af", fontSize: 12 },
+  creditLabel: { marginTop: 6, color: "#9ca3af", fontSize: 12 },
+  creditLink: { color: "#ffcf3f", fontWeight: "600" },
 });
 
