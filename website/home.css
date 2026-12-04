@@ -1,5 +1,5 @@
-/* Homepage and Videos page (since 0.15.0): navy with the icon's blue orb and gold, signal rings behind the
-   hero phone. Other pages still use styles.css. Fonts are declared here too, because these pages load only this file. */
+/* The whole site (since 0.15.0): navy with the icon's blue orb and gold, signal rings behind the hero phone.
+   Every page loads only this file, so the fonts are declared here. */
 @font-face { font-family: "Inter"; font-weight: 400 700; font-display: swap; src: url("/fonts/inter-latin.woff2") format("woff2"); }
 @font-face { font-family: "Outfit"; font-weight: 600 700; font-display: swap; src: url("/fonts/outfit-latin.woff2") format("woff2"); }
 
@@ -195,6 +195,62 @@ section[id], main[id] { scroll-margin-top: 1rem; }
 .demo-figure video { width: 100%; border-radius: 1rem; background: #050a18; box-shadow: 0 1.5rem 3rem rgba(0, 0, 0, .45); }
 .demo-figure figcaption { margin-top: 1rem; max-width: 46rem; }
 
+/* Inner pages (models, settings, guide, privacy, terms, 404): one readable column under the shared header */
+.shell { max-width: var(--wrap); margin: 0 auto; padding: 0 1.5rem 4rem; }
+.shell section { padding: 3rem 0 0; border: 0; }
+.shell h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); margin-bottom: 1rem; }
+.shell h3 { margin: 1.5rem 0 .4rem; }
+.breadcrumb { padding-top: 2rem; font-size: .9rem; }
+.breadcrumb a { color: var(--muted); }
+.back { display: inline-block; padding-top: 2rem; font-size: .95rem; color: var(--muted); }
+.page-header { position: relative; isolation: isolate; padding: 2.5rem 0 3rem; border-bottom: 1px solid var(--line); }
+.page-header::before { content: ""; position: absolute; z-index: -1; inset: 0 -100vw; pointer-events: none; background: repeating-radial-gradient(circle at 85% 30%, transparent 0 46px, rgba(160, 190, 255, .08) 46px 47px); mask-image: linear-gradient(to left, #000 20%, transparent 70%); }
+.page-header h1 { font-size: clamp(2.1rem, 4vw, 3.2rem); max-width: 48rem; }
+.page-lead { margin-top: 1.1rem; font-size: 1.15rem; max-width: 44rem; }
+.logo-page { width: 56px; height: 56px; margin-bottom: 1.25rem; }
+.badge { display: inline-block; margin-bottom: .9rem; padding: .2rem .75rem; border-radius: 999px; background: var(--gold); color: #1b1300; font-size: .85rem; font-weight: 700; }
+.logo-page + .badge { display: table; }
+.page-header .actions { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: .75rem; }
+.prose { max-width: 46rem; }
+.prose p + p, .prose p + ul, .prose ul + p, .prose p + ol { margin-top: 1rem; }
+.prose ul, .prose ol { padding-left: 1.25rem; }
+.prose li + li { margin-top: .4rem; }
+.prose strong { color: var(--text); }
+.card { padding: 1.75rem; border-radius: 1.25rem; background: var(--night-2); border: 1px solid var(--line); }
+section > .card + .card, .card + .card { margin-top: 1.25rem; }
+.card-cta { margin-top: 1.75rem; }
+.shell section.card { padding: 1.75rem; margin-top: 3rem; }
+.shell .site-footer { padding-left: 0; padding-right: 0; }
+/* Settings options listed inside a card: rows with dividers, not cards in a card */
+.card .settings-list { gap: 0; }
+.card .settings-list > div { padding: 1rem 0; border: 0; border-radius: 0; background: none; border-bottom: 1px solid var(--line); }
+.card .settings-list > div:first-child { padding-top: 0; }
+.card .settings-list > div:last-child { padding-bottom: 0; border-bottom: 0; }
+.card .settings-list > div:target { background: rgba(255, 207, 63, .06); }
+.section-intro { max-width: 46rem; }
+.section-intro--spaced { margin-bottom: 1.25rem; }
+.table-wrap { overflow-x: auto; border-radius: 1.25rem; border: 1px solid var(--line); background: var(--night-2); }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: .975rem; }
+.table-wrap th, .table-wrap td { padding: .8rem 1.25rem; text-align: left; border-bottom: 1px solid var(--line); }
+.table-wrap thead th { color: var(--text); font-weight: 600; background: rgba(255, 255, 255, .03); }
+.table-wrap tbody tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody th { color: var(--text); font-weight: 600; }
+.steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 1rem; max-width: 46rem; }
+.steps li { counter-increment: step; position: relative; padding: 1.25rem 1.5rem 1.25rem 4rem; border-radius: 1.25rem; background: var(--night-2); border: 1px solid var(--line); }
+.steps li::before { content: counter(step); position: absolute; left: 1.5rem; top: 1.15rem; font: 700 1.5rem var(--display); color: var(--gold); }
+.steps h3 { margin: 0 0 .3rem; }
+.settings-shots { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 2rem; align-items: center; margin-bottom: 2.5rem; }
+.shot-card { margin: 0; text-align: center; }
+.shot-card .shot { width: 100%; border-radius: 1rem; box-shadow: 0 1.25rem 2.5rem rgba(0, 0, 0, .4); }
+.shot-card figcaption { margin-top: .75rem; font-size: .9rem; }
+.settings-list { margin: 0; display: grid; gap: 1rem; max-width: 46rem; }
+.settings-list > div { padding: 1.25rem 1.5rem; border-radius: 1.25rem; background: var(--night-2); border: 1px solid var(--line); scroll-margin-top: 1rem; }
+.settings-list > div:target { border-color: var(--gold); }
+.settings-list dt { color: var(--text); font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.settings-list dd { margin: .4rem 0 0; }
+.settings-default { padding: .05rem .55rem; border-radius: 999px; background: rgba(255, 207, 63, .14); color: var(--gold); font-size: .8rem; font-weight: 600; }
+.site-header nav a[aria-current="page"] { color: var(--text); text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+
 /* The shared footer (_partials/footer.html) */
 .site-footer { max-width: var(--wrap); margin: 0 auto; padding: 3.5rem 1.5rem 2.5rem; font-size: .95rem; }
 .site-footer .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2rem; }
@@ -222,4 +278,8 @@ section[id], main[id] { scroll-margin-top: 1rem; }
   .site-header nav a:not(.keep) { display: none; }
   .tier-grid, .clip-grid { grid-template-columns: 1fr; }
   .site-footer .footer-grid { grid-template-columns: 1fr 1fr; }
+  .settings-shots { grid-template-columns: 1fr; }
+  .settings-shots .shot-card:first-child .shot { max-width: 15rem; margin: 0 auto; }
+  .card, .shell section.card { padding: 1.25rem; }
+  .steps li { padding-left: 3.5rem; }
 }

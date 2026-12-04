@@ -36,7 +36,7 @@ Propagation can take up to 48 hours.
 
 Inter and Outfit are served from **`fonts/`**, not Google Fonts. Pages load faster, and visitors' browsers don't contact Google. Each font is one variable file with only Latin characters, copied from Google Fonts. Other characters use the system font. Both have the SIL Open Font License, so keep the `*-OFL.txt` files with them.
 
-`styles.css` loads the fonts, and every page except `404.html` also preloads them in its `<head>`. Keep the preload: without it, text moves slightly as the fonts load, and the homepage's main content shows up later. A test checks this.
+`home.css`, the one stylesheet for every page, loads the fonts, and every page except `404.html` also preloads them in its `<head>`. Keep the preload: without it, text moves slightly as the fonts load, and the homepage's main content shows up later. A test checks this.
 
 ## Search Console
 

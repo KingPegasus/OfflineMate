@@ -42,8 +42,8 @@ async function main() {
     fs.writeFileSync(path.join(outDir, name), result);
   }
 
-  // styles.css is for the inner pages, home.css for the homepage and the Videos page.
-  const cssFiles = ["styles.css", "home.css"].filter((name) => fs.existsSync(path.join(srcDir, name)));
+  // One stylesheet for every page.
+  const cssFiles = ["home.css"].filter((name) => fs.existsSync(path.join(srcDir, name)));
   for (const name of cssFiles) {
     await esbuild.build({
       entryPoints: [path.join(srcDir, name)],

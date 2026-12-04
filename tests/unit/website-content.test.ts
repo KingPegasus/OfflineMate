@@ -82,7 +82,7 @@ describe("website content", () => {
 
   it("serves its own fonts, with their licences, and preloads them", () => {
     const site = path.join(process.cwd(), "website");
-    const css = readPage("styles.css");
+    const css = readPage("home.css");
     const fonts = [...css.matchAll(/url\("(\/fonts\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
     expect(fonts).toEqual(["/fonts/inter-latin.woff2", "/fonts/outfit-latin.woff2"]);
     for (const file of [...fonts, "/fonts/Inter-OFL.txt", "/fonts/Outfit-OFL.txt"]) {
