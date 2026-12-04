@@ -72,6 +72,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 
 **How to test this properly:**
 - **Tap the message box and check that the keyboard is open.** If it isn't, that check is invalid, not a pass. Checking only the keyboard mode isn't enough.
+- **Emulators with `hw.keyboard=yes` in the AVD's `config.ini` don't show Gboard** (Android 16, checked 2026-12-05). The PC's keyboard counts as a physical one, so `dumpsys input_method` says `mInputShown=true` while only Gboard's small floating button shows, and Chat's message box stays at the bottom. `settings put secure show_ime_with_hard_keyboard 1` didn't help. Set `hw.keyboard=no` and restart the emulator (done for the Pixel and Fold AVDs). Read the keyboard's height from `dumpsys window` (`InsetsSource … type=ime frame=… visible=true`), and look at a screenshot.
 - **To test scrolling up during a reply, use a slow enough model and a new chat.** Text must be visible before you scroll, and **Stop** must still be showing at the end. Otherwise, the check is invalid. The Pixel emulator passed 3 of 3 valid tries. The S23 Ultra's reply finished too soon, so this hasn't been checked on a real phone.
 - **Check where a reply ends, not where it starts.** In a long chat, every reply should stop in the same place. Our first emulator tests checked only where the text started, and missed this bug.
 - **An emulator isn't enough.** Also test a real phone with its usual keyboard and navigation. Test tablets with a normal on-screen keyboard (the tablet emulator's Gboard is usually turned off), in portrait and landscape.
@@ -399,6 +400,12 @@ Checked 2026-12-03.
 - **How to check a build:** unzip `lib/arm64-v8a/libexecutorch.so` from the APK or AAB, then with the NDK's tools:
   `llvm-nm -D -C --print-size libexecutorch.so | grep "module::Module::~Module()$"` gives the addresses and sizes (`-D`: the library has no other symbols). There are two: use the larger one (about 0x2e8 bytes), not the 0x24-byte one that only calls it. Then
   `llvm-objdump -d --start-address=<address> --stop-address=<address+size> libexecutorch.so | grep -c "ldadd\|swpal\|casal"` must print 0. With the 0.11.1 libraries it found `ldaddal` at `~Module+0x264` (+612), the crash address. Elsewhere in the library, LSE atomics right after a `cbz` on a CPU flag are compiler helpers with an ARMv8.0 fallback and are fine. Among the other arm64 libraries, `librnwhisper_v8fp16_va_2.so` is expected to have them: whisper.rn loads it only on CPUs with fp16 (ARMv8.2).
+- **How to run it on an ARMv8.0 CPU without such a phone** (`scripts/armv8-free-test`, first run 2026-12-05). The Android emulator can't run arm64 system images on an x86 PC, so this runs only ExecuTorch, not the app, with QEMU's user mode in WSL:
+  1. QEMU: in WSL, `apt download qemu-user-static` (if it 404s, take the current file name from Ubuntu's `Packages.gz`) and `dpkg -x` it into a folder; no sudo needed.
+  2. Android's runtime: the Android 9 arm64 image (`system-images;android-28;default;arm64-v8a`, `arm64-v8a-28_r02.zip`, 427 MB). Its `system.img` has a GPT; copy out the partition from sector 2048, then `debugfs -R "rdump /system/lib64 ."` and `dump /system/bin/linker64` into `<root>/system/`.
+  3. Build with the NDK: `clang++ --target=aarch64-linux-android28 -std=c++17 -I node_modules/react-native-executorch/third-party/include freemodel.cpp -L<dir> -lexecutorch -o <dir>/freemodel`, where `<dir>` has the APK's `libexecutorch.so`, `libfbjni.so` and `libc++_shared.so`. Build `stubs.cpp` into `<dir>` twice, as `libjnigraphics.so` and `libandroid.so` (`-shared -fPIC -Wl,-soname,<name>`).
+  4. Copy a model `.pte` off an emulator, then `QEMU=… ANDROID_ROOT=<root> run.sh <dir> <model.pte>`. It must print "round 2 freed OK". With the 0.11.1 library it stops at "round 1 freeing" with `SIGILL` at an address ending in `b58` (`~Module+612`). With `max` as the CPU (which has LSE), 0.11.1 passes too, which shows the CPU is the cause.
+  - It loads the program and one method, not the XNNPACK delegate: MiniLM's `forward` gave error 32 because that backend is registered by another of the app's libraries. So freeing a delegate isn't covered; the instruction check above covers the rest of the library.
 - **Check next:** when updating react-native-executorch, see whether its `nativeLibsVersion` is 0.11.5 or newer. If so, remove the patch, `scripts/executorch-native-libs.cjs`, the postinstall step and the `allowScripts` entry (set it back to `true`), then repeat the check above. The model files weren't changed: our XNNPACK `.pte` files load with the 0.11.5 libraries (tested 2026-12-03).
 
 ## Backups and Android's Save screen
@@ -430,6 +437,15 @@ Checked 2026-12-03 in `node_modules/expo-calendar` (`EventRepository.kt`, `build
 - **Android's `getEventsAsync` returns instances of repeating events with the series' id and its `recurrenceRule`.** Updating that id moves every week's copy, so a repeating event found as a duplicate isn't remembered for "make it 4 pm".
 - **Still affected:** reading a day's events misses one that runs past the end of the range (say, past midnight). Not fixed yet.
 - **Next check:** when expo-calendar is updated, see whether the Android search includes overlapping events.
+
+### Opening the calendar app (Android)
+
+Checked 2026-12-05 on a Samsung Galaxy S23 Ultra (Android 16) and the Pixel emulator.
+
+- **A `content://com.android.calendar/time/<ms>` link isn't only answered by calendar apps.** On the S23 Android offered Google Messages, Samsung Messages and Google Search with it; on the emulator it opened Messages. The Open Calendar button (0.15.0, `modules/calendar-app`) uses `Intent.makeMainSelectorActivity(ACTION_MAIN, CATEGORY_APP_CALENDAR)` instead, so only calendar apps can answer ([Intent.CATEGORY_APP_CALENDAR](https://developer.android.com/reference/android/content/Intent#CATEGORY_APP_CALENDAR)).
+- **With two calendar apps (Samsung Calendar and Google Calendar), Android asks which one to use** the first time, unless one is set as the default. The button can't open a day or an event, only the app.
+- **No calendar app:** the button says so instead of doing nothing.
+- **Next check:** on a new Android version, tap Open Calendar after an event reply and see that only calendar apps are offered.
 
 ## The app icon on the Pixel launcher (Android 16)
 

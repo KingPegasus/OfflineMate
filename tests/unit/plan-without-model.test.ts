@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { planWithoutModel, plannerToolInfo } from "@/ai/agent-planner";
+import { fallbackToolFor, planWithoutModel, plannerToolInfo } from "@/ai/agent-planner";
 import { useSettingsStore } from "@/stores/settings-store";
 import { selectToolFromInput } from "@/tools/tool-registry";
 
@@ -62,6 +62,64 @@ describe("planning without the model", () => {
     // "call" also matches Contacts, but the reminder's keywords score higher.
     expect(toolFor("Remind me at 9 to call the bank")).toBe("reminders.set");
     expect(toolFor("Schedule a meeting with Ali on Monday at 10")).toBe("calendar.createEvent");
+  });
+
+  // Found in review: the planner may answer without a tool, so a message that only mentions a tool's word must
+  // still go to it. Before, "My alarm at 7am didn't ring, why?" would have set a 7:00 AM alarm.
+  it.each([
+    "My alarm at 7am didn't ring, why?",
+    "What does the word alarm mean?",
+    "I wrote a note to myself yesterday",
+    "Is calling people at night rude",
+    "What is a calendar year?",
+  ])("leaves a message that only mentions a tool's word to the planner: %s", (prompt) => {
+    expect(planWithoutModel(prompt)).toBeNull();
+  });
+
+  // Found in review and reproduced on the emulator: these skipped the planner and set an alarm ("Could not parse
+  // alarm time…"). A command word must start the tool it matched, and how or why questions go to the planner.
+  it.each([
+    "Check if my alarm is set",
+    "Make me a poem about my alarm clock",
+    "Show me how to set an alarm",
+    "Find out why my alarm did not ring",
+    "How do I set an alarm on Android?",
+    "Can you tell me how to set a reminder",
+    "Why did my reminder not go off?",
+    "What is the best calendar app?",
+    "Explain how reminders work",
+  ])("leaves '%s' to the planner", (prompt) => {
+    expect(planWithoutModel(prompt)).toBeNull();
+  });
+
+  // The emulator's planner always times out, and the keyword fallback set an alarm for these too.
+  it("doesn't use a tool when planning times out on a how or why question, or a command for something else", () => {
+    for (const prompt of ["How do I set an alarm on Android?", "Check if my alarm is set", "Show me how to set an alarm"]) {
+      expect(fallbackToolFor(prompt)).toBeUndefined();
+    }
+    expect(fallbackToolFor("Set an alarm for 7")?.name).toBe("alarms.set");
+    // Found in the 0.15.0 scenario run: this set a real 7:00 AM alarm after the planner timed out.
+    expect(fallbackToolFor("My alarm at 7am did not ring, why?")).toBeUndefined();
+    expect(fallbackToolFor("When is my dentist appointment?")?.name).not.toBe("calendar.createEvent");
+    expect(fallbackToolFor("Can you remind me at 5pm to call Ali?")?.name).toBe("reminders.set");
+    expect(fallbackToolFor("Lunch with Ali tomorrow at 1pm")?.name).toBe(selectToolFromInput("Lunch with Ali tomorrow at 1pm")?.name);
+  });
+
+  it("still skips planning for commands that start the tool they match", () => {
+    expect(toolFor("Set 7am alarm")).toBe("alarms.set");
+    expect(toolFor("Create a reminder for 5pm to call Ali")).toBe("reminders.set");
+    expect(toolFor("Make a note that the wifi code is on the fridge")).toBe("notes.create");
+    expect(toolFor("Check my calendar for tomorrow")).toBe("calendar.getEvents");
+    expect(toolFor("Add lunch with Sara tomorrow at 1pm")).toBe("calendar.createEvent");
+    expect(toolFor("What is the phone number for Sarah?")).toBe("contacts.search");
+    expect(toolFor("How's the weather in Paris?")).toBe("weather.current");
+  });
+
+  it("skips planning for commands, calendar questions and strong matches", () => {
+    expect(toolFor("Can you remind me in 10 minutes to stretch")).toBe("reminders.set");
+    expect(toolFor("Please call mom")).toBe("contacts.search");
+    expect(toolFor("Do I have any meetings on my calendar today?")).toBe("calendar.getEvents");
+    expect(toolFor("Is it going to rain tomorrow?")).toBe("weather.current"); // "weather"-strength match
   });
 
   it("leaves a tie, or a message no tool matches, to the planner", () => {

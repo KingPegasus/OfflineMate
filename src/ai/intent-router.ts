@@ -220,6 +220,8 @@ export function wantsContactLookupIntent(normalizedLower: string): boolean {
 const NOT_EVENTS =
   "(?:reminders?|alarms?|taxis?|cabs?|ubers?|lyfts?|rides?|flights?|trains?|bus|buses|hotels?|rooms?|tables?|tickets?|cars?|seats?|day|days|week|weeks|month|time|life)\\b";
 
+const DAY = "(?:today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)";
+
 export function wantsCalendarAddIntent(normalizedLower: string): boolean {
   // The add verb must start the request ("Add…", "Can you book…"), so "What should I make for dinner tonight?" stays direct.
   const lead = /^(?:(?:can|could|would) you\s+|please\s+)*/.source;
@@ -230,7 +232,10 @@ export function wantsCalendarAddIntent(normalizedLower: string): boolean {
       `|(add|put|create|schedule|book)\\b[^.?!]{0,60}\\b(to|in|on|into) (my|the) (calendar|diary)\\b` +
       // Not planning, or booking things that aren't events: "Schedule my day tomorrow" added an event called "Day",
       // and "Book a taxi at 6 am" one called "Taxi".
-      `|(schedule|book)\\s+(?!(?:me|my|us|our|your)\\b)(?!(?:a |an |the |some )?${NOT_EVENTS})[a-z])`,
+      `|(schedule|book)\\s+(?!(?:me|my|us|our|your)\\b)(?!(?:a |an |the |some )?${NOT_EVENTS})[a-z]` +
+      // "Add dentist checkup Monday at 10am": a name, a day and a clock time. It went to the model, which replied
+      // "Dentist checkup scheduled for Monday at 10am." and added nothing (emulator, 0.15.0 testing).
+      `|add\\s+(?!(?:a |an |the |my )?(?:notes?|${NOT_EVENTS}|memor(?:y|ies)))[a-z][a-z' -]{0,40}\\s(?:on\\s+)?${DAY}\\s+at\\s+\\d{1,2}(?::\\d{2})?\\s?(?:am|pm)\\b)`,
   );
   const when =
     /\b(today|tomorrow|tonight|this (morning|afternoon|evening)|next (week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|at \d|\d{1,2}(:\d{2})?\s?(am|pm)|\d{1,2}:\d{2})\b/;

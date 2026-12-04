@@ -13,6 +13,19 @@ const ASKS_WHAT_WAS_SAVED =
 const ASKS_WHEN =
   /\b(?:today|tonight|yesterday|recently|lately|when|(?:this|last|past|next) (?:morning|afternoon|evening|week|month|year))\b/i;
 
+/**
+ * Asks about what the user saved or said: "What did I save about rent?", "Summarize my notes", "my meeting notes".
+ * "Is it rude to cancel a meeting?" and "What is the history of Rome?" route to notes too (they have "meeting" and
+ * "history"), but they aren't about anything saved: on Light, "I couldn't find a saved note that mentions rude…"
+ * was the whole reply (emulator, 0.15.0 testing; 0.14.0 too).
+ */
+export function asksAboutSaved(question: string): boolean {
+  return (
+    ASKS_WHAT_WAS_SAVED.test(question) ||
+    /\b(?:my|saved|our|chat)\s+(?:\w+\s+)?(?:notes?|memor(?:y|ies)|history)\b|\bwhat did i\b|\bsummari[sz]e\b|\bremember\b/i.test(question)
+  );
+}
+
 /** True when the app can answer by itself if the search by meaning finds nothing. */
 export function canReplyWhenNothingFound(question: string): boolean {
   if (ASKS_WHEN.test(question)) return false;

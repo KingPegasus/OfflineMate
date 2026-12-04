@@ -176,10 +176,11 @@ export function resolveReminderText(explicitText?: string, queryText?: string): 
   // Anything between "remind me" (or "reminder", "set a reminder for Saturday") and the first "to" is timing
   // ("in 5 minutes", "tomorrow at 9 AM", "for Saturday").
   // "Set a reminder for Saturday 10 am: cancel the dentist" puts what to do after a colon instead. Only a colon before
-  // any "to" counts, and not a time's or a web address's: "Remind me to open https://…" and "…re: the invoice" keep
-  // the whole task.
+  // any "to" counts, and not a time's own (a digit follows it) or a web address's. "…at 9:30: water the plants"
+  // splits at the second colon; the first rule skipped colons after a digit, so the whole sentence was saved
+  // (release test R3, Light, 0.15.0). "Remind me to open https://…" and "…re: the invoice" keep the whole task.
   const match =
-    source.match(/\b(?:remind me|reminder)\b(?:(?!\bto\b).)*?(?<!\d):(?!\d|\/\/)\s*(.+)$/i) ??
+    source.match(/\b(?:remind me|reminder)\b(?:(?!\bto\b).)*?:(?!\d|\/\/)\s*(.+)$/i) ??
     source.match(/\b(?:remind me|reminder)\b.*?\bto\s+(.+)$/i);
   return stripTrailingWhen((match?.[1] ?? source).trim()) || "Reminder";
 }

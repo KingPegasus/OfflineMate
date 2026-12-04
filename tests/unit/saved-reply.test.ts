@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildPrompt } from "@/ai/prompt-builder";
 import { routeIntent } from "@/ai/intent-router";
-import { canReplyWhenNothingFound, replyWhenNothingFound } from "@/context/saved-reply";
+import { asksAboutSaved, canReplyWhenNothingFound, replyWhenNothingFound } from "@/context/saved-reply";
 
 const db = vi.hoisted(() => ({ getAllSync: vi.fn((): unknown[] => []) }));
 vi.mock("@/db/database", () => ({ getDb: () => db }));
@@ -79,4 +79,25 @@ describe("the hint for the remaining note questions", () => {
     expect(system.content).not.toMatch(/generic|unrelated/i);
     expect(system.content).toContain("no saved notes matched");
   });
+});
+
+// Found in the 0.15.0 scenario run on Light: "Is it rude to cancel a meeting at the last minute?" got only "I couldn't
+// find a saved note that mentions rude, cancel, minute." Light now answers from notes only when asked about them.
+describe("asksAboutSaved", () => {
+  it.each([
+    "What did I save about the dentist?",
+    "Summarize my notes",
+    "What do my meeting notes say?",
+    "What is in my memory?",
+    "Do you remember my locker code?",
+  ])("%s", (q) => {
+    expect(asksAboutSaved(q)).toBe(true);
+  });
+
+  it.each(["Is it rude to cancel a meeting at the last minute?", "What is the history of Rome?", "How long should a meeting be?"])(
+    "not: %s",
+    (q) => {
+      expect(asksAboutSaved(q)).toBe(false);
+    },
+  );
 });

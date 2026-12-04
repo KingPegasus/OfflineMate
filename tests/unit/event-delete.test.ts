@@ -18,6 +18,29 @@ describe("asking to delete a calendar event", () => {
     expect(asksToDeleteEvent(message)).toBe(true);
   });
 
+  it("lets a correction right after an event move it, instead of answering as a delete", () => {
+    // Found in review: "Cancel that, make it 4 pm" moved the event before; the delete reply took it.
+    expect(asksToDeleteEvent("Cancel that, make it 4 pm", true)).toBe(false);
+    expect(asksToDeleteEvent("No, cancel that. I said Tuesday", true)).toBe(false);
+    expect(asksToDeleteEvent("Cancel that", true)).toBe(true);
+  });
+
+  // Found in review and reproduced on the emulator: after 'Added "Team lunch" on Mon, Dec 7, 1:00 PM', "Delete the
+  // 4pm appointment" answered 'Moved "Team lunch" to Mon, Dec 7, 4:00 PM'. A time that names the event to delete
+  // isn't a new time.
+  it.each(["Delete the 4pm appointment", "Cancel my meeting on Friday", "Remove the 10am event tomorrow"])(
+    "answers '%s' as a delete right after an event was added",
+    (message) => {
+      expect(asksToDeleteEvent(message, true)).toBe(true);
+    },
+  );
+
+  it("accepts polite and spoken ways of asking", () => {
+    for (const m of ["Please cancel my 3pm meeting", "Could you remove the appointment on Friday?", "I want to delete the dentist appointment", "Okay, delete that event"]) {
+      expect(asksToDeleteEvent(m)).toBe(true);
+    }
+  });
+
   it("understands 'remove it' only right after an event was added or moved", () => {
     expect(asksToDeleteEvent("Remove it", true)).toBe(true);
     expect(asksToDeleteEvent("Delete that one", true)).toBe(true);
@@ -35,6 +58,13 @@ describe("asking to delete a calendar event", () => {
     "How do I delete an event in Google Calendar?",
     "What's on my calendar tomorrow?",
     "Remove the stain from my shirt",
+    // Found in review: these aren't requests to delete an event.
+    "Explain how to remove an event listener in JavaScript",
+    "Remove the event listener from the button",
+    "Write an email to cancel the meeting with the client",
+    "Is it rude to cancel a meeting last minute?",
+    "I need to cancel my dentist appointment, what should I say?",
+    "Can you tell me how to delete an event?",
   ])("leaves other messages alone: %s", (message) => {
     expect(asksToDeleteEvent(message, true)).toBe(false);
   });

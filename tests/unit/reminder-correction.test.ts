@@ -59,6 +59,11 @@ describe("a reminder with the day and the time apart", () => {
     expect(resolveReminderText(undefined, "remind me at 10:30 to call Sam")).toBe("call Sam");
   });
 
+  it("splits at the colon after a time with minutes (release test R3)", () => {
+    expect(resolveReminderText(undefined, "Set a reminder for tomorrow at 9:30: water the plants")).toBe("water the plants");
+    expect(resolveReminderText(undefined, "Set a reminder for Saturday 10 am: cancel the dentist")).toBe("cancel the dentist");
+  });
+
   it("doesn't cut the text at a colon in a web address or after 'to'", () => {
     expect(resolveReminderText(undefined, "remind me to check https://example.com/menu tomorrow")).toContain("https://example.com/menu");
     expect(resolveReminderText(undefined, "remind me to reply re: the invoice on Friday")).toContain("reply re: the invoice");
@@ -70,6 +75,10 @@ describe("correcting the reminder just set", () => {
     expect(reminderCorrection("I said 10 am")).toBe("10 am");
     expect(reminderCorrection("No, 10:30.")).toBe("10:30");
     expect(reminderCorrection("make it Sunday")).toBe("Sunday");
+    // Also answered with the no-calendar reply after "There's no calendar on this phone to add this to." (useLLMChat).
+    expect(reminderCorrection("Make it 11am")).not.toBeNull();
+    expect(reminderCorrection("move it to Wednesday")).not.toBeNull();
+    expect(reminderCorrection("I said 8 pm")).not.toBeNull();
     expect(reminderCorrection("change it to 9 pm")).toBe("9 pm");
     expect(reminderCorrection("10 am")).toBe("10 am");
     expect(reminderCorrection("at 10 am, not 12")).toBe("at 10 am");

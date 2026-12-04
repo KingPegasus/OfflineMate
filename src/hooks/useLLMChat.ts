@@ -32,7 +32,7 @@ import {
 } from "@/ai/reply-run";
 import { answerPersonalLookup } from "@/context/personal-lookup";
 import { rememberConfirmation, rememberedText } from "@/context/remember";
-import { canReplyWhenNothingFound, replyWhenNothingFound, unclearFollowUpReply } from "@/context/saved-reply";
+import { asksAboutSaved, canReplyWhenNothingFound, replyWhenNothingFound, unclearFollowUpReply } from "@/context/saved-reply";
 import { filterArgsForTool, getToolByName, selectToolFromInput, type Tool } from "@/tools/tool-registry";
 import { toolTitle } from "@/tools/tool-display";
 import { WEB_SEARCH_NO_RESULTS_PREFIX } from "@/tools/search-tool";
@@ -51,10 +51,12 @@ import { speak } from "@/voice/tts-engine";
 import { pickDownloadedTier } from "@/utils/tier-recommendation";
 import { withForegroundTimeout } from "@/utils/foreground-timeout";
 import { getImportantMemories, saveImportantMemory } from "@/context/long-term-memory";
-import { executePlanSteps, planStepsFromPrompt, planWithoutModel } from "@/ai/agent-planner";
+import { executePlanSteps, fallbackToolFor, planStepsFromPrompt, planWithoutModel } from "@/ai/agent-planner";
 import {
+  claimsEventChange,
   claimsReminderChange,
   claimsReminderDelete,
+  NO_EVENT_CHANGED,
   cleanModelOutput,
   looksLikeToolEcho,
   NO_REMINDER_CHANGED,
@@ -70,7 +72,8 @@ import {
   listReminders,
 } from "@/tools/reminders-tool";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
-import { EVENT_REPLY, moveLastEvent } from "@/tools/calendar-tool";
+import { EVENT_REPLY, moveLastEvent, NO_CALENDAR_TO_ADD } from "@/tools/calendar-tool";
+import { reminderCorrection } from "@/tools/reminder-parser";
 import { asksToDeleteEvent, CALENDAR_BUTTON, eventDeleteReply } from "@/tools/event-delete";
 import { setToolConversation } from "@/tools/tool-context";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
@@ -655,6 +658,15 @@ export function useLLMChat() {
               return;
             }
           }
+          // "Make it 8 pm" after "There's no calendar on this phone…": nothing was added. The model copied that reply,
+          // once garbled ("…to make it. Ask a Google account…", Light, Chromebook emulator, 0.15.0 testing).
+          if (previous?.role === "assistant" && previous.content === NO_CALENDAR_TO_ADD && reminderCorrection(cleaned) !== null) {
+            setStreamingResponse(NO_CALENDAR_TO_ADD);
+            pushMessage(createAssistantMessage(NO_CALENDAR_TO_ADD, null), requestConversationId);
+            console.log("[OfflineMate] Event correction with no calendar");
+            if (voiceEnabled) await speak(NO_CALENDAR_TO_ADD);
+            return;
+          }
         }
         // If the selected size isn't downloaded (picked but the download was skipped or cancelled), use
         // a size that is, and select it so the badge and Settings say what's answering.
@@ -837,7 +849,9 @@ export function useLLMChat() {
               replyWasClean = false;
             } else {
               const { terms, notes } = searchNotesByKeywords(cleaned);
-              notesReply = buildKeywordNotesReply(terms, notes);
+              // Nothing found for a question that isn't about saved things ("Is it rude to cancel a meeting?"):
+              // the model answers it instead.
+              notesReply = notes.length > 0 || asksAboutSaved(cleaned) ? buildKeywordNotesReply(terms, notes) : null;
               if (notesReply && notes.length === 0) replyWasClean = false;
             }
           } catch (err) {
@@ -1042,7 +1056,7 @@ export function useLLMChat() {
               return steps;
             }).catch(async () => {
               replyWasClean = false;
-              const fallbackTool = selectToolFromInput(cleaned);
+              const fallbackTool = fallbackToolFor(cleaned);
               if (!fallbackTool) return [];
               return [
                 {
@@ -1346,6 +1360,9 @@ export function useLLMChat() {
         } else if (claimsReminderChange(cleanedOutput)) {
           finalOutput = NO_REMINDER_CHANGED;
           console.log("[OfflineMate] Model claimed a reminder change without the tool:", cleanedOutput.slice(0, 80));
+        } else if (claimsEventChange(cleanedOutput)) {
+          finalOutput = NO_EVENT_CHANGED;
+          console.log("[OfflineMate] Model claimed a calendar change without the tool:", cleanedOutput.slice(0, 80));
         } else if (claimsReminderDelete(cleanedOutput)) {
           finalOutput = NO_REMINDER_DELETED;
           console.log("[OfflineMate] Model claimed it deleted a reminder:", cleanedOutput.slice(0, 80));

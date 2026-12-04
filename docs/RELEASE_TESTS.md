@@ -194,3 +194,36 @@ A quick pass to catch anything broken elsewhere.
   - Not tested: an ARMv8.0 phone, so the crash itself hasn't been reproduced or shown to be gone.
   - Found: after a QR photo, Light (450M) started its reply to a photo with no code by repeating the QR text from its previous reply ("This QR code says: …"), then answered correctly. The code reader found 0 codes in the second photo, so the model copied it from the chat history.
     - Fixed the same day: photo questions are asked without the history unless they refer back. Release APK, Light, the same QR photo and then the photo with no code: 2 messages sent, and the answer listed the colours with no QR text. "Is this the same as before" with another photo sent 5 messages (history kept), but Light's answer was wrong: it said the earlier code was the menu link and called two identical links different. Only the newest photo goes to the model, so it can't compare photos.
+- **Release testing on five emulators (release builds, x86_64, 2026-12-05):** the last build tested is `c11ee01e…`. The Pixel and small phone ran the final checks on `f8af8ba9…`, which differs only in the no-calendar reply below.
+  - Emulators:
+    - Pixel phone: Balanced (LFM 2.5 VL 1.6B), Google account.
+    - Small phone (720x1280): Light (LFM 2.5 VL 450M), Google account.
+    - Chromebook-like (1920x1080, landscape, two panes): Light, no calendar account.
+    - Redmi-like (12 GB): Smartest (LFM3 VL 2B), no calendar account or contacts.
+    - Foldable: Balanced, two screens, airplane mode.
+  - The 22 everyday scenarios and the 27 regression chats from this file passed on the Pixel and small phone. The scenarios passed on the Chromebook and Redmi, and the regression chats on the Chromebook. Calendar requests there got "There's no calendar on this phone…", which is correct.
+  - Bugs found in the second code review, reproduced first and then fixed:
+    - "Delete the 4pm appointment" right after an event was added moved that event to 4 PM.
+    - "Check if my alarm is set" and "How do I set an alarm on Android?" ran the alarm tool.
+    - "Cancel that, make it 3pm" after the delete reply wasn't a correction.
+    - All passed on the Pixel, small phone and Fold. On the Pixel, the calendar showed single events and the moves.
+  - Found in this testing and fixed:
+    - "Set an alarm for 7" couldn't be read. It now gives "Alarm set for tomorrow at 7:00 AM" on all five.
+    - "Set a reminder for tomorrow at 9:30: water the plants" lost its text.
+    - "Add dentist checkup Monday at 10am" added nothing, and the model said it was scheduled.
+    - "Book a taxi at 6 pm" got "I have booked a taxi". Light now gets the app's "I haven't booked…".
+    - Light's notes-only replies.
+    - "Make it 8 pm" after the no-calendar reply got a garbled copy of it from the model. It now gets the same reply from the app, in 7 seconds on the Chromebook and Redmi.
+  - Keyboard (Gboard really shown, `hw.keyboard=no`): on the Pixel, 11 of 11 on the earlier build and 6 of 6 on `c11ee01e`, with 49 px above the keyboard and the header at the same place. The Fold passed 5 of 5.
+  - Newest reply fully shown: 11 of 11 on the Pixel.
+  - Mic and tabs: 10 pairs of mic holds and 400 tab switches on the Pixel and small phone, with no crash.
+  - Open Calendar opened Google Calendar.
+  - No `com.offlinemate` lines in any emulator's crash log at the end.
+  - Model answers that are wrong but not app bugs:
+    - "Check if my alarm is set" got "Yes, your alarm is set."
+    - "Tell me a joke" on Light: "I am not a joke…".
+    - The Redmi's taxi reply mentioned a locker code from an earlier note.
+    - Smartest took up to about 3 minutes for a web search under load.
+  - An arm64 APK built earlier the same day (the later changes are JavaScript only) has only arm64-v8a, and `Module::~Module` has no LSE atomics. The manifest has the same permissions as 0.14.0, without `USE_EXACT_ALARM`, and targetSdk 36.
+  - **Older (ARMv8.0) processor, crash 1:** on an emulated Cortex-A53 (QEMU, Android 9's arm64 runtime), loading and freeing a model with the 0.14.0 `libexecutorch.so` stopped with `SIGILL` at `~Module+612`, as on the users' phones. With the 0.15.0 library, MiniLM and Light were freed twice without a crash (Cortex-A53 and A57). Only ExecuTorch ran there, not the app (`scripts/armv8-free-test`, `docs/CRASHES.md`).
+  - **Not run:** this build on a real phone, which `AGENTS.md` requires before a production build; the tablet emulator; the whole app on an ARMv8.0 phone.

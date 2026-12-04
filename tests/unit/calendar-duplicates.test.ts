@@ -136,3 +136,13 @@ describe("correcting the event just added", () => {
     expect(vi.mocked(Calendar.updateEventAsync).mock.calls[0]![0]).toBe("lunch");
   });
 });
+
+// Found in the 0.15.0 regression run: after 'Added "Board review"…' and the delete reply, "Cancel that, make it 3pm"
+// went to the model. The delete reply that names the event counts as an event reply, so the correction moves it.
+describe("after the delete reply", () => {
+  it("counts the reply that names the event as an event reply, and not the one that doesn't", async () => {
+    const { eventDeleteReply } = await import("@/tools/event-delete");
+    expect(EVENT_REPLY.test(eventDeleteReply("Board review"))).toBe(true);
+    expect(EVENT_REPLY.test(eventDeleteReply(null))).toBe(false);
+  });
+});

@@ -86,7 +86,14 @@ export function forgetLastEvents(): void {
 }
 
 /** The start of the replies that name the event just added, which a time correction can move. */
-export const EVENT_REPLY = /^(?:Added "|Moved "|"[^"\n]+" is already (?:in your calendar|at that time))/;
+// Also the reply to a delete that names the event just added ('I can't delete calendar events. To remove "Board
+// review"…'): "Cancel that, make it 3pm" after it went to the model, which said to change the time in Calendar.
+/** Adding an event on a phone with no calendar account. Also the reply to "make it 4 pm" after it. */
+export const NO_CALENDAR_TO_ADD =
+  "There's no calendar on this phone to add this to. Add a Google account (or another calendar account) in your phone's settings, then ask again.";
+
+export const EVENT_REPLY =
+  /^(?:Added "|Moved "|"[^"\n]+" is already (?:in your calendar|at that time)|I can't delete calendar events\. To remove ")/;
 
 /**
  * Moves the event just added when the reply corrects its time: "make it 4 pm", "move it to Tuesday", "I said 3 pm".
@@ -381,8 +388,7 @@ export const createCalendarTool: Tool = {
     if (calendars.length === 0) {
       return {
         ok: false,
-        message:
-          "There's no calendar on this phone to add this to. Add a Google account (or another calendar account) in your phone's settings, then ask again.",
+        message: NO_CALENDAR_TO_ADD,
       };
     }
     const calendar = getWritableCalendar(calendars);

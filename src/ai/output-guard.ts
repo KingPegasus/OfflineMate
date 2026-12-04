@@ -170,6 +170,35 @@ export function claimsReminderChange(text: string): boolean {
   );
 }
 
+/**
+ * The model says it added or moved a calendar event, but no calendar tool ran. "Add dentist checkup Monday at 10am"
+ * got "Dentist checkup scheduled for Monday at 10am.", and "Make it 11am" "…scheduled for Monday at 11am.", with
+ * nothing in the calendar (Balanced, emulator, 0.15.0 testing). Not explanations ("To schedule a meeting, open…").
+ */
+export function claimsEventChange(text: string): boolean {
+  // The first sentence: a claim is short, and names a day or a clock time.
+  const first =
+    text
+      .trim()
+      .replace(/^(?:(?:ok(?:ay)?|sure|done|got it|great|alright)[,.!]?\s*)+/i, "")
+      .split(/(?<=[.!?])\s+/)[0] ?? "";
+  if (first.split(/\s+/).length > 16 || /^(?:to|you can|if|how|when|yes,? i can)\b/i.test(first)) return false;
+  if (/\b(?:reminders?|alarms?)\b/i.test(first)) return false;
+  if (!/\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|tonight|\d{1,2}(?::\d{2})?\s?(?:am|pm))\b/i.test(first)) {
+    return false;
+  }
+  const done = String.raw`(?:scheduled|rescheduled|booked|added|moved|created|set up)`;
+  return (
+    new RegExp(String.raw`^(?:(?:ok(?:ay)?|sure|done|got it|great)[,.!]?\s*)*[\w' -]{1,60}?\s+(?:(?:has|have)\s+been\s+|is\s+(?:now\s+)?)?${done}\s+(?:for|on|to|at)\b`, "i").test(first) ||
+    new RegExp(String.raw`\bI(?:'ve| have)?\s+${done}\b`, "i").test(first) ||
+    new RegExp(String.raw`\b(?:has|have)\s+been\s+${done}\b`, "i").test(first)
+  );
+}
+
+export const NO_EVENT_CHANGED =
+  // Also for "Book a taxi at 6 pm", which Light answered "Yes, I have booked a taxi at 6 pm."
+  'I haven\'t booked, added or changed anything. I can add events to your calendar: say the whole event, for example "Add dentist appointment on Monday at 10 am to my calendar."';
+
 export const NO_REMINDER_CHANGED =
   'I haven\'t set or changed a reminder. Say the whole reminder, for example "Remind me on Saturday at 10 am to go to the bookshop."';
 

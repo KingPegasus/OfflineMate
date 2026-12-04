@@ -118,3 +118,27 @@ describe("calendar.createEvent from a plan", () => {
     expect(dropRepeatedWriteSteps(steps).map((s) => s.id)).toEqual(["1", "3", "4"]);
   });
 });
+
+// Found in the 0.15.0 scenario run on the emulator: "Add dentist checkup Monday at 10am" went to the model, which
+// replied "Dentist checkup scheduled for Monday at 10am." and added nothing.
+describe("adding an event by name, day and time", () => {
+  it.each([
+    ["Add dentist checkup Monday at 10am", "Dentist checkup"],
+    ["Add board review Thursday at 2pm", "Board review"],
+    ["Add piano lesson on Friday at 4:30 pm", "Piano lesson"],
+  ])("%s", (message, title) => {
+    expect(wantsCalendarAddIntent(message.toLowerCase())).toBe(true);
+    expect(selectToolFromInput(message)?.name).toBe("calendar.createEvent");
+    expect(extractEventTitle(message)).toBe(title);
+  });
+
+  it.each([
+    "Add a note to call the bank tomorrow at 9am",
+    "Add a reminder for Monday at 10am",
+    "Add an alarm for tomorrow at 6am",
+    "Add 5 and 7",
+    "Add salt to the soup",
+  ])("leaves %s alone", (message) => {
+    expect(wantsCalendarAddIntent(message.toLowerCase())).toBe(false);
+  });
+});

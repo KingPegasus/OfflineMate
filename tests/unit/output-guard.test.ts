@@ -1,4 +1,4 @@
-import { cleanModelOutput, latexToPlainText, looksLikeToolEcho } from "@/ai/output-guard";
+import { claimsEventChange, cleanModelOutput, latexToPlainText, looksLikeToolEcho } from "@/ai/output-guard";
 
 describe("looksLikeToolEcho", () => {
   it("catches a reply that repeats the tool name or payload", () => {
@@ -72,5 +72,30 @@ describe("latexToPlainText", () => {
     "Plain text with no math.",
   ])("leaves %j alone", (text) => {
     expect(latexToPlainText(text)).toBe(text);
+  });
+});
+
+// Found in the 0.15.0 scenario run: with no calendar tool run, Balanced replied "Dentist checkup scheduled for Monday
+// at 10am." and nothing was added.
+describe("claimsEventChange", () => {
+  it.each([
+    "Dentist checkup scheduled for Monday at 10am.",
+    "Dentist checkup scheduled for Monday at 11am.",
+    "Your meeting has been moved to 3 pm.",
+    "I've added the team dinner on Friday at 7pm to your calendar.",
+    "Sure! Yoga class booked for tomorrow at 7am.",
+  ])("catches %s", (reply) => {
+    expect(claimsEventChange(reply)).toBe(true);
+  });
+
+  it.each([
+    "To schedule a meeting on Monday, open your Calendar app and tap +.",
+    "The event listener is added to the button when the page loads.",
+    "Reminder set for tomorrow at 9:00 AM: call the bank.",
+    "Yes, I can schedule your day tomorrow.",
+    "Water is added to the flour slowly.",
+    "The meeting on Friday at 3pm is with Ali.",
+  ])("leaves %s alone", (reply) => {
+    expect(claimsEventChange(reply)).toBe(false);
   });
 });

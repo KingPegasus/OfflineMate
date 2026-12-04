@@ -5,7 +5,8 @@ vi.mock("@/tools/tool-registry", () => ({
   getToolByName: (name: string) => (["notes.search", "search.web"].includes(name) ? { name, params: {} } : undefined),
   listToolDescriptors: () => [{ name: "notes.search", description: "Search notes", params: {} }],
   // As when web search is off: the registry then never picks search.web.
-  selectToolFromInput: (text: string) => (/web|binary/.test(text) ? undefined : { name: "notes.search" }),
+  selectToolFromInput: (text: string) =>
+    /web|binary/.test(text) ? undefined : { name: /^remind/i.test(text) ? "reminders.set" : "notes.search" },
   filterArgsForTool: (tool: { name: string }, args: Record<string, string>) => args,
   reconcilePlannerStepsWithKeywordMatch: (_prompt: string, steps: unknown[]) => steps,
   dropRepeatedWriteSteps: (steps: unknown[]) => steps,
