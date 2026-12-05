@@ -1,0 +1,62 @@
+[
+  {
+    "out": "../out/ads/photo-portrait-1200x1500.png",
+    "w": 1200,
+    "h": 1500,
+    "page": "thumb.html",
+    "params": {
+      "layout": "portrait",
+      "head": "Ask about<br><em>a photo</em>",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/photo.png"
+    }
+  },
+  {
+    "out": "../out/ads/chat-portrait-1200x1500.png",
+    "w": 1200,
+    "h": 1500,
+    "page": "thumb.html",
+    "params": {
+      "layout": "portrait",
+      "head": "Private AI<br><em>on your phone</em>",
+      "badge": "Works in airplane mode",
+      "shot": "shots/chat.png"
+    }
+  },
+  {
+    "out": "../out/ads/find-note-portrait-1200x1500.png",
+    "w": 1200,
+    "h": 1500,
+    "page": "thumb.html",
+    "params": {
+      "layout": "portrait",
+      "head": "Find what<br><em>you saved</em>",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/note-recall.png"
+    }
+  },
+  {
+    "out": "../out/ads/tools-portrait-1200x1500.png",
+    "w": 1200,
+    "h": 1500,
+    "page": "thumb.html",
+    "params": {
+      "layout": "portrait",
+      "head": "Notes, reminders<br><em>and calendar</em>",
+      "badge": "Works in airplane mode",
+      "shot": "shots/tools-chat.png"
+    }
+  },
+  {
+    "out": "../out/ads/calendar-portrait-1200x1500.png",
+    "w": 1200,
+    "h": 1500,
+    "page": "thumb.html",
+    "params": {
+      "layout": "portrait",
+      "head": "What's on<br><em>tomorrow?</em>",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/calendar.png"
+    }
+  }
+]

@@ -38,3 +38,9 @@ tmp-logcat.txt
 marketing/raw/
 marketing/out/store/
 marketing/out/web/
+
+# Claude Code local settings and worktrees
+.claude/
+
+# Google Ads images: remade from marketing/tools/ad-portrait.json
+marketing/out/ads/

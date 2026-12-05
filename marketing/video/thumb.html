@@ -7,7 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Outfit:wght@700;800;900&display=block" rel="stylesheet" />
 <style>
   /* Video thumbnails and covers. Rendered by tools/stills.mjs with "page": "thumb.html".
-     Params: layout = wide (YouTube 1280x720, LinkedIn 1200x627) | tall (Reels/Shorts cover 1080x1920) | square,
+     Params: layout = wide (YouTube 1280x720, LinkedIn 1200x627) | tall (Reels/Shorts cover 1080x1920) | square | portrait (Google Ads 1200x1500),
      shot (usecases/shots/<id>.png), head (HTML, <em> for the accent), kicker, badge, bubble (the prompt). */
   /* Gold theme (0.15.0), the same as the feature graphic and the promo video: navy and blue on gold. */
   :root { --gold: #ffcf3f; --navy: #0b1a6e; --text: var(--navy); --muted: rgba(11,26,110,.78); --accent: #1436c9; --pink: #f0342c; }
@@ -46,6 +46,12 @@
   body.square .head { font-size: 96px; }
   body.square .bubble { font-size: 28px; }
   body.square .brand { left: 60px; bottom: 60px; font-size: 36px; }
+  /* portrait: 1200x1500 (4:5) Google Ads images. The phone runs off the bottom so the chat is big enough to read. */
+  body.portrait .phone { width: 700px; height: 1556px; left: 50%; margin-left: -350px; top: 590px; --rot: 3deg; }
+  body.portrait .brand { left: 80px; top: 70px; }
+  body.portrait .text { left: 80px; top: 185px; width: 1040px; gap: 30px; }
+  body.portrait .head { font-size: 124px; }
+  body.portrait .badge { font-size: 34px; padding: 16px 26px; }
   /* Optional photo cards around the phone: cards = "img:x:y:w:rot;..." (px, deg). */
   .card { position: absolute; padding: 12px 12px 44px; background: #fff; border-radius: 10px; z-index: 1;
     box-shadow: 0 24px 50px rgba(138,90,0,.4); }
