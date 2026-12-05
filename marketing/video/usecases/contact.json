@@ -1,7 +1,7 @@
 {
   "id": "contact",
   "style": "calm",
-  "duration": 14.16,
+  "duration": 14.43,
   "screen": "raw/uc/contact-screen.mp4",
   "screenStart": 0,
   "phone": {
@@ -16,27 +16,27 @@
       "hook": "Need a number <em>fast?</em>",
       "promptAt": 2.9,
       "prompt": "What's Ali's number?",
-      "cps": 33.3,
-      "answerAt": 6.75,
+      "cps": 25.3,
+      "answerAt": 7.02,
       "answer": "Found 1 contact for \"Ali\".\n- Ali Khan: +92 300 1234567",
       "t": [
         0.0,
-        10.76
+        11.03
       ]
     }
   ],
-  "end": 10.76,
+  "end": 11.03,
   "vo": [
     {
       "at": 0.25,
       "text": "Need a number, fast?"
     },
     {
-      "at": 7.0,
+      "at": 7.27,
       "text": "It looks up your contacts on the phone. Nothing is uploaded."
     },
     {
-      "at": 11.21,
+      "at": 11.48,
       "text": "Get OfflineMate free on Google Play."
     }
   ],
@@ -44,19 +44,19 @@
   "clips": [
     {
       "src": "raw/uc/contact.mp4",
-      "from": 2.77,
-      "to": 5.27,
+      "from": 2.83,
+      "to": 5.6,
       "hold": 2.4
     },
     {
       "src": "raw/uc/contact.mp4",
-      "from": 5.4,
-      "to": 7.1
+      "from": 5.7,
+      "to": 7.4
     },
     {
       "src": "raw/uc/contact.mp4",
-      "from": 25.2,
-      "to": 28.9,
+      "from": 26.5,
+      "to": 30.2,
       "holdEnd": 0.46
     }
   ],

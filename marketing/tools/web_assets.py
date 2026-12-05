@@ -59,20 +59,23 @@ def images():
 
 def video():
     media = WEB / "media"; media.mkdir(exist_ok=True)
-    src = OUT / "offlinemate-demo-1920x1080.mp4"
+    # The website's tour video is the 30-second gold promo (out/promo/); the file names stay "offlinemate-demo".
+    src = OUT / "promo" / "offlinemate-promo-1920x1080.mp4"
     ff = ffmpeg()
     run = lambda *a: subprocess.run([ff, "-y", "-loglevel", "error", *a], check=True)
     # 1280x720 is plenty for the page's video box; keep audio (the player starts muted).
-    run("-i", str(src), "-vf", "scale=1280:-2:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", "24",
+    # The promo is full-range (yuvj420p); Chrome couldn't decode a full-range VP9 file, so convert to TV range.
+    vf = "scale=1280:-2:flags=lanczos:out_range=tv,format=yuv420p"
+    run("-i", str(src), "-vf", vf, "-c:v", "libx264", "-preset", "slow", "-crf", "24",
         "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
         str(media / "offlinemate-demo.mp4"))
-    run("-i", str(src), "-vf", "scale=1280:-2:flags=lanczos", "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "36",
+    run("-i", str(src), "-vf", vf, "-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-b:v", "0", "-crf", "36",
         "-row-mt", "1", "-deadline", "good", "-cpu-used", "2", "-c:a", "libopus", "-b:a", "96k",
         str(media / "offlinemate-demo.webm"))
-    # Poster: the photo answer (a frame near the end of the photo scene).
-    run("-ss", "26.0", "-i", str(src), "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", str(media / "demo-poster.jpg"))
+    # Poster: the photo answer ("Snap it. Ask it." and the latte's price).
+    run("-ss", "8.0", "-i", str(src), "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", str(media / "demo-poster.jpg"))
     # WebVTT captions for the <track> element, converted from the .srt.
-    to_vtt(OUT / "offlinemate-demo.en.srt", media / "offlinemate-demo.en.vtt")
+    to_vtt(OUT / "promo" / "offlinemate-promo.en.srt", media / "offlinemate-demo.en.vtt")
     for f in ("offlinemate-demo.mp4", "offlinemate-demo.webm", "demo-poster.jpg", "offlinemate-demo.en.vtt"):
         print("wrote", f"website/media/{f}", (media / f).stat().st_size // 1024, "KB")
 
@@ -84,16 +87,22 @@ def to_vtt(srt, vtt):
 
 
 def uses():
+    """The gold shorts (out/shorts/, tools/short-build.sh), square. The poster is a frame of the reply scene."""
     dst = WEB / "media" / "uses"; dst.mkdir(parents=True, exist_ok=True)
-    src = OUT / "usecases"
+    src = OUT / "shorts"
     for name in USES:
-        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(src / f"offlinemate-{name}-1080x1080.mp4"),
-                        "-vf", "scale=720:720:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", "24",
+        video = src / f"offlinemate-{name}-short-1080x1080.mp4"
+        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(video),
+                        "-vf", "scale=720:720:flags=lanczos:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "24",
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
                         str(dst / f"{name}.mp4")], check=True)
-        poster = Image.open(src / "thumbs" / f"{name}-square-1080x1080.png").convert("RGB")
-        poster.resize((720, 720), Image.LANCZOS).save(dst / f"{name}-poster.webp", "WEBP", quality=82, method=6)
-        to_vtt(src / f"offlinemate-{name}.en.srt", dst / f"{name}.en.vtt")
+        frame = dst / f"{name}-poster.png"
+        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-ss", "7.5", "-i", str(video), "-frames:v", "1",
+                        "-update", "1", str(frame)], check=True)
+        Image.open(frame).convert("RGB").resize((720, 720), Image.LANCZOS).save(
+            dst / f"{name}-poster.webp", "WEBP", quality=82, method=6)
+        frame.unlink()
+        to_vtt(src / f"offlinemate-{name}-short.en.srt", dst / f"{name}.en.vtt")
         print("wrote", f"website/media/uses/{name}.mp4", (dst / f"{name}.mp4").stat().st_size // 1024, "KB")
 
 

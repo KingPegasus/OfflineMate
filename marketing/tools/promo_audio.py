@@ -1,7 +1,10 @@
 """Soundtrack and captions for the gold promo video (video/promo.html): a riser, a drop on the first cut,
 a 128 bpm beat with a whoosh on every cut, short voice lines and an end hit.
 
-    python promo_audio.py <kokoro-models-dir> <out.wav> <out.srt> [voice]
+    python promo_audio.py <kokoro-models-dir> <out.wav> <out.srt> [voice] [--spec video/shorts/alarm.json]
+
+With --spec, it makes the soundtrack for a short in video/short.html instead: same sounds, the spec's cuts,
+end card and voice lines, and no break.
 
 Everything is generated here (no samples). The voice is Kokoro (Apache-2.0); lines are cached in
 video/vo-promo/ by text and voice. Loudness is set when the video is muxed (ffmpeg loudnorm, -14 LUFS).
@@ -41,6 +44,22 @@ LINES = [  # speeds slowed about 10% on 2026-12-04: the first cut was too fast t
     ("No account needed.", b(42) + 0.1, 1.0),
     ("OfflineMate.", END + 0.4, 0.92),
 ]
+
+BREAK = (b(34), b(38))  # the kick drops out for a bar before "All on your phone"
+RING = False
+if "--spec" in sys.argv:
+    import json
+
+    k = sys.argv.index("--spec")
+    spec = json.load(open(sys.argv[k + 1], encoding="utf-8"))
+    del sys.argv[k : k + 2]
+    CUTS = [b(sc["beats"][0]) for sc in spec["scenes"]]
+    END = b(spec["end"]["beat"])
+    DUR = END + spec["end"]["length"]
+    at = {"end": END + 0.4, **{f"b{n}": b(n) + 0.1 for n in range(64)}}
+    LINES = [(text, at[when] if isinstance(when, str) else when, speed) for text, when, speed in spec["lines"]]
+    BREAK = (END, END)
+    RING = spec.get("icon") == "alarm"
 
 rng = np.random.default_rng(7)
 N = int(SR * DUR)
@@ -96,6 +115,8 @@ def sweep_noise(length, f0, f1, power=1.5):
 
 
 def riser(at, length, gain):
+    if length <= 0:
+        return
     n = int(SR * length)
     r = sweep_noise(length, 300, 9000, 2.2) * (t_(n) / length) ** 2
     place(r, at, -0.2, gain)
@@ -159,6 +180,11 @@ ln = int(SR * 0.45)
 blip = np.sin(2 * np.pi * np.cumsum(np.linspace(1400, 180, ln)) / SR) * np.exp(-t_(ln) * 6)
 place(blip, 1.3, 0, 0.16)
 place(blip, 1.42, 0.5, 0.06)
+if RING:  # an alarm clock's double beep while the icon rings
+    ln = int(SR * 0.07)
+    beep = np.sin(2 * np.pi * 2100 * t_(ln)) * np.minimum(1, (ln - np.arange(ln)) / 300) * np.minimum(1, np.arange(ln) / 100)
+    for at in (0.75, 0.88, 1.35, 1.48, 1.95, 2.08):
+        place(beep, at, 0.15, 0.09)
 
 # ---- cuts: a whoosh into every scene, the big drop at the first, a lighter hit at the others
 for c in CUTS:
@@ -170,7 +196,6 @@ for c in CUTS[1:]:
 
 # ---- beat from the drop to the end card. A short break before "All on your phone": the kick drops out
 # for a bar while a riser builds, then comes back on the cut.
-BREAK = (b(34), b(38))
 beats = np.arange(DROP, END - 0.01, BEAT)
 pump = np.ones(N)
 for j, t0 in enumerate(beats):
@@ -190,7 +215,7 @@ for j, t0 in enumerate(beats):
     place(hat(), t0 + 3 * BEAT / 4, -0.25, 0.06)
 riser(BREAK[0], BREAK[1] - BREAK[0], 0.2)
 # snare roll into the break's end
-for k in range(16):
+for k in range(16 if BREAK[1] > BREAK[0] else 0):
     at = BREAK[1] - BEAT * 2 + k * BEAT / 8
     place(clap(), at, 0, 0.12 + 0.02 * k)
 

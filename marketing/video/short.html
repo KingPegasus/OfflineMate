@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<!--
+  One-request shorts in the gold promo style (video/promo.html): a hook, three scenes on the beat and the end card.
+  ?s=alarm reads video/shorts/alarm.json (words, cut points, voice lines). ?f=vertical (1080x1920), square or
+  landscape; &t=3 shows a moment. tools/render-promo.mjs renders it frame by frame.
+  Screen clips are real recordings (raw/short/, git-ignored). Waits for replies are cut, never sped up.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&display=block" rel="stylesheet" />
+<style>
+  :root { --gold: #ffcf3f; --navy: #0b1a6e; --blue: #1436c9; --red: #f0342c; }
+  html, body { margin: 0; overflow: hidden; }
+  body { font-family: Outfit, sans-serif; color: var(--navy); background: var(--gold); }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  #bg { position: absolute; inset: -200px;
+    background: radial-gradient(circle at 70% 30%, #fff2b0 0, #ffe27a 260px, rgba(255,226,122,0) 760px), var(--gold); }
+  /* Speed lines: low contrast, they only drift (no flashing). */
+  #lines { position: absolute; inset: -400px; opacity: .16;
+    background: repeating-linear-gradient(-58deg, transparent 0 46px, #e8a800 46px 50px); }
+  #phone { position: absolute; width: 600px; height: 1340px; border-radius: 76px;
+    background: var(--navy); box-shadow: 0 40px 80px rgba(138,90,0,.38), 0 0 0 4px rgba(11,26,110,.15); transform-origin: 50% 22%; }
+  #screen { position: absolute; left: 18px; top: 18px; width: 564px; height: 1253px; border-radius: 60px; overflow: hidden; background: #0b1020; }
+  #screen video { background: #0b1020; }
+  #screen video, #screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; visibility: hidden; }
+  .words { position: absolute; display: flex; flex-direction: column; justify-content: center; }
+  .big { font-weight: 900; line-height: .9; letter-spacing: -.035em; text-transform: uppercase; white-space: nowrap; }
+  .word { display: block; transform-origin: 0 60%; }
+  .word.b { color: var(--blue); }
+  #icon { width: 170px; height: 170px; margin-bottom: 34px; transform-origin: 50% 55%; }
+  #icon svg { width: 100%; height: 100%; }
+  #pill { position: absolute; display: flex; align-items: center; gap: 16px; transform-origin: 0 50%;
+    padding: 16px 30px 16px 22px; border-radius: 999px; background: var(--navy); color: #fff; font: 700 38px/1 Outfit, sans-serif; }
+  #pill svg { width: 46px; height: 46px; }
+  #note { position: absolute; font: 600 24px/1.3 Outfit, sans-serif; color: rgba(11,26,110,.72); }
+  #end { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #end .logo { width: 210px; height: 210px; border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle at 36% 30%, #5a9bff 0, #1f5ef0 55%, #1238c9 100%); box-shadow: 0 22px 44px rgba(138,90,0,.4); }
+  #end .logo img { width: 128px; }
+  #end .name { font: 900 150px/1 Outfit, sans-serif; letter-spacing: -.035em; margin-top: 40px; }
+  #end .tag { font: 800 64px/1.1 Outfit, sans-serif; color: var(--blue); margin-top: 18px; letter-spacing: -.01em; }
+  #end .url { font: 700 52px/1 Outfit, sans-serif; margin-top: 40px; padding: 18px 40px; border-radius: 999px; background: var(--navy); color: #fff; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg"></div>
+  <div id="lines"></div>
+  <div class="words" id="hook">
+    <div id="icon"></div>
+    <div class="big"><span class="word" id="h1"></span><span class="word b" id="h2"></span></div>
+  </div>
+  <div class="words" id="caption"><div class="big"><span class="word" id="l1"></span><span class="word b" id="l2"></span></div></div>
+  <div id="phone"><div id="screen">
+  </div></div>
+  <div id="pill"><svg viewBox="0 0 24 24" fill="#ffcf3f"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>Airplane mode on</div>
+  <div id="end">
+    <div class="logo"><img src="feature-logo.png" alt="" /></div>
+    <div class="name">OfflineMate</div>
+    <div class="tag" id="tag"></div>
+    <div class="url">offlinemate.com</div>
+  </div>
+  <div id="note">Waiting times shortened</div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeIn = (x) => x * x * x;
+const easeBack = (x) => { const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+
+const FORMAT = new URLSearchParams(location.search).get('f') || 'landscape';
+const SIZE = { landscape: [1920, 1080], vertical: [1080, 1920], square: [1080, 1080] }[FORMAT];
+document.documentElement.style.width = document.body.style.width = SIZE[0] + 'px';
+document.documentElement.style.height = document.body.style.height = SIZE[1] + 'px';
+
+// Where things go in each format. Words: box (left, top, width, height) and the largest font size.
+// Phone: left, top and scale (the phone is 600x1340 and bleeds off the bottom).
+const LAYOUT = {
+  landscape: { words: [120, 0, 940, 1080], font: 186, phone: [1080, 112, 1], shift: 170, zoom: 1.22,
+               pill: [120, 92, 1], note: [120, 1012], end: 1 },
+  vertical:  { words: [80, 250, 920, 560], font: 170, phone: [240, 830, 1], shift: 0, zoom: 1.12,
+               pill: [80, 120, 1], note: [80, 196], end: 0.9 },
+  square:    { words: [60, 150, 470, 800], font: 120, phone: [520, 110, 0.7], shift: 0, zoom: 1.12,
+               pill: [70, 60, 0.8], note: [70, 1030], end: 0.78 },
+}[FORMAT];
+
+const BEAT = 60 / 128, DROP = 2.5, b = (n) => DROP + n * BEAT;
+const ICONS = {
+  // An alarm clock: navy, with a blue face.
+  alarm: '<svg viewBox="0 0 100 100"><path d="M14 30 30 14M86 30 70 14" stroke="#0b1a6e" stroke-width="9" stroke-linecap="round"/>'
+    + '<circle cx="50" cy="55" r="36" fill="#0b1a6e"/><circle cx="50" cy="55" r="28" fill="#1436c9"/>'
+    + '<path d="M50 38v18l11 8" stroke="#ffcf3f" stroke-width="7" stroke-linecap="round" fill="none"/>'
+    + '<path d="M26 88l8-9M74 88l-8-9" stroke="#0b1a6e" stroke-width="8" stroke-linecap="round"/></svg>',
+  note: '<svg viewBox="0 0 100 100"><rect x="18" y="10" width="64" height="80" rx="10" fill="#0b1a6e"/>'
+    + '<path d="M32 34h36M32 50h36M32 66h22" stroke="#ffcf3f" stroke-width="7" stroke-linecap="round"/>'
+    + '<path d="M60 92 92 60l-9-9-32 32-3 12z" fill="#1436c9" stroke="#ffcf3f" stroke-width="4" stroke-linejoin="round"/></svg>',
+  search: '<svg viewBox="0 0 100 100"><circle cx="42" cy="42" r="28" fill="#1436c9" stroke="#0b1a6e" stroke-width="10"/>'
+    + '<path d="M63 63 88 88" stroke="#0b1a6e" stroke-width="13" stroke-linecap="round"/>'
+    + '<path d="M30 40h24M30 52h16" stroke="#ffcf3f" stroke-width="6" stroke-linecap="round"/></svg>',
+  calendar: '<svg viewBox="0 0 100 100"><rect x="10" y="18" width="80" height="72" rx="12" fill="#0b1a6e"/>'
+    + '<rect x="10" y="18" width="80" height="22" rx="12" fill="#1436c9"/><path d="M30 10v16M70 10v16" stroke="#0b1a6e" stroke-width="9" stroke-linecap="round"/>'
+    + '<rect x="24" y="50" width="14" height="12" rx="3" fill="#ffcf3f"/><rect x="44" y="50" width="14" height="12" rx="3" fill="#ffcf3f" opacity=".45"/>'
+    + '<rect x="64" y="50" width="14" height="12" rx="3" fill="#ffcf3f" opacity=".45"/><rect x="24" y="68" width="14" height="12" rx="3" fill="#ffcf3f" opacity=".45"/>'
+    + '<rect x="44" y="68" width="14" height="12" rx="3" fill="#ffcf3f" opacity=".45"/></svg>',
+  phone: '<svg viewBox="0 0 100 100"><path d="M30 8c4 0 7 2 8 6l6 16c1 4 0 7-3 9l-7 5c5 11 13 19 24 24l5-7c2-3 5-4 9-3l16 6c4 1 6 4 6 8v12c0 6-5 10-11 10C46 94 6 54 6 21 6 15 10 8 16 8z" fill="#0b1a6e"/>'
+    + '<path d="M62 12a28 28 0 0 1 26 26M60 26a14 14 0 0 1 14 14" stroke="#1436c9" stroke-width="7" stroke-linecap="round" fill="none"/></svg>',
+  cloud: '<svg viewBox="0 0 100 100"><circle cx="66" cy="34" r="17" fill="#ffffff" opacity=".9"/>'
+    + '<path d="M66 6v8M66 54v6M38 34h-6M100 34h-6M46 14l5 5M86 14l-5 5" stroke="#0b1a6e" stroke-width="6" stroke-linecap="round"/>'
+    + '<path d="M26 86a18 18 0 0 1-2-36 24 24 0 0 1 46-6 17 17 0 0 1 4 42z" fill="#0b1a6e"/>'
+    + '<path d="M30 74h36" stroke="#1436c9" stroke-width="6" stroke-linecap="round"/></svg>',
+  camera: '<svg viewBox="0 0 100 100"><path d="M8 34c0-6 4-10 10-10h14l7-10h22l7 10h14c6 0 10 4 10 10v42c0 6-4 10-10 10H18c-6 0-10-4-10-10z" fill="#0b1a6e"/>'
+    + '<circle cx="50" cy="54" r="20" fill="#1436c9" stroke="#ffcf3f" stroke-width="6"/><circle cx="78" cy="38" r="4" fill="#ffcf3f"/></svg>',
+};
+let SPEC, SCENES;
+function build(spec) {
+  SPEC = spec;
+  SCENES = [{ from: 0, to: DROP, hook: true, shots: spec.hook.shots }];
+  for (const sc of spec.scenes) SCENES.push({ from: b(sc.beats[0]), to: b(sc.beats[1]), l1: sc.l1, l2: sc.l2, shots: sc.shots });
+  const endAt = b(spec.end.beat);
+  SCENES.push({ from: endAt, to: endAt + spec.end.length, end: true, shots: [] });
+  window.DURATION = endAt + spec.end.length;
+  window.SCENES = SCENES;
+  $('icon').innerHTML = ICONS[spec.icon] || '';
+  $('h1').textContent = spec.hook.l1; $('h2').textContent = spec.hook.l2;
+  $('tag').textContent = spec.end.tag;
+  if (!spec.airplane) $('pill').remove();
+  for (const [id, src] of Object.entries(spec.clips)) {
+    const v = document.createElement('video');
+    Object.assign(v, { id, src, muted: true, preload: 'auto' });
+    $('screen').appendChild(v);
+  }
+}
+
+function sceneAt(t) { return SCENES.find((s) => t >= s.from && t < s.to) || SCENES[SCENES.length - 1]; }
+function shotAt(s, t) {
+  let local = t - s.from;
+  for (const [clip, from, len, low] of s.shots) {
+    if (local < len) return [clip, from + local, low];
+    local -= len;
+  }
+  const last = s.shots[s.shots.length - 1];
+  return last ? [last[0], last[1] + last[2], last[3]] : null;
+}
+
+function slam(el, t, at) {
+  const p = prog(t, at, at + 0.22);
+  el.style.opacity = clamp(p / 0.3);  // over ~2 frames: a big dark word appearing in one frame reads as a blink
+  el.style.transform = `scale(${1.55 - 0.55 * easeBack(p)})`;
+  el.style.filter = `blur(${(1 - p) * 14}px)`;
+}
+
+// Fit the caption's longest line to the words box.
+const fitCache = {};
+function fitFont(key, lines) {
+  if (fitCache[key]) return fitCache[key];
+  const probe = document.createElement('span');
+  probe.className = 'big'; probe.style.cssText = `position:absolute;visibility:hidden;font-size:${LAYOUT.font}px`;
+  document.body.appendChild(probe);
+  let w = 0; for (const l of lines) { probe.textContent = l; w = Math.max(w, probe.getBoundingClientRect().width); }
+  probe.remove();
+  return (fitCache[key] = Math.min(LAYOUT.font, Math.floor(LAYOUT.font * LAYOUT.words[2] / w)));
+}
+
+function place(el, x, y, w, h) {
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  if (w) el.style.width = w + 'px'; if (h) el.style.height = h + 'px';
+}
+
+async function renderFrame(t) {
+  const s = sceneAt(t);
+  const idx = SCENES.indexOf(s);
+  const local = t - s.from;
+  $('lines').style.transform = `translateX(${(t * 120) % 98}px)`;
+
+  // The drop's punch.
+  const shake = t >= DROP && t < DROP + 0.24 ? Math.sin((t - DROP) * 90) * (1 - (t - DROP) / 0.24) * 7 : 0;
+  $('stage').style.transform = `translate(${shake}px, ${shake * 0.6}px)`;
+
+  // Whip: words leave left in the last 0.16 s of a scene and arrive from the right in the first 0.2 s.
+  const last = idx === SCENES.length - 1;
+  const out = last ? 0 : easeIn(prog(t, s.to - 0.16, s.to));
+  const inn = idx === 0 ? 0 : 1 - easeOut(prog(local, 0, 0.2));
+  const W = SIZE[0];
+  const dx = inn * W * 0.75 - out * W * 0.75;
+  const blur = (inn + out) * 30;
+
+  const [wx, wy, ww, wh] = LAYOUT.words;
+  const hook = $('hook');
+  hook.style.display = s.hook ? 'flex' : 'none';
+  if (s.hook) {
+    place(hook, wx, wy, ww, wh);
+    hook.querySelector('.big').style.fontSize = fitFont('hook', [SPEC.hook.l1, SPEC.hook.l2]) + 'px';
+    hook.style.transform = `translateX(${dx}px)`; hook.style.filter = `blur(${blur}px)`;
+    const w = hook.querySelectorAll('.word'); slam(w[0], t, 0.12); slam(w[1], t, 0.3);
+    // The icon pops in, then rings (a small, fast wobble, no flashing).
+    const icon = $('icon'), ring = t > 0.7 && t < 2.2 ? Math.sin(t * 52) * 9 * Math.sin(Math.PI * prog(t, 0.7, 2.2)) : 0;
+    icon.style.opacity = prog(t, 0, 0.12);
+    icon.style.transform = `scale(${0.5 + 0.5 * easeBack(prog(t, 0, 0.3))}) rotate(${ring}deg)`;
+  }
+
+  const cap = $('caption');
+  cap.style.display = s.l1 ? 'flex' : 'none';
+  if (s.l1) {
+    place(cap, wx, wy, ww, wh);
+    $('l1').textContent = s.l1; $('l2').textContent = s.l2;
+    cap.querySelector('.big').style.fontSize = fitFont(idx, [s.l1, s.l2]) + 'px';
+    cap.style.transform = `translateX(${dx}px)`; cap.style.filter = `blur(${blur}px)`;
+    slam($('l1'), t, s.from + 0.06); slam($('l2'), t, s.from + 0.22);
+  }
+
+  // Phone: tilted, a slow push in each scene, a nudge on each cut. It stays in frame through cuts (a frame
+  // of only gold would read as a flash), and slides away for the end card.
+  const [px, py, ps] = LAYOUT.phone;
+  const phone = $('phone');
+  place(phone, px, py);
+  // The end card starts at the zoom the last scene ended on, and the phone skips the whip into it (it slides
+  // away instead): a big, blurred dark phone for one frame counted as a dark blink.
+  const zoom = s.hook ? 1 + 0.05 * easeOut(clamp(local / 2.4))
+    : s.end ? LAYOUT.zoom + 0.1 : LAYOUT.zoom + 0.1 * easeOut(clamp(local / (s.to - s.from)));
+  let beatPunch = 0;
+  if (s.punch) { const k = (local % BEAT) / BEAT; beatPunch = 0.06 * (1 - easeOut(clamp(k * 3))); }
+  // On a cut the phone punches in (it would otherwise shrink as the push-in restarts, and with the words
+  // off screen the frame would be mostly gold for a moment, which reads as a flash).
+  if (idx > 0 && !s.end) beatPunch += (idx === 1 ? 0.03 : 0.14) * (1 - easeOut(clamp(local / 0.35)));
+  const toEnd = SCENES[idx + 1]?.end;
+  const phoneOut = toEnd ? 0 : out, phoneBlur = toEnd ? inn * 30 : blur;
+  beatPunch += phoneOut * 0.08;
+  const shiftX = s.hook ? 0 : LAYOUT.shift;
+  const enter = t < 0.25 ? (1 - easeOut(prog(t, 0, 0.25))) * 900 : 0;
+  const leave = s.end ? easeIn(prog(local, 0, 0.35)) * 1600 : 0;
+  const lift = s.hook ? 0 : 30 - 20 * easeOut(clamp(local / 2.4));
+  phone.style.display = s.end && local > 0.4 ? 'none' : 'block';
+  phone.style.transform = `translate(${-Math.abs(toEnd ? inn * W * 0.75 : dx) * 0.05 + enter + shiftX + leave}px, ${lift}px) rotate(-5deg) scale(${ps * (zoom + beatPunch)})`;
+  phone.style.filter = `blur(${phoneBlur * 0.4}px)`;
+
+  // Pill: on once airplane mode is on, until the end card.
+  if ($('pill')) {
+  const [lx, ly, lsc] = LAYOUT.pill;
+  place($('pill'), lx, ly);
+  const pp = easeBack(prog(t, 1.45, 1.7));
+  $('pill').style.opacity = s.end ? 1 - prog(local, 0, 0.2) : prog(t, 1.45, 1.55);
+  $('pill').style.transform = `scale(${lsc * (0.6 + 0.4 * pp)})`;
+  }
+
+  const [nx, ny] = LAYOUT.note;
+  place($('note'), nx, ny);
+  $('note').textContent = s.end ? 'Waiting times shortened.' + (SPEC.airplane ? ' Recorded in airplane mode.' : '') : 'Waiting times shortened';
+  $('note').style.opacity = t >= DROP ? 1 : 0;
+
+  const end = $('end');
+  end.style.display = s.end ? 'flex' : 'none';
+  if (s.end) {
+    end.style.transform = `scale(${LAYOUT.end})`;
+    const parts = end.children;
+    const pop = (el, at) => {
+      const p = easeBack(prog(t, at, at + 0.3));
+      el.style.opacity = prog(t, at, at + 0.12); el.style.transform = `scale(${0.4 + 0.6 * p})`;
+    };
+    parts[1].style.transformOrigin = parts[2].style.transformOrigin = '50% 60%';
+    pop(parts[0], s.from + 0.15); pop(parts[1], s.from + 0.35); slam(parts[2], t, s.from + 0.75); pop(parts[3], s.from + 1.2);
+  }
+
+  const shot = s.end ? shotAt(SCENES[idx - 1], s.from - 0.001) : shotAt(s, t);  // the last screen stays on while the phone slides away
+  for (const el of $('screen').children) el.style.visibility = shot && el.id === shot[0] ? 'visible' : 'hidden';
+  if (shot) {
+    const v = $(shot[0]);
+    // "low" shots show the bottom of the screen (the text box while typing), which is below the frame otherwise.
+    v.style.transform = shot[2] === 'low' ? 'translateY(-34%)' : '';
+    if (Math.abs(v.currentTime - shot[1]) > 0.001) {
+      await new Promise((r) => { v.addEventListener('seeked', r, { once: true }); v.currentTime = shot[1]; });
+    }
+  }
+}
+window.renderFrame = renderFrame;
+window.READY = (async () => {
+  build(await (await fetch(`shorts/${new URLSearchParams(location.search).get('s') || 'alarm'}.json`)).json());
+  await document.fonts.ready;
+  const vids = [...document.querySelectorAll('#screen video')];
+  await Promise.all(vids.map((v) => new Promise((r) => { if (v.readyState >= 2) r(); else v.addEventListener('loadeddata', r, { once: true }); })));
+  await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
+  await renderFrame(Number(new URLSearchParams(location.search).get('t') || 0));
+  return true;
+})();
+</script>
+</body>
+</html>

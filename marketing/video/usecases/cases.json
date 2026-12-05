@@ -41,7 +41,7 @@
       "chip": "Airplane mode on",
       "hook": "What did I <em>save?</em>",
       "prompt": "What did I save about the dentist?",
-      "answer": "You saved: \"Dentist appointment is Friday at 3pm. Bring the insurance card.\"",
+      "answer": "Here's what your note says: \"Dentist appointment is Friday at 3pm. Bring the insurance card.\"",
       "vo": [
         "Can't remember the details? Ask your notes.",
         "It finds the right note, on your device."
@@ -80,10 +80,10 @@
       "chip": "Airplane mode on",
       "hook": "What is <em>RAG?</em>",
       "prompt": "What is RAG in AI? Explain simply.",
-      "answer": "RAG (Retrieval-Augmented Generation) in AI is a technique that improves large language models (LLMs)…",
+      "answer": "RAG stands for Retrieval-Augmented Generation. It is a technique in AI that combines the strengths of two methods…",
       "after": {
         "head": "Written <em>on the phone</em>",
-        "sub": "Gemma 4 E2B, running offline at real speed."
+        "sub": "LFM 2.5 VL 1.6B, running offline at real speed."
       },
       "vo": [
         "Curious about A.I.? Ask anything.",
@@ -98,7 +98,7 @@
       "online": true,
       "hook": "Heading <em>out?</em>",
       "prompt": "What's the current weather in London?",
-      "answer": "London, United Kingdom: 12°C (53°F), drizzle. Feels like 9°C, wind 21 km/h. Today 8–13°C, 100% chance of rain.",
+      "answer": "London, United Kingdom: 11°C (52°F), overcast. Feels like 11°C, wind 5 km/h. Today 11–12°C, 24% chance of rain.",
       "vo": [
         "Heading out? Ask about the weather.",
         "Weather is the one feature that goes online. Only the city name is sent, and one switch turns it off."
@@ -112,7 +112,7 @@
       "chip": "Airplane mode on",
       "hook": "What's on the <em>menu?</em>",
       "prompt": "Which drink is cheapest?",
-      "answer": "The cheapest drink is the Espresso, priced at $2.50.",
+      "answer": "The cheapest drink is the espresso, priced at $2.50.",
       "vo": [
         "Got a photo? Ask about it.",
         "OfflineMate reads it on your phone, even in airplane mode."

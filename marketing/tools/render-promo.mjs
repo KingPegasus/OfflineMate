@@ -1,6 +1,7 @@
 // Render the gold promo video from video/promo.html (1920x1080, 1080x1920 or 1080x1080).
 //   node render-promo.mjs - <landscape|vertical|square> <out.mp4> [fps]   (out is relative to marketing/)
 //   node render-promo.mjs - <format> --stills <outDir> 0.5,2.6
+//   node render-promo.mjs short:alarm vertical raw/short/alarm-vertical.mp4   (video/short.html, video/shorts/alarm.json)
 // Paths are relative to marketing/. The screen recording plays inside the page, so each frame seeks the
 // <video> and is screenshotted opaque; ffmpeg encodes the JPEG stream (no audio; uc-build.sh adds it).
 // Env: FFMPEG, PW_MODULE (playwright package), PW_EXECUTABLE (Chrome binary; needed for H.264 playback).
@@ -38,7 +39,10 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1 });
 page.on('pageerror', e => console.error('page error:', e.message));
-await page.goto(`http://127.0.0.1:${server.address().port}/video/promo.html?f=${format}`, { waitUntil: 'networkidle' });
+// The first argument picks the page: "-" is the promo; "short:alarm" is video/short.html?s=alarm.
+const pageUrl = tl && tl.startsWith('short:') ? `video/short.html?s=${tl.slice(6)}&f=${format}` : `video/promo.html?f=${format}`;
+page.on('console', m => m.type() === 'error' && console.error('console:', m.text()));
+await page.goto(`http://127.0.0.1:${server.address().port}/${pageUrl}`, { waitUntil: 'load' });
 await page.evaluate(() => window.READY);
 const duration = await page.evaluate(() => window.DURATION);
 const shot = async (t, type = 'jpeg') => {
@@ -48,7 +52,7 @@ const shot = async (t, type = 'jpeg') => {
 
 if (a1 === '--stills') {
   fs.mkdirSync(a2, { recursive: true });
-  const base = 'promo';
+  const base = tl && tl.startsWith('short:') ? tl.slice(6) : 'promo';
   for (const t of a3.split(',').map(Number)) fs.writeFileSync(path.join(a2, `${base}-${format}-t${t}.png`), await shot(t, 'png'));
   console.log('stills in', a2);
 } else {

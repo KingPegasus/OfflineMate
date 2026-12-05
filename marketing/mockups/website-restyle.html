@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Mockup (2026-12-04, second version): the calmer homepage in the gold-and-blue brand. Not linked from the site.
+     The FAQ is copied word for word from the live homepage.
+     SEO kept from the live page: the same title, description, canonical, H1/H2 wording with "offline AI assistant",
+     every FAQ answer as text plus FAQPage data, every screenshot with its alt text, and the demo video. -->
+<title>OfflineMate: Private Offline AI Assistant for Android</title>
+<meta name="description" content="OfflineMate is a free, open-source AI assistant that runs on your phone: Android now, iOS coming soon. Chat, ask about photos, voice, notes and reminders work offline, with no account and no cloud.">
+<link rel="canonical" href="https://offlinemate.com/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does OfflineMate really work without internet?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, once a model is downloaded. Chat, notes search and device tools run on your phone, so they keep working in airplane mode. You need a connection for the first model download and for web search."}}, {"@type": "Question", "name": "Are my chats sent to a server?", "acceptedAnswer": {"@type": "Answer", "text": "No. OfflineMate has no cloud service that stores your chats, and responses are generated on your device. When web search runs, the search query goes to the search provider. Web search is on by default and can be turned off in Settings."}}, {"@type": "Question", "name": "Is OfflineMate free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. OfflineMate is free and open source under the MIT license. It needs no account and no subscription."}}, {"@type": "Question", "name": "Which Android phones can run it?", "acceptedAnswer": {"@type": "Answer", "text": "OfflineMate supports 64-bit versions of Android 7.0 and later. Phones with 32-bit Android can't run the assistant, even if they're newer. The assistant size you can use depends on memory: Light targets 3 to 4 GB of RAM, Balanced targets 6 to 8 GB, and Smartest targets 10 GB or more."}}, {"@type": "Question", "name": "How much storage does it need?", "acceptedAnswer": {"@type": "Answer", "text": "The first download is about 795 MB on Light and 2.6 GB on Balanced and Smartest with the default models, including the files for voice typing and notes search. With other models, it ranges from 610 MB to 1.5 GB on Light, and goes up to 3.1 GB on Balanced and 4.4 GB on Smartest. OfflineMate checks your free storage before it starts."}}, {"@type": "Question", "name": "Which AI models does it use?", "acceptedAnswer": {"@type": "Answer", "text": "The defaults also read photos: LFM 2.5 VL 450M on Light and LFM 2.5 VL 1.6B on Balanced and Smartest. Each size also offers alternatives, including Gemma 4, Qwen 3, Llama 3.2, LFM 2.5, MiniCPM5 and Qwen 3.5."}}, {"@type": "Question", "name": "Can OfflineMate understand photos?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, with a vision model: LFM 2.5 VL 450M on Light, LFM 2.5 VL 1.6B on Balanced and Smartest, or Gemma 4 E2B multimodal on Smartest. Pick a photo from your gallery and ask about it. The image is read on your phone and never uploaded."}}, {"@type": "Question", "name": "Does OfflineMate need access to all my photos?", "acceptedAnswer": {"@type": "Answer", "text": "No. It opens Android’s photo picker, so you choose one photo at a time and the app only gets that one. It asks for no photo or storage permission. The copy it keeps is shrunk and has its location data removed."}}, {"@type": "Question", "name": "Is it as capable as a cloud AI assistant?", "acceptedAnswer": {"@type": "Answer", "text": "No. Models small enough for a phone are less capable than large cloud models and can make mistakes, so check anything important. In exchange, your conversations stay on your device and work without a connection."}}, {"@type": "Question", "name": "Is OfflineMate available on iPhone?", "acceptedAnswer": {"@type": "Answer", "text": "Coming soon. OfflineMate runs on Android today, and an iOS version for iPhone is on the way."}}]}</script>
+<style>
+@font-face { font-family: "Inter"; font-weight: 400 700; font-display: swap; src: url("../../website/fonts/inter-latin.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-weight: 600 700; font-display: swap; src: url("../../website/fonts/outfit-latin.woff2") format("woff2"); }
+
+:root {
+  --night: #0a1430;
+  --night-2: #101d40;
+  --line: #24345e;
+  --text: #eef2f8;
+  --muted: #b4c0d6;
+  --gold: #ffcf3f;
+  --blue: #3d7bff;
+  --body: "Inter", system-ui, sans-serif;
+  --display: "Outfit", var(--body);
+  --wrap: 68rem;
+  /* The pattern: rings spreading out like a signal, from the orb in the icon. */
+  --rings: repeating-radial-gradient(circle at var(--rx, 72%) var(--ry, 45%), transparent 0 46px, rgba(160, 190, 255, .12) 46px 47px);
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--night); color: var(--muted); font: 400 1.0625rem/1.65 var(--body); -webkit-font-smoothing: antialiased; }
+img, video { display: block; max-width: 100%; height: auto; }
+a { color: var(--text); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible, button:focus-visible, [role="tab"]:focus-visible, .track:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
+h1, h2, h3 { text-wrap: balance; font-family: var(--display); color: var(--text); font-weight: 600; letter-spacing: -0.015em; margin: 0; }
+h1 { font-size: clamp(2.4rem, 4.8vw, 3.9rem); line-height: 1.05; font-weight: 700; }
+h2 { font-size: clamp(1.75rem, 3.2vw, 2.5rem); line-height: 1.15; }
+h3 { font-size: 1.1875rem; line-height: 1.3; }
+p { margin: 0; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 1.5rem; }
+section { padding: 6rem 0; position: relative; }
+section + section { border-top: 1px solid var(--line); }
+.lead { display: grid; grid-template-columns: .9fr 1.1fr; gap: 3rem; align-items: end; margin-bottom: 3rem; }
+.lead p { max-width: 34rem; }
+
+/* Top of the page: header and hero share the ring pattern */
+.top { position: relative; overflow: hidden; }
+header { padding: 1.25rem 0; position: relative; }
+header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.brand { display: flex; align-items: center; gap: .6rem; font: 600 1.15rem var(--display); color: var(--text); text-decoration: none; }
+.brand img { width: 34px; height: 34px; }
+nav { display: flex; gap: 1.75rem; font-size: .95rem; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--text); }
+
+.btn { display: inline-flex; align-items: center; gap: .5rem; padding: .85rem 1.4rem; border-radius: 999px; font-weight: 600; text-decoration: none; font-size: 1rem; border: 0; cursor: pointer; font-family: inherit; }
+.btn-gold { background: var(--gold); color: #1b1300; }
+.btn-gold:hover { background: #ffd95f; }
+.btn-quiet { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.btn-quiet:hover { box-shadow: inset 0 0 0 1px var(--muted); }
+
+.hero { padding: 3.5rem 0 5.5rem; border: 0; }
+.hero .wrap { display: grid; grid-template-columns: 1.35fr .65fr; gap: 4rem; align-items: center; }
+.hero p.lede { margin-top: 1.5rem; font-size: 1.2rem; max-width: 35rem; }
+.hero .actions { margin-top: 2.25rem; display: flex; flex-wrap: wrap; gap: .75rem; }
+.hero .fine { margin-top: 1.25rem; font-size: .9rem; }
+.stage { position: relative; isolation: isolate; justify-self: center; width: min(100%, 17.5rem); }
+.stage::after { /* the rings, drawn from the orb's own centre so they always line up with it */
+  content: ""; position: absolute; z-index: -2; width: 560%; aspect-ratio: 1; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  background: repeating-radial-gradient(circle at center, transparent 0 46px, rgba(160, 190, 255, .12) 46px 47px);
+  -webkit-mask-image: radial-gradient(circle at center, #000 12%, transparent 50%); mask-image: radial-gradient(circle at center, #000 12%, transparent 50%);
+}
+.stage::before {
+  content: ""; position: absolute; z-index: -1; width: 150%; aspect-ratio: 1; left: -25%; top: 50%; transform: translateY(-50%); border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #5a9bff 0%, #1f5ef0 55%, #1238c9 100%);
+  box-shadow: 0 2.5rem 5rem -1rem rgba(255, 207, 63, .25);
+}
+.phone { position: relative; border-radius: 2.2rem; border: 6px solid #050a18; box-shadow: 0 2rem 4rem rgba(0, 0, 0, .5); overflow: hidden; background: #050a18; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-copy, .stage { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
+  .stage { animation-delay: .12s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+}
+
+.facts { padding: 0 0 5rem; border: 0; }
+.facts ul { list-style: none; margin: 0; padding: 2rem 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; border-top: 1px solid var(--line); }
+.facts strong { display: block; color: var(--text); font: 600 1.125rem var(--display); margin-bottom: .25rem; }
+
+/* Features: one card each, so every feature reads as its own block (the owner found the plain list hard to scan) */
+.does { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+.does li { display: grid; grid-template-columns: 2.5rem 1fr; grid-template-areas: "mark title" "body body" "try try"; grid-template-rows: auto 1fr auto; column-gap: 1rem; row-gap: .9rem;
+  padding: 1.75rem; border-radius: 1.25rem; background: var(--night-2); border: 1px solid var(--line); }
+.does li > div { display: contents; }
+.mark { grid-area: mark; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #5a9bff, #1f5ef0 60%, #1238c9); display: grid; place-items: center; }
+.mark svg { width: 1.2rem; height: 1.2rem; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.does h3 { grid-area: title; align-self: center; font-size: 1.25rem; }
+.does p:not(.try) { grid-area: body; color: #c9d3e4; }
+.try { grid-area: try; align-self: end; padding: .8rem 1rem; border-radius: .75rem; background: #0a1430; border: 1px solid #2c3f6e; color: var(--text); }
+.try span { color: var(--gold); font-weight: 600; margin-right: .6rem; }
+
+/* Steps: a real sequence, so numbered */
+.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem; }
+.steps li { counter-increment: s; padding-top: 1.25rem; border-top: 2px solid var(--gold); }
+.steps li::before { content: counter(s); display: block; font: 700 2rem/1 var(--display); color: var(--gold); margin-bottom: .75rem; }
+.steps h3 { margin-bottom: .35rem; }
+
+/* Screens: tabs for phone, tablet and foldable, each a swipeable row */
+.screens-section { --rx: 50%; --ry: 0%; }
+.screens-section::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--rings);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 55%); mask-image: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 55%);
+}
+.tabs { display: inline-flex; gap: .25rem; padding: .25rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 2rem; }
+[role="tab"] { font: 600 .95rem var(--body); color: var(--muted); background: none; border: 0; padding: .55rem 1.1rem; border-radius: 999px; cursor: pointer; }
+[role="tab"][aria-selected="true"] { background: var(--text); color: var(--night); }
+.carousel { position: relative; }
+.track { display: flex; gap: 1.5rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: .5rem; }
+.track::-webkit-scrollbar { display: none; }
+.track figure { margin: 0; flex: 0 0 auto; scroll-snap-align: start; }
+.track[data-kind="phone"] figure { width: calc((100% - 4.5rem) / 4); }
+.track[data-kind="tablet"] figure { width: calc((100% - 1.5rem) / 1.6); }
+.track[data-kind="fold"] figure { width: calc((100% - 1.5rem) / 2); }
+.track[data-kind="fold"] figure.cover { width: calc((100% - 4.5rem) / 4.2); }
+.track .phone { border-width: 5px; border-radius: 1.6rem; }
+/* The tablet and foldable images already have their own device frame and shadow, so no second frame here.
+   Their frame starts about 4.8% in from each side, so the caption starts there too. */
+.track .slate { margin-bottom: -1rem; }
+.track .slate + figcaption { padding-left: 4.8%; }
+.track figcaption { margin-top: .9rem; font-size: .95rem; max-width: 30rem; }
+.track figcaption b { color: var(--text); font-weight: 600; }
+.nav-row { display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; gap: 1rem; }
+.arrows { display: flex; gap: .5rem; }
+.arrows button { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); cursor: pointer; display: grid; place-items: center; }
+.arrows button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--muted); }
+.arrows button:disabled { opacity: .35; cursor: default; }
+.arrows svg { width: 1.1rem; height: 1.1rem; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.count { font-size: .9rem; }
+[hidden] { display: none !important; }
+
+/* Video: one intro clip, the rest on their own page */
+.video { display: grid; grid-template-columns: 1.4fr .6fr; gap: 3rem; align-items: center; }
+.video video { border-radius: 1rem; box-shadow: 0 1.5rem 3rem rgba(0, 0, 0, .45); background: #050a18; }
+.video h2 { margin-bottom: 1rem; }
+.video p + p { margin-top: 1rem; }
+.video .btn { margin-top: 1.75rem; }
+
+.sizes { width: 100%; border-collapse: collapse; font-size: 1rem; }
+.sizes th, .sizes td { text-align: left; padding: 1rem 1.25rem 1rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.sizes thead th { font: 600 1.25rem var(--display); color: var(--text); }
+.sizes thead td { width: 26%; }
+.sizes tbody th { font-weight: 500; color: var(--muted); }
+.sizes td { color: var(--text); }
+.note { margin-top: 1.25rem; font-size: .95rem; }
+
+.qa { display: grid; grid-template-columns: .8fr 1.2fr; gap: 3rem; }
+.qa .side p { margin-top: 1rem; max-width: 20rem; }
+details { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; list-style: none; padding: 1.15rem 2rem 1.15rem 0; position: relative; color: var(--text); font-weight: 600; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; position: absolute; right: .3rem; top: 50%; width: .55rem; height: .55rem; border-right: 2px solid var(--gold); border-bottom: 2px solid var(--gold); transform: translateY(-70%) rotate(45deg); transition: transform .2s; }
+details[open] summary::after { transform: translateY(-30%) rotate(-135deg); }
+details p { padding: 0 2rem 1.25rem 0; }
+
+.open-source { padding: 4rem 0; }
+.open-source .wrap { display: flex; justify-content: space-between; align-items: center; gap: 2rem; flex-wrap: wrap; }
+.open-source p { max-width: 40rem; margin-top: .5rem; }
+
+.get { background: var(--gold); color: #3a2c00; border: 0; padding: 5rem 0; overflow: hidden; --rx: 88%; --ry: 50%; }
+.get::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-radial-gradient(circle at 88% 50%, transparent 0 46px, rgba(10, 20, 48, .09) 46px 47px); }
+.get .wrap { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 2rem; flex-wrap: wrap; }
+.get h2 { color: #0a1430; }
+.get p { margin-top: .5rem; font-size: 1.125rem; }
+.get .btn { background: #0a1430; color: #fff; }
+.get .btn:hover { background: #18295a; }
+footer { padding: 2.5rem 0; font-size: .9rem; }
+footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+footer nav { gap: 1.25rem; flex-wrap: wrap; }
+
+@media (max-width: 860px) {
+  section { padding: 4.5rem 0; }
+  .hero .wrap, .lead, .qa, .video { grid-template-columns: 1fr; }
+  .lead { gap: 1rem; }
+  .hero { padding-top: 2rem; }
+  .stage { width: min(70%, 17rem); margin-top: 1.5rem; }
+  .facts ul { grid-template-columns: 1fr 1fr; }
+  .does, .steps { grid-template-columns: 1fr; }
+  .does li { padding: 1.35rem; }
+  .track[data-kind="phone"] figure { width: 62%; }
+  .track[data-kind="tablet"] figure, .track[data-kind="fold"] figure { width: 88%; }
+  .track[data-kind="fold"] figure.cover { width: 52%; }
+  header nav a:not(.keep) { display: none; }
+  .sizes { font-size: .9rem; }
+  .sizes th, .sizes td { padding-right: .6rem; }
+  .sizes thead th { font-size: 1.05rem; }
+}
+</style>
+</head>
+<body>
+<div class="top">
+<header>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="../../website/offlinemate-s.png" alt="" width="34" height="34">OfflineMate</a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#screens">Screens</a>
+      <a href="#videos">Videos</a>
+      <a href="../../website/models.html">Models</a>
+      <a href="#faq">Questions</a>
+      <a class="keep" href="#get">Get the app</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap">
+      <div class="hero-copy">
+        <h1 id="hero-title">The private AI assistant that works offline on your phone</h1>
+        <p class="lede">Chat, ask about photos, keep notes and set reminders with no signal. OfflineMate runs language models on your phone, so it works in airplane mode, with no account and no cloud.</p>
+        <div class="actions">
+          <a class="btn btn-gold" href="https://play.google.com/store/apps/details?id=com.offlinemate.app">Get it on Google Play</a>
+          <a class="btn btn-quiet" href="../../website/run-ai-offline-on-android.html">How offline AI works</a>
+        </div>
+        <p class="fine">Free and open source. For 64-bit Android 7.0 and later, on phones, tablets and foldables. iPhone coming soon.</p>
+      </div>
+      <div class="stage">
+        <div class="phone"><img src="../../website/screenshots/photo-chat.webp" width="480" height="990" fetchpriority="high" alt="OfflineMate chat with the Balanced assistant (LFM 2.5 VL 1.6B), in airplane mode: a photo of a café menu board is attached to the question Which drink is cheapest, and how much is a latte? The reply reads the prices from the photo: The cheapest drink is the Espresso at $2.50. A latte costs $4.20."></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+  <section class="facts" aria-label="In short">
+    <div class="wrap">
+      <ul>
+        <li><strong>On your phone</strong>Chat, notes and voice input run on the device.</li>
+        <li><strong>No account</strong>Nothing to sign up for, and no subscription.</li>
+        <li><strong>15 models</strong>SmolLM2, LFM, Gemma, Qwen, Llama and more. Three read photos.</li>
+        <li><strong>3 sizes</strong>Light, Balanced and Smartest, matched to your phone's memory.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <div class="lead">
+        <h2 id="features-title">An offline AI assistant that can do more than chat</h2>
+        <p>Ask in your own words. Answers, notes and photos are handled on your phone, and the app picks the right tool for what you asked.</p>
+      </div>
+      <ul class="does">
+        <li><span class="mark"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></span><div><h3>Offline AI chat in three sizes</h3><p>Light, Balanced and Smartest trade speed for quality. Replies stream in, even in airplane mode.</p><p class="try"><span>Try</span>“Explain recursion like I'm new to code”</p></div></li>
+        <li><span class="mark"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg></span><div><h3>Ask about a photo</h3><p>Pick one or take one. A vision model reads signs, menus, QR codes and barcodes on your phone, and the photo is never uploaded.</p><p class="try"><span>Try</span>“Which drink is cheapest?”</p></div></li>
+        <li><span class="mark"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg></span><div><h3>Private notes it can search</h3><p>Save notes, then ask about them. Balanced and Smartest search by meaning; Light matches words.</p><p class="try"><span>Try</span>“What did I save about the dentist?”</p></div></li>
+        <li><span class="mark"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3 2 6M19 3l3 3"/></svg></span><div><h3>Calendar, reminders and alarms</h3><p>Reminders go off on time, even when the phone is asleep. It only uses the permissions you allow.</p><p class="try"><span>Try</span>“Remind me in 20 minutes to stretch”</p></div></li>
+        <li><span class="mark"><svg viewBox="0 0 24 24"><path d="M12 3v12M8 11a4 4 0 0 0 8 0V7a4 4 0 0 0-8 0zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><div><h3>Voice input on your device</h3><p>Push to talk. Whisper turns speech into text on your phone, and replies can be read aloud.</p><p class="try"><span>Try</span>“Add a note to pick up bread”</p></div></li>
+        <li><span class="mark"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span><div><h3>Remembers what you tell it</h3><p>See and delete what it remembers in Notes, and back up notes, memories and chats to a file you choose.</p><p class="try"><span>Try</span>“Remember my locker code is 42”</p></div></li>
+        <li><span class="mark"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span><div><h3>Web search you can turn off</h3><p>For news and weather it can search the web; only your question or the place name is sent. One switch turns it off.</p><p class="try"><span>Try</span>“Search the web for the population of Iceland”</p></div></li>
+        <li><span class="mark"><svg viewBox="0 0 24 24"><path d="M4 5h11v8H8l-4 3zM9 16v1h7l4 3v-9h-3"/></svg></span><div><h3>Multiple chats, kept only if you choose</h3><p>Keep separate conversations and reopen them, or let chats clear when you close the app.</p><p class="try"><span>Try</span>“Open chats”</p></div></li>
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="lead">
+        <h2 id="how-title">From install to airplane mode in three steps</h2>
+        <p>You need internet once, for the download. After that it works anywhere.</p>
+      </div>
+      <ol class="steps">
+        <li><h3>Choose a size</h3><p>Setup suggests Light, Balanced or Smartest from your phone's memory.</p></li>
+        <li><h3>Download the model</h3><p>Once, over Wi-Fi. The app checks your free storage first.</p></li>
+        <li><h3>Use it anywhere</h3><p>Chat, notes, photos and reminders keep working with no signal.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="screens-section" id="screens" aria-labelledby="screens-title">
+    <div class="wrap">
+      <div class="lead">
+        <h2 id="screens-title">See OfflineMate on phones, tablets and foldables</h2>
+        <p>The layout fits the screen: one column on a phone, the chat list beside the chat on a tablet or an open foldable.</p>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Device">
+        <button role="tab" id="t-phone" aria-controls="p-phone" aria-selected="true">Phone</button>
+        <button role="tab" id="t-tablet" aria-controls="p-tablet" aria-selected="false" tabindex="-1">Tablet</button>
+        <button role="tab" id="t-fold" aria-controls="p-fold" aria-selected="false" tabindex="-1">Foldable</button>
+      </div>
+      <div class="carousel">
+        <div class="track" id="p-phone" role="tabpanel" aria-labelledby="t-phone" data-kind="phone" tabindex="0">
+          <figure><div class="phone"><img loading="lazy" src="../../website/screenshots/chat.webp" width="480" height="990" alt="OfflineMate chat with the Balanced assistant (LFM 2.5 VL 1.6B) answering a request for three tips to beat jet lag, in airplane mode. New and Chats buttons sit in the header; the image button is next to the message box."></div><figcaption><b>Chat.</b> Answers in airplane mode.</figcaption></figure>
+          <figure><div class="phone"><img loading="lazy" src="../../website/screenshots/tools-chat.webp" width="480" height="990" alt="One OfflineMate chat with the Balanced assistant: the saved dentist note found when asked (Dentist appointment is Friday at 3pm. Bring the insurance card.), a reminder set to go off in 20 minutes, a team lunch on tomorrow's calendar, and a note saved to pick up bread."></div><figcaption><b>Tools.</b> Notes, reminders and your calendar.</figcaption></figure>
+          <figure><div class="phone"><img loading="lazy" src="../../website/screenshots/notes.webp" width="480" height="990" alt="OfflineMate on an Android phone: the notes screen with a saved trip checklist."></div><figcaption><b>Notes.</b> Kept on your phone.</figcaption></figure>
+          <figure><div class="phone"><img loading="lazy" src="../../website/screenshots/onboarding.webp" width="480" height="990" alt="OfflineMate setup: Welcome to OfflineMate, Recommended for your phone: Balanced, 2.6 GB download, downloaded and ready to use. Below it the Light, Balanced and Smartest sizes with the RAM each needs (3–4 GB, 6–8 GB, 10 GB+), and Start chatting."></div><figcaption><b>Setup.</b> A size picked for your phone.</figcaption></figure>
+          <figure><div class="phone"><img loading="lazy" src="../../website/screenshots/picker.webp" width="480" height="990" alt="OfflineMate Settings sheet Light: choose a model, listing LFM 2.5 VL 450M (recommended, with an image icon) downloaded with its size and a Delete button, and SmolLM2 135M, SmolLM2 360M and LFM 2.5 350M not downloaded, with Cancel and Use Light buttons."></div><figcaption><b>Models.</b> Switch models in Settings.</figcaption></figure>
+          <figure><div class="phone"><img loading="lazy" src="../../website/screenshots/settings.webp" width="480" height="990" alt="OfflineMate Settings: Your setup shows the Balanced assistant, downloaded and able to look at photos. Change settings has the Light, Balanced and Smartest sizes with their RAM, and switches for Read replies aloud, Web search and weather, and Keep chats after closing the app, each with an info button."></div><figcaption><b>Settings.</b> Web search and chat history are your choice.</figcaption></figure>
+          <figure><div class="phone"><img loading="lazy" src="../../website/screenshots/help.webp" width="480" height="990" alt="OfflineMate Help: What you can ask, with an example for each thing it can do: reminders, alarms, your calendar, adding events, saving and finding notes, contacts, and the weather and web search, which need internet."></div><figcaption><b>Help.</b> Examples of what to ask.</figcaption></figure>
+        </div>
+        <div class="track" id="p-tablet" role="tabpanel" aria-labelledby="t-tablet" data-kind="tablet" tabindex="0" hidden>
+          <figure><div class="slate"><img loading="lazy" src="../../website/screenshots/tablet-chat.webp" width="1600" height="1100" alt="OfflineMate on an Android tablet: the chat list beside a conversation in which the Light assistant finds the saved dentist note and saves a new note to call Mom."></div><figcaption><b>Chats side by side.</b> The list stays open beside the conversation.</figcaption></figure>
+          <figure><div class="slate"><img loading="lazy" src="../../website/screenshots/tablet-photo-chat.webp" width="1600" height="1100" alt="OfflineMate on a tablet with the Light assistant (LFM 2.5 VL 450M): a café menu photo asked What drinks are on this menu, and how much is a latte?, answered The menu lists the following drinks: Espresso, Cappuccino, Latte, Chai tea, and Hot chocolate. A latte costs $4.20."></div><figcaption><b>Photos.</b> Even the Light size reads a menu.</figcaption></figure>
+          <figure><div class="slate"><img loading="lazy" src="../../website/screenshots/tablet-notes.webp" width="1600" height="1100" alt="OfflineMate notes on a tablet: the Add a note form and the note list beside the open trip checklist."></div><figcaption><b>Notes.</b> The list beside the open note.</figcaption></figure>
+          <figure><div class="slate"><img loading="lazy" src="../../website/screenshots/tablet-picker.webp" width="1600" height="1100" alt="OfflineMate model sheet on a tablet: Light: choose a model, in a centred dialog, with an image icon on LFM 2.5 VL 450M and a Use Light button."></div><figcaption><b>Models.</b> Choose a model in a centred dialog.</figcaption></figure>
+        </div>
+        <div class="track" id="p-fold" role="tabpanel" aria-labelledby="t-fold" data-kind="fold" tabindex="0" hidden>
+          <figure><div class="slate"><img loading="lazy" src="../../website/screenshots/fold-open-photo.webp" width="1320" height="1200" alt="OfflineMate unfolded on a foldable phone: the chat list beside a conversation in which the Balanced assistant reads a café menu photo and answers that the espresso is cheapest at $2.50 and a latte costs $4.20."></div><figcaption><b>Open.</b> Chats beside the conversation.</figcaption></figure>
+          <figure class="cover"><div class="phone"><img loading="lazy" src="../../website/screenshots/fold-cover-photo.webp" width="480" height="930" alt="The same OfflineMate conversation on the foldable's cover screen after closing it, with the bottom tabs."></div><figcaption><b>Closed.</b> The same chat on the cover screen.</figcaption></figure>
+          <figure><div class="slate"><img loading="lazy" src="../../website/screenshots/fold-half-notes.webp" width="1320" height="1200" alt="OfflineMate notes on a half-opened foldable: the note list on one side of the fold and the open trip checklist on the other."></div><figcaption><b>Half open.</b> The list on one side, the note on the other.</figcaption></figure>
+        </div>
+        <div class="nav-row">
+          <span class="count" aria-live="polite"></span>
+          <div class="arrows">
+            <button type="button" data-dir="-1" aria-label="Previous screens"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <button type="button" data-dir="1" aria-label="Next screens"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="videos" aria-labelledby="videos-title">
+    <div class="wrap video">
+      <video controls playsinline muted preload="none" width="1280" height="720" poster="../../website/media/demo-poster.jpg">
+        <source src="../../website/media/offlinemate-demo.webm" type="video/webm">
+        <source src="../../website/media/offlinemate-demo.mp4" type="video/mp4">
+        <track kind="captions" src="../../website/media/offlinemate-demo.en.vtt" srclang="en" label="English">
+        <a href="../../website/media/offlinemate-demo.mp4">Download the OfflineMate demo video (MP4)</a>
+      </video>
+      <div>
+        <h2 id="videos-title">Watch it work in airplane mode</h2>
+        <p>A short tour of OfflineMate on a phone in airplane mode.</p>
+        <p>Seven short clips show each thing it can do, from adding a note to checking the weather.</p>
+        <a class="btn btn-quiet" href="#">See all videos</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="sizes" aria-labelledby="sizes-title">
+    <div class="wrap">
+      <div class="lead">
+        <h2 id="sizes-title">Which size and models fit your phone?</h2>
+        <p>Memory decides what your phone can run well. Setup suggests a size, and you can change it or pick another model later in Settings.</p>
+      </div>
+      <table class="sizes">
+        <thead><tr><td></td><th scope="col">Light</th><th scope="col">Balanced</th><th scope="col">Smartest</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Phone memory</th><td>3–4 GB</td><td>6–8 GB</td><td>10 GB or more</td></tr>
+          <tr><th scope="row">Default model</th><td>LFM 2.5 VL 450M</td><td>LFM 2.5 VL 1.6B</td><td>LFM 2.5 VL 1.6B</td></tr>
+          <tr><th scope="row">First download</th><td>about 795 MB</td><td>about 2.6 GB</td><td>about 2.6 GB</td></tr>
+          <tr><th scope="row">Searches notes by meaning</th><td>No, by words</td><td>Yes</td><td>Yes</td></tr>
+        </tbody>
+      </table>
+      <p class="note"><a href="../../website/models.html">See all 15 models and how to choose</a></p>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-title">
+    <div class="wrap qa">
+      <div class="side">
+        <h2 id="faq-title">Common questions about offline AI on your phone</h2>
+        <p>Something else? <a href="https://github.com/KingPegasus/OfflineMate/issues">Ask on GitHub</a>.</p>
+      </div>
+      <div>
+        <details open><summary>Does OfflineMate really work without internet?</summary><p>Yes, once a model is downloaded. Chat, notes search and device tools run on your phone, so they keep working in airplane mode. You need a connection for the first model download and for web search.</p></details>
+        <details><summary>Are my chats sent to a server?</summary><p>No. OfflineMate has no cloud service that stores your chats, and responses are generated on your device. When web search runs, the search query goes to the search provider. Web search is on by default and can be turned off in Settings.</p></details>
+        <details><summary>Is OfflineMate free?</summary><p>Yes. OfflineMate is free and open source under the MIT license. It needs no account and no subscription.</p></details>
+        <details><summary>Which Android phones can run it?</summary><p>OfflineMate supports 64-bit versions of Android 7.0 and later. Phones with 32-bit Android can&#x27;t run the assistant, even if they&#x27;re newer. The assistant size you can use depends on memory: Light targets 3 to 4 GB of RAM, Balanced targets 6 to 8 GB, and Smartest targets 10 GB or more.</p></details>
+        <details><summary>How much storage does it need?</summary><p>The first download is about 795 MB on Light and 2.6 GB on Balanced and Smartest with the default models, including the files for voice typing and notes search. With other models, it ranges from 610 MB to 1.5 GB on Light, and goes up to 3.1 GB on Balanced and 4.4 GB on Smartest. OfflineMate checks your free storage before it starts.</p></details>
+        <details><summary>Which AI models does it use?</summary><p>The defaults also read photos: LFM 2.5 VL 450M on Light and LFM 2.5 VL 1.6B on Balanced and Smartest. Each size also offers alternatives, including Gemma 4, Qwen 3, Llama 3.2, LFM 2.5, MiniCPM5 and Qwen 3.5.</p></details>
+        <details><summary>Can OfflineMate understand photos?</summary><p>Yes, with a vision model: LFM 2.5 VL 450M on Light, LFM 2.5 VL 1.6B on Balanced and Smartest, or Gemma 4 E2B multimodal on Smartest. Pick a photo from your gallery and ask about it. The image is read on your phone and never uploaded.</p></details>
+        <details><summary>Does OfflineMate need access to all my photos?</summary><p>No. It opens Android’s photo picker, so you choose one photo at a time and the app only gets that one. It asks for no photo or storage permission. The copy it keeps is shrunk and has its location data removed.</p></details>
+        <details><summary>Is it as capable as a cloud AI assistant?</summary><p>No. Models small enough for a phone are less capable than large cloud models and can make mistakes, so check anything important. In exchange, your conversations stay on your device and work without a connection.</p></details>
+        <details><summary>Is OfflineMate available on iPhone?</summary><p>Coming soon. OfflineMate runs on Android today, and an iOS version for iPhone is on the way.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="open-source" aria-labelledby="os-title">
+    <div class="wrap">
+      <div>
+        <h2 id="os-title">Open source, so you can check the claims</h2>
+        <p>The code is public, so anyone can check what the app stores and sends. The licence is MIT.</p>
+      </div>
+      <a class="btn btn-quiet" href="https://github.com/KingPegasus/OfflineMate">View the code on GitHub</a>
+    </div>
+  </section>
+
+  <section class="get" id="get" aria-labelledby="get-title">
+    <div class="wrap">
+      <div><h2 id="get-title">Try it on your next flight</h2><p>Free on Google Play. iPhone coming soon.</p></div>
+      <a class="btn" href="https://play.google.com/store/apps/details?id=com.offlinemate.app">Get it on Google Play</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OfflineMate. Free and open source.</span>
+    <nav aria-label="Footer"><a href="../../website/privacy.html">Privacy</a><a href="../../website/terms.html">Terms</a><a href="../../website/settings.html">Settings explained</a><a href="../../website/run-ai-offline-on-android.html">Guide</a><a href="https://github.com/KingPegasus/OfflineMate">GitHub</a></nav>
+  </div>
+</footer>
+
+<script>
+// Screens: tabs switch device; arrows move one page of the open row. Works without JS as plain swipeable rows.
+(() => {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const prev = document.querySelector('[data-dir="-1"]'), next = document.querySelector('[data-dir="1"]');
+  const count = document.querySelector('.count');
+  const open = () => document.querySelector('.track:not([hidden])');
+  const update = () => {
+    const t = open(), max = t.scrollWidth - t.clientWidth;
+    prev.disabled = t.scrollLeft <= 2; next.disabled = t.scrollLeft >= max - 2;
+    const figs = [...t.children], seen = figs.filter(f => f.offsetLeft - t.offsetLeft < t.scrollLeft + t.clientWidth - 8 && f.offsetLeft - t.offsetLeft + f.offsetWidth > t.scrollLeft + 8);
+    const first = figs.indexOf(seen[0]) + 1, last = figs.indexOf(seen[seen.length - 1]) + 1;
+    count.textContent = first === last ? `${first} of ${figs.length}` : `${first}–${last} of ${figs.length}`;
+  };
+  const select = (tab, focus) => {
+    tabs.forEach(b => { const on = b === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; document.getElementById(b.getAttribute('aria-controls')).hidden = !on; });
+    if (focus) tab.focus();
+    open().scrollLeft = 0; update();
+  };
+  tabs.forEach((b, i) => {
+    b.addEventListener('click', () => select(b));
+    b.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { e.preventDefault(); select(tabs[(i + d + tabs.length) % tabs.length], true); }
+    });
+  });
+  [prev, next].forEach(btn => btn.addEventListener('click', () => {
+    const t = open(), reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    t.scrollBy({ left: Number(btn.dataset.dir) * t.clientWidth * 0.9, behavior: reduce ? 'auto' : 'smooth' });
+  }));
+  document.querySelectorAll('.track').forEach(t => t.addEventListener('scroll', () => requestAnimationFrame(update), { passive: true }));
+  addEventListener('resize', update);
+  update();
+})();
+</script>
+</body>
+</html>

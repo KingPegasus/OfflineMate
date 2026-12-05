@@ -1,7 +1,7 @@
 {
   "id": "photo",
   "style": "calm",
-  "duration": 16.93,
+  "duration": 17.98,
   "screen": "raw/uc/photo-screen.mp4",
   "screenStart": 0,
   "phone": {
@@ -15,29 +15,29 @@
       "chip": "Airplane mode on",
       "online": false,
       "hook": "What's on the <em>menu?</em>",
-      "promptAt": 3.6,
+      "promptAt": 4.68,
       "prompt": "Which drink is cheapest?",
-      "cps": 30.0,
-      "answerAt": 9.43,
-      "answer": "The cheapest drink is the Espresso, priced at $2.50.",
+      "cps": 28.6,
+      "answerAt": 10.48,
+      "answer": "The cheapest drink is the espresso, priced at $2.50.",
       "t": [
         0.0,
-        13.53
+        14.58
       ]
     }
   ],
-  "end": 13.53,
+  "end": 14.58,
   "vo": [
     {
       "at": 0.25,
       "text": "Got a photo? Ask about it."
     },
     {
-      "at": 9.68,
+      "at": 10.73,
       "text": "OfflineMate reads it on your phone, even in airplane mode."
     },
     {
-      "at": 13.98,
+      "at": 15.03,
       "text": "Get OfflineMate free on Google Play."
     }
   ],
@@ -45,30 +45,30 @@
   "clips": [
     {
       "src": "raw/uc/photo.mp4",
-      "from": 3.6,
-      "to": 4.9,
-      "hold": 1.1
+      "from": 7.3,
+      "to": 8.9,
+      "hold": 0.8
     },
     {
       "src": "raw/uc/photo.mp4",
-      "from": 7.0,
-      "to": 9.6,
+      "from": 9.6,
+      "to": 13.3,
       "fade": 0.4
     },
     {
       "src": "raw/uc/photo.mp4",
-      "from": 11.3,
-      "to": 12.43
+      "from": 15.4,
+      "to": 16.48
     },
     {
       "src": "raw/uc/photo.mp4",
-      "from": 12.5,
-      "to": 14.2
+      "from": 16.58,
+      "to": 18.28
     },
     {
       "src": "raw/uc/photo.mp4",
-      "from": 62.1,
-      "to": 67.2,
+      "from": 87.9,
+      "to": 93.0,
       "holdEnd": 0.6
     }
   ],

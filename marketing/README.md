@@ -18,7 +18,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 | `tools/render.mjs` | Renders the overlay with Playwright and composites the screen track with ffmpeg. |
 | `tools/build-video.sh` | Renders all three formats and adds the soundtrack. |
 | `tools/stills.mjs`, `tools/stills-jobs.json` | Renders the stills listed in the jobs file. |
-| `tools/web_assets.py` | Makes the website and README copies: `images` (screenshots, OG image), `video` (demo video, poster, captions), `uses` (short use-case videos, posters, captions), `readme` (`docs/media/` images and GIF), or `all`. |
+| `tools/web_assets.py` | Makes the website and README copies: `images` (screenshots, OG image), `video` (the website's full tour: the gold promo, poster, captions), `uses` (short use-case videos, posters, captions), `readme` (`docs/media/` images and GIF), or `all`. |
 | `out/` | The videos and captions. `out/store/` and `out/web/` are render intermediates (git-ignored) that `web_assets.py` and the copy step put into `website/` and `assets/play-store-listing/`. |
 | `video/shots/tablet-*.png`, `video/shots/tablet7-*.png` | Tablet screenshots used by the 10-inch and 7-inch store stills: 2560×1600 on the Pixel Tablet emulator, and 1920×1200 on the same emulator set to a 7-inch size (`adb shell wm size 1920x1200` and `wm density 320`; undo with `wm size reset` and `wm density reset`). |
 | `video/shots/settings.png`, `tablet-settings.png`, `tablet7-settings.png` | Settings with the info buttons (0.11.0): phone at the top of the screen, tablets scrolled so every option shows. Airplane mode on (it hides Android's satellite icon), status bar demo mode. |
@@ -38,12 +38,12 @@ Source and build scripts for the demo video, website images and Play Store graph
 ## Outputs
 
 - `out/offlinemate-demo-1080x1920.mp4`: vertical, for Reels, Shorts and Stories.
-- `out/offlinemate-demo-1920x1080.mp4`: 16:9, for YouTube and the website.
+- `out/offlinemate-demo-1920x1080.mp4`: 16:9, for YouTube. Since 0.15.0 the website's full tour is the 30-second gold promo instead (`out/promo/offlinemate-promo-1920x1080.mp4`, poster from the frame at 8 s, captions from `out/promo/offlinemate-promo.en.srt`); `web_assets.py video` copies it to `website/media/offlinemate-demo.*`, keeping those file names.
 - `out/offlinemate-demo-1080x1080.mp4`: square, for LinkedIn.
 - `out/offlinemate-demo.en.srt`: captions, for all three.
 - `../assets/play-store-listing/`: Play Store graphics (copied from `out/store/`; see its README).
 - `../website/media/`, `../website/screenshots/*.webp` (phone and `tablet-*`), `../website/og-image.jpg`: the website copies.
-- `../website/media/uses/`: the seven use-case clips on the website's Videos section (720×720 H.264, posters from `out/usecases/thumbs/`, captions converted from the SRTs). Made by `web_assets.py uses`. Also update their dates and lengths in `website/index.html`.
+- `../website/media/uses/`: the seven gold shorts on the website's Videos page (720×720 H.264 from `out/shorts/`, posters from the frame at 7.5 s, captions converted from the SRTs). Made by `web_assets.py uses`. Also update their dates and lengths in `website/videos.html`.
 - `../docs/media/`: README images. `social-preview.jpg` (1280×640, the `github-social-preview` job in `tools/stills-jobs.json`) is uploaded by hand in GitHub **Settings → General → Social preview**. `web_assets.py readme` makes the rest. `demo.gif` is from the vertical demo video: 5.4–17 s (airplane mode on, then an answer) and 19.3–26.6 s (a photo question), at 480 px (shown at 320), 10 fps. It skips the bright photo picker and fades between the two parts, because brightness changes look more sudden at 10 fps; the old GIF had two flashes. `phones.png` joins `out/web/frame-chat`, `frame-photo-chat` and `frame-tools-chat` at 520 px each; `tablet.png` is `frame-tablet-photo-chat` at 1400 px; `foldable.png` joins `frame-fold-open-photo` and `frame-fold-cover-photo`. They're larger than they're shown, so they stay sharp. Keep them in full colour: with 256 colours, the message cards and button outlines disappear.
 
 ## Script (48.6 s)
@@ -59,7 +59,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 | 37.2–42.8 | 06 A size for your phone | "Pick the size that fits your phone, and delete models you don't need." | Sizes in Settings, then Light's model list with Delete |
 | 42.8–48.6 | End card | "OfflineMate. Private A.I. that works offline. By Rhyme Solutions." | offlinemate.com, "Get it on Google Play", "Waiting times shortened" |
 
-Every claim matches the app: the answers, reminder and note were all made with airplane mode on. Recorded on the final 0.14.0 release build (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B). **On-time reminders** was on; when it's off, the reply also says Android may show the reminder late. The model list needs LFM 2.5 VL 450M downloaded but not in use. Clear the emulator's notifications first, and make sure the photo picker shows only test photos. Afterwards, delete the test reminders (force-stop the app, then remove its `expo.modules.notifications.SharedPreferencesNotificationsStore.xml` **only if it has nothing but your test reminders**) and restore the settings. **No flashes:** Android's quick settings panel and photo picker flash white while they open or close, so `build-screen.sh` cuts those moments and fades between the screens instead. The end card also stays just under fully opaque: otherwise Chrome saves those frames as RGB instead of RGBA, and ffmpeg outputs one black frame when the format changes. The old 35-second video had that blink and two flashes. Run `tools/check_flashes.py` on every finished video, and watch it too. Replaces the 35-second video, which is still on YouTube (https://youtu.be/_3OGRtLmc1U).
+Every claim matches the app: the answers, reminder and note were all made with airplane mode on. Recorded on the final 0.15.0 release build (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B, 2026-12-05). **On-time reminders** was on; when it's off, the reply also says Android may show the reminder late. The model list needs LFM 2.5 VL 450M downloaded but not in use. Clear the emulator's notifications first, and make sure the photo picker shows only test photos. Afterwards, delete the test reminders (force-stop the app, then remove its `expo.modules.notifications.SharedPreferencesNotificationsStore.xml` **only if it has nothing but your test reminders**) and restore the settings. **No flashes:** Android's quick settings panel and photo picker flash white while they open or close, so `build-screen.sh` cuts those moments and fades between the screens instead. The end card also stays just under fully opaque: otherwise Chrome saves those frames as RGB instead of RGBA, and ffmpeg outputs one black frame when the format changes. The old 35-second video had that blink and two flashes. Run `tools/check_flashes.py` on every finished video, and watch it too. Replaces the 35-second video, which is still on YouTube (https://youtu.be/_3OGRtLmc1U).
 
 ## Rebuild
 
@@ -108,6 +108,21 @@ A fast 30-second promo for the Play listing and YouTube, in the gold, navy and b
 - `tools/promo_audio.py <kokoro-models> <out.wav> <out.srt>` makes the soundtrack (generated in code, no samples) and the captions. The voice is Kokoro `af_bella` at about normal speed (faster lines were hard to follow), cached in `video/vo-promo/`. Its scene times must match `SCENES`.
 - `tools/render-promo.mjs - <format> raw/promo/video-<format>.mp4 30` renders one format (paths are relative to `marketing/`). Then mux with `-af "loudnorm=I=-14:TP=-1:LRA=9" -c:v copy -c:a aac -b:a 256k -shortest -movflags +faststart` and run `tools/check_flashes.py`. Keep the phone in frame through every cut: an all-gold frame between two dark screens counts as a flash.
 
+## Gold shorts (0.15.0)
+
+The website's seven short videos, in the promo's gold style: a hook (a question and an icon), three scenes on the beat (128 bpm, drop at 2.5 s) and the end card, 14–15 s. Each uses one real recording from `raw/uc/` (see Use-case videos below for recording), made seekable as `raw/short/<id>-cfr.mp4` (`ffmpeg -i raw/uc/<id>.mp4 -vf fps=30,format=yuv420p -c:v libx264 -crf 14 -g 1`).
+
+| Output (`out/shorts/`) | For |
+| --- | --- |
+| `offlinemate-<id>-short-1080x1920.mp4` | Reels, Shorts, Stories |
+| `offlinemate-<id>-short-1080x1080.mp4` | LinkedIn, Instagram feed, the website (`web_assets.py uses`) |
+| `offlinemate-<id>-short.en.srt` | Captions (the voice lines) |
+
+- `video/shorts/<id>.json` holds the hook, each scene's words and cut points (`[clip, from, length]`, seconds in the `-cfr` file; add `"low"` to show the bottom of the screen while typing), the end card and the voice lines (`"b7"` means just after beat 7).
+- `video/short.html?s=<id>&f=<vertical|square|landscape>` is the template, made from `video/promo.html`. The hook icons are in `ICONS`.
+- `tools/short-build.sh <id>` makes the soundtrack (`promo_audio.py --spec`: the promo's sounds without its break, plus a double beep for the alarm), renders vertical and square (`render-promo.mjs short:<id>`) and muxes them. Then run `check_flashes.py`.
+- Pick cut points from frames, not just the `.events` file. The Clock app scrolls for about 0.9 s after it opens, and going back from it shows a white frame.
+
 ## Use-case videos
 
 Short videos that each show one real request from start to finish: the prompt typed on the phone, the real reply, and the result (the alarm in the Clock app, the note in the Notes tab). They're for Instagram Reels, YouTube (Shorts and the main channel) and LinkedIn. Big captions repeat the prompt and the reply word for word, because the phone screen is too small to read on a phone feed.
@@ -150,6 +165,8 @@ cd tools && node stills.mjs uc-thumbs.json
 - `tools/uc_photo_timeline.py` writes `video/usecases/photo-short.json`. Then run `uc_screen.py`, `uc_audio.py mix`, `render-uc.mjs` and the ffmpeg mux as in `uc-build.sh`.
 
 Math scenes (a homework equation, a bill split) were tried and dropped: the 1.6B model got the arithmetic wrong.
+
+**Re-recorded on 2026-12-05 (final 0.15.0 build):** all eight clips, the demo scenes and the compilation, with the emulator in America/Los_Angeles time (restart the app after changing the time zone) and Wi-Fi and data off except for weather. Every tool request waited 20 s for the planner on the emulator; the wait is cut. 0.15.0 shows Send only after typing, so `uc-record.sh` types a letter to find it. The website now uses the gold shorts made from these recordings.
 
 **Re-recorded on 2026-12-01 (final 0.14.0 build):** all seven website clips (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B), because the alarm reply now names the day ("Alarm set for tomorrow at 6:30 AM."). The end card says "Waiting times shortened". After midnight, the app refuses "6:30 tomorrow", because the Clock app would ring that same morning. Set the emulator to a time zone where it's afternoon, then change it back. Check every raw recording for black frames: one alarm take had 268. The cause isn't known. It didn't happen in three test recordings or the next take, and that take was used. The compilation, reels, "What is RAG?" short and Photo Short weren't remade.
 

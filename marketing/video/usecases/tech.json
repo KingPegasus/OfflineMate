@@ -1,7 +1,7 @@
 {
   "id": "tech",
   "style": "calm",
-  "duration": 17.59,
+  "duration": 19.54,
   "screen": "raw/uc/tech-screen.mp4",
   "screenStart": 0,
   "phone": {
@@ -16,46 +16,52 @@
       "hook": "What is <em>RAG?</em>",
       "promptAt": 2.9,
       "prompt": "What is RAG in AI? Explain simply.",
-      "cps": 20.2,
-      "answerAt": 7.62,
-      "answer": "RAG (Retrieval-Augmented Generation) in AI is a technique that improves large language models (LLMs)…",
+      "cps": 21.7,
+      "answerAt": 9.24,
+      "answer": "RAG stands for Retrieval-Augmented Generation. It is a technique in AI that combines the strengths of two methods…",
       "after": {
         "head": "Written <em>on the phone</em>",
-        "sub": "Gemma 4 E2B, running offline at real speed.",
-        "at": 12.59
+        "sub": "LFM 2.5 VL 1.6B, running offline at real speed.",
+        "at": 14.54
       },
       "t": [
         0.0,
-        14.19
+        16.14
       ]
     }
   ],
-  "end": 14.19,
+  "end": 16.14,
   "vo": [
     {
       "at": 0.25,
       "text": "Curious about A.I.? Ask anything."
     },
     {
-      "at": 7.87,
+      "at": 9.49,
       "text": "The answer is written by a model running on your phone. No cloud."
     },
     {
-      "at": 14.64,
+      "at": 16.59,
       "text": "Get OfflineMate free on Google Play."
     }
   ],
+  "endNote": "Waiting times shortened",
   "clips": [
     {
       "src": "raw/uc/tech.mp4",
-      "from": 2.81,
-      "to": 6.43,
+      "from": 2.77,
+      "to": 6.31,
       "hold": 2.4
     },
     {
       "src": "raw/uc/tech.mp4",
-      "from": 6.43,
-      "to": 14.6
+      "from": 6.41,
+      "to": 8.11
+    },
+    {
+      "src": "raw/uc/tech.mp4",
+      "from": 9.4,
+      "to": 17.9
     }
   ],
   "music": {
