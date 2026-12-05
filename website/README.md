@@ -7,7 +7,7 @@ Minimal **HTML/CSS** site for [offlinemate.com](https://offlinemate.com). Deploy
 1. Push the repo to GitHub (if not already).
 2. **Settings → Pages**
    - **Build and deployment → Source:** GitHub Actions (not “Deploy from a branch”).
-3. Run the workflow: push a change under `website/` or use **Actions → Deploy site to Pages → Run workflow**.
+3. Run the workflow: merge a change under `website/` (or to the site's build scripts) into `main`, or use **Actions → Deploy site to Pages → Run workflow**. A merge deploys only after the CI workflow passes on `main`. If Pages answers "Deployment failed, try again later", the workflow tries once more after a minute. Don't use **Re-run** on a failed deploy: it fails with "Multiple artifacts named github-pages". Use **Run workflow** instead.
 4. **Settings → Pages → Custom domain:** `offlinemate.com`  
    - Enforce HTTPS after DNS validates (checkbox on the same page).
 

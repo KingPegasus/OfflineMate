@@ -1,17 +1,13 @@
 # Deploy static site: minify HTML/CSS then upload to GitHub Pages (custom domain: website/CNAME).
+# Runs only after CI passes on main, and only when the site or its build changed. Run it by hand to deploy anyway.
 
 name: Deploy site to Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths:
-      - "website/**"
-      - "scripts/minify-website.mjs"
-      - "scripts/website-includes.mjs"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -24,13 +20,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    # A push to main that passed CI (not a pull request run), or a run by hand.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      site: ${{ steps.diff.outputs.site }}
+      sha: ${{ steps.diff.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - id: diff
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "site=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Squash merges put each pull request in one commit, so compare it with its parent.
+          changed=$(git diff --name-only "$sha^" "$sha")
+          echo "$changed"
+          if echo "$changed" | grep -qE '^(website/|scripts/minify-website\.mjs|scripts/website-includes\.mjs|package\.json|package-lock\.json|\.github/workflows/deploy-pages\.yml)'; then
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "site=false" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.retry.outputs.page_url || steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.changes.outputs.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
@@ -43,5 +73,14 @@ jobs:
           path: website-dist
           # v4+ omit dotfiles by default; keep .nojekyll.
           include-hidden-files: true
+      # Pages sometimes answers "Deployment failed, try again later" for a site that deploys fine a minute later
+      # (2026-12-05, twice). Try once more in the same run: re-running a failed run instead fails with
+      # "Multiple artifacts named github-pages".
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
