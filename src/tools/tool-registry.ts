@@ -93,12 +93,20 @@ export interface PlannerStepLike {
   dependsOn?: string[];
 }
 
+/** The tools Chat can use now: web search only while it's turned on. */
+function availableTools(): Tool[] {
+  const webSearchEnabled = useSettingsStore.getState().webSearchEnabled;
+  return webSearchEnabled ? TOOL_REGISTRY : TOOL_REGISTRY.filter((t) => t.name !== "search.web");
+}
+
+/** Every available tool whose keywords or phrasings appear in the message. */
+export function matchingTools(input: string): Tool[] {
+  return availableTools().filter((tool) => scoreToolMatch(input, tool) > 0);
+}
+
 /** Ranked selection: highest-scoring tool wins. Deterministic for ambiguous prompts. */
 export function selectToolFromInput(input: string): Tool | undefined {
-  const webSearchEnabled = useSettingsStore.getState().webSearchEnabled;
-  const tools = webSearchEnabled
-    ? TOOL_REGISTRY
-    : TOOL_REGISTRY.filter((t) => t.name !== "search.web");
+  const tools = availableTools();
   let best: Tool | undefined;
   let bestScore = 0;
   for (const tool of tools) {
@@ -179,11 +187,7 @@ export function getToolByName(name: string) {
 }
 
 export function listToolDescriptors() {
-  const webSearchEnabled = useSettingsStore.getState().webSearchEnabled;
-  const tools = webSearchEnabled
-    ? TOOL_REGISTRY
-    : TOOL_REGISTRY.filter((t) => t.name !== "search.web");
-  return tools.map((tool) => ({
+  return availableTools().map((tool) => ({
     name: tool.name,
     description: tool.description,
     params: tool.params ?? {},

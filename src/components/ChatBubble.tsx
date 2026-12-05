@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { MarkdownText } from "@/components/MarkdownText";
 import { meetingServiceFor } from "@/tools/meeting-link";
+import { openCalendarApp } from "@/native/calendar-app";
+import { isCalendarAppUrl } from "@/tools/event-delete";
 import { isSafeWebUrl } from "@/tools/web-results";
 import type { IncompleteReason, MessageLink } from "@/types/assistant";
 import { formatTokPerSec, hasMeasuredTokPerSec } from "@/utils/tok-per-sec";
@@ -29,14 +31,26 @@ const INCOMPLETE_NOTES: Record<IncompleteReason, string> = {
   "cut-off": "The assistant stopped before finishing, so this reply isn't complete. Ask again to get a full answer.",
 };
 
-/** Meetings on known services, and secure pages from a web search. */
+/** Meetings on known services, secure pages from a web search, and the phone's Calendar app. */
 function canOpen(link: MessageLink): boolean {
+  if (link.kind === "calendar") return isCalendarAppUrl(link.url);
   return link.kind === "web" ? isSafeWebUrl(link.url) : meetingServiceFor(link.url) !== null;
 }
+
+const LINK_ICON = { web: "open-outline", calendar: "calendar-outline", meeting: "videocam-outline" } as const;
+const LINK_HINT = {
+  web: "Opens the page in your browser. Long-press to copy the link.",
+  calendar: "Opens your Calendar app.",
+  meeting: "Opens the meeting. Long-press to copy the link.",
+} as const;
 
 /** Opens a meeting in its app (Zoom, Teams, Meet) or the browser, or a web page. Checked again here: messages are stored. */
 async function openLink(link: MessageLink) {
   if (!canOpen(link)) return;
+  if (link.kind === "calendar") {
+    if (!(await openCalendarApp())) Alert.alert("Couldn't open Calendar", "Open your Calendar app from the home screen.");
+    return;
+  }
   try {
     await Linking.openURL(link.url);
   } catch {
@@ -124,15 +138,19 @@ export const ChatBubble = memo(function ChatBubble({
                   key={l.url}
                   style={styles.linkBtn}
                   onPress={() => void openLink(l)}
-                  onLongPress={() => {
-                    void Clipboard.setStringAsync(l.url);
-                    Alert.alert("Link copied", l.url);
-                  }}
-                  accessibilityRole="link"
+                  onLongPress={
+                    l.kind === "calendar"
+                      ? undefined
+                      : () => {
+                          void Clipboard.setStringAsync(l.url);
+                          Alert.alert("Link copied", l.url);
+                        }
+                  }
+                  accessibilityRole={l.kind === "calendar" ? "button" : "link"}
                   accessibilityLabel={l.label}
-                  accessibilityHint={`Opens the ${l.kind === "web" ? "page in your browser" : "meeting"}. Long-press to copy the link.`}
+                  accessibilityHint={LINK_HINT[l.kind ?? "meeting"]}
                 >
-                  <Ionicons name={l.kind === "web" ? "open-outline" : "videocam-outline"} size={18} color="#f9fafb" />
+                  <Ionicons name={LINK_ICON[l.kind ?? "meeting"]} size={18} color="#f9fafb" />
                   <Text style={styles.linkText} numberOfLines={1}>
                     {l.label}
                   </Text>

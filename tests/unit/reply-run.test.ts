@@ -210,7 +210,7 @@ describe("Chat", () => {
   it("cancels planning and search steps that time out, so they can't start later", () => {
     expect(hook).toContain("generateWithMaxTokens(m, 150, undefined, searchAbort.signal)");
     expect(hook).toMatch(/searchAbort\.abort\(\);\s*llmEngine\.interrupt\(\);/);
-    expect(hook).toContain("llmEngine.generate(plannerMessages, undefined, planAbort.signal)");
+    expect(hook).toMatch(/llmEngine\.generate\(\s*plannerMessages,[\s\S]{0,200}?planAbort\.signal,?\s*\)/);
     expect(hook).toMatch(/planAbort\.abort\(\);\s*llmEngine\.interrupt\(\);/);
   });
 });

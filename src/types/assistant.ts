@@ -31,7 +31,8 @@ export type IncompleteReason = "stopped" | "repeating" | "cut-off";
 export interface MessageLink {
   label: string;
   url: string;
-  kind?: "web";
+  /** web: a secure page from a web search. calendar: the phone's Calendar app. Neither: a meeting link. */
+  kind?: "web" | "calendar";
 }
 
 export interface ChatConversation {

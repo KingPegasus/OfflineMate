@@ -51,7 +51,7 @@ import { speak } from "@/voice/tts-engine";
 import { pickDownloadedTier } from "@/utils/tier-recommendation";
 import { withForegroundTimeout } from "@/utils/foreground-timeout";
 import { getImportantMemories, saveImportantMemory } from "@/context/long-term-memory";
-import { executePlanSteps, planStepsFromPrompt } from "@/ai/agent-planner";
+import { executePlanSteps, planStepsFromPrompt, planWithoutModel } from "@/ai/agent-planner";
 import {
   claimsReminderChange,
   claimsReminderDelete,
@@ -71,6 +71,7 @@ import {
 } from "@/tools/reminders-tool";
 import { buildDeterministicToolReply, usesDeterministicToolReplies } from "@/ai/tool-reply";
 import { EVENT_REPLY, moveLastEvent } from "@/tools/calendar-tool";
+import { asksToDeleteEvent, CALENDAR_BUTTON, eventDeleteReply } from "@/tools/event-delete";
 import { setToolConversation } from "@/tools/tool-context";
 import { ragAnswerOrFallback } from "@/ai/rag-grounding";
 import { parseThinkTaggedContent, toThinkingLines } from "@/ai/think-parser";
@@ -595,6 +596,22 @@ export function useLLMChat() {
           if (voiceEnabled) await speak(reply);
           return;
         }
+        // "Remove appointment", "cancel my meeting with Ali": the app can't delete events, so it says where to.
+        if (!imageUri) {
+          const before = useChatStore
+            .getState()
+            .messages.filter((m) => m.conversationId === requestConversationId && m.id !== userMessage.id)
+            .at(-1);
+          const afterEvent = before?.role === "assistant" && EVENT_REPLY.test(before.content);
+          if (asksToDeleteEvent(cleaned, afterEvent)) {
+            const reply = eventDeleteReply(afterEvent ? before?.content.match(/"([^"\n]+)"/)?.[1] : null);
+            setStreamingResponse(reply);
+            pushMessage(createAssistantMessage(reply, null, [CALENDAR_BUTTON]), requestConversationId);
+            console.log(`[OfflineMate] Event delete: ${JSON.stringify(reply)}`);
+            if (voiceEnabled) await speak(reply);
+            return;
+          }
+        }
         // "What reminders do I have?": read from the phone. Otherwise the word "reminder" sends it to the set-a-reminder
         // tool, and the model can't know what's set.
         if (!imageUri && asksForReminderList(cleaned)) {
@@ -989,18 +1006,41 @@ export function useLLMChat() {
 
           if (!handledByAgenticSearch && !agenticDirectAnswer) {
             const planAbort = new AbortController();
-            const plannedSteps = await withTimeout(
+            // How long the planner took to start writing and to finish, and what it wrote, so a slow plan
+            // can be told apart from a long one.
+            const planStartedAt = Date.now();
+            let planFirstTokenAt = 0;
+            let planText = "";
+            const logPlan = (outcome: string) =>
+              console.log(
+                `[OfflineMate] Planner ${outcome}: ms=${Date.now() - planStartedAt} firstTokenMs=${planFirstTokenAt ? planFirstTokenAt - planStartedAt : "none"} chars=${planText.length} text=${JSON.stringify(planText.slice(0, 600))}`,
+              );
+            const plainSteps = planWithoutModel(cleaned);
+            if (plainSteps) console.log(`[OfflineMate] Planner skipped: one tool (${plainSteps[0].toolName})`);
+            const plannedSteps = plainSteps ?? await withTimeout(
               planStepsFromPrompt(
                 { prompt: cleaned, maxSteps: activeTier === "full" ? 4 : 2 },
-                (plannerMessages) => llmEngine.generate(plannerMessages, undefined, planAbort.signal),
+                (plannerMessages) =>
+                  llmEngine.generate(
+                    plannerMessages,
+                    (token) => {
+                      planFirstTokenAt ||= Date.now();
+                      planText += token;
+                    },
+                    planAbort.signal,
+                  ),
               ),
               20000,
               "Planning timed out. Falling back to direct tool execution.",
               () => {
+                logPlan("timed out");
                 planAbort.abort();
                 llmEngine.interrupt();
               },
-            ).catch(async () => {
+            ).then((steps) => {
+              logPlan("done");
+              return steps;
+            }).catch(async () => {
               replyWasClean = false;
               const fallbackTool = selectToolFromInput(cleaned);
               if (!fallbackTool) return [];

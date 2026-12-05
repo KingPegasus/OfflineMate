@@ -5,7 +5,9 @@ import {
   filterArgsForTool,
   getToolByName,
   listToolDescriptors,
+  matchingTools,
   reconcilePlannerStepsWithKeywordMatch,
+  scoreToolMatch,
   selectToolFromInput,
 } from "@/tools/tool-registry";
 
@@ -100,8 +102,38 @@ function fallbackPlanFromPrompt(prompt: string): PlannedStep[] {
   ];
 }
 
+/**
+ * Words that may join two requests ("set an alarm for 7 and add a note…"). Only the planner can split those.
+ */
+const MAY_BE_SEVERAL_REQUESTS = /\b(and|then|after|also|plus|before|while)\b|[;&+]|[.?!]\s+\S/i;
+
+/**
+ * The plan for a message that clearly asks for one tool, made without the model: one tool's keywords score
+ * higher than every other tool's, and nothing suggests a second request. The tool reads the whole message, as
+ * it does when planning times out. Planning couldn't change the tool here anyway: when the keyword match
+ * scores higher, `reconcilePlannerStepsWithKeywordMatch` puts it in the first step. It took more than 20
+ * seconds on the emulator (about 80 characters of prompt a second), so every tool request waited 20 seconds.
+ * Ties, no match and possible second requests still go to the planner (null).
+ */
+export function planWithoutModel(prompt: string): PlannedStep[] | null {
+  if (MAY_BE_SEVERAL_REQUESTS.test(prompt.trim())) return null;
+  const ranked = matchingTools(prompt)
+    .map((tool) => ({ tool, score: scoreToolMatch(prompt, tool) }))
+    .sort((a, b) => b.score - a.score);
+  if (ranked.length === 0 || (ranked.length > 1 && ranked[1].score >= ranked[0].score)) return null;
+  const { tool } = ranked[0];
+  return [{ id: "1", description: `Execute ${tool.name}`, toolName: tool.name, args: { query: prompt, text: prompt } }];
+}
+
+/** The tools for the planner prompt, as compact JSON: indenting it made the prompt about 40% longer. */
+export function plannerToolInfo(): string {
+  return JSON.stringify(
+    listToolDescriptors().map(({ params, ...rest }) => (Object.keys(params).length > 0 ? { ...rest, params } : rest)),
+  );
+}
+
 function buildPlannerMessages(prompt: string): ChatMessage[] {
-  const toolInfo = JSON.stringify(listToolDescriptors(), null, 2);
+  const toolInfo = plannerToolInfo();
   return [
     {
       id: "planner-system",

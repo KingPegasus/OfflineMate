@@ -51,7 +51,7 @@ function firstLineOrTruncate(text: string, max: number): string {
 
 export const createNoteTool: Tool = {
   name: "notes.create",
-  description: "Create a note in local SQLite",
+  description: "Create a note",
   // Longer phrases outscore other tools' words in the same sentence ("save a note called …").
   keywords: [
     "add a note",

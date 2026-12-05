@@ -41,7 +41,7 @@ function alarmLabelSuffix(message: string): string {
 
 export const setAlarmTool: Tool = {
   name: "alarms.set",
-  description: "Set a native alarm. Android: system AlarmClock. iOS 26+: AlarmKit.",
+  description: "Set an alarm",
   keywords: ["alarm", "set alarm", "set an alarm", "wake me"],
   params: { optional: ["title", "hour", "minutes", "message"] },
   execute: async (params) => {
