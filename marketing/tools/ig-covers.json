@@ -1,0 +1,109 @@
+[
+  {
+    "out": "../out/instagram/01-promo-cover-1080x1920.png",
+    "w": 1080,
+    "h": 1920,
+    "page": "thumb.html",
+    "params": {
+      "layout": "reel",
+      "head": "No signal?<br><em>Still got answers.</em>",
+      "bubble": "How much is a latte?",
+      "badge": "Works in airplane mode",
+      "shot": "shots/promo-menu.png",
+      "phoneTop": "1035"
+    }
+  },
+  {
+    "out": "../out/instagram/02-photo-cover-1080x1920.png",
+    "w": 1080,
+    "h": 1920,
+    "page": "thumb.html",
+    "params": {
+      "layout": "reel",
+      "head": "What's on the <em>menu?</em>",
+      "bubble": "Which drink is cheapest?",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/photo.png"
+    }
+  },
+  {
+    "out": "../out/instagram/03-alarm-cover-1080x1920.png",
+    "w": 1080,
+    "h": 1920,
+    "page": "thumb.html",
+    "params": {
+      "layout": "reel",
+      "head": "Up early <em>tomorrow?</em>",
+      "bubble": "Wake me up at 6:30 tomorrow",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/alarm.png"
+    }
+  },
+  {
+    "out": "../out/instagram/04-note-recall-cover-1080x1920.png",
+    "w": 1080,
+    "h": 1920,
+    "page": "thumb.html",
+    "params": {
+      "layout": "reel",
+      "head": "What did I <em>save?</em>",
+      "bubble": "What did I save about the dentist?",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/note-recall.png"
+    }
+  },
+  {
+    "out": "../out/instagram/05-calendar-cover-1080x1920.png",
+    "w": 1080,
+    "h": 1920,
+    "page": "thumb.html",
+    "params": {
+      "layout": "reel",
+      "head": "What's on <em>tomorrow?</em>",
+      "bubble": "What's on my calendar tomorrow?",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/calendar.png"
+    }
+  },
+  {
+    "out": "../out/instagram/06-note-add-cover-1080x1920.png",
+    "w": 1080,
+    "h": 1920,
+    "page": "thumb.html",
+    "params": {
+      "layout": "reel",
+      "head": "Don't let it <em>slip.</em>",
+      "bubble": "Save a note: book the car service for Saturday",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/note-add.png",
+      "phoneTop": "780"
+    }
+  },
+  {
+    "out": "../out/instagram/07-contact-cover-1080x1920.png",
+    "w": 1080,
+    "h": 1920,
+    "page": "thumb.html",
+    "params": {
+      "layout": "reel",
+      "head": "Need a number <em>fast?</em>",
+      "bubble": "What's Ali's number?",
+      "badge": "Works in airplane mode",
+      "shot": "usecases/shots/contact.png"
+    }
+  },
+  {
+    "out": "../out/instagram/08-weather-cover-1080x1920.png",
+    "w": 1080,
+    "h": 1920,
+    "page": "thumb.html",
+    "params": {
+      "layout": "reel",
+      "head": "Heading <em>out?</em>",
+      "bubble": "What's the current weather in London?",
+      "badge": "Live weather, one switch to turn off",
+      "shot": "usecases/shots/weather.png",
+      "phoneTop": "780"
+    }
+  }
+]
