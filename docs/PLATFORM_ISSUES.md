@@ -31,7 +31,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 
 ## Keyboard and Chat replies
 
-**Status:** fixed after version code 19, which has both bugs. **Don't release version code 19.** **Checked:** 2026-11-30. The maintainer reported on 2026-12-01 that version code 20, which has both fixes, is on Google Play. No results are recorded for the real-phone checks below on that exact build.
+**Status:** fixed after version code 19, which has both bugs. **Don't release version code 19.** **Checked:** 2026-11-30. The maintainer reported on 2026-12-01 that version code 20, which has both fixes, is on Google Play. No results are recorded for the real-phone checks below on that exact build. The final 0.15.0 build passed all six on a Galaxy S23 Ultra on 2026-12-05 ([RELEASE_TESTS.md](./RELEASE_TESTS.md)).
 
 **Real-phone check of the 0.15.0 release build (2026-12-04, Galaxy S23 Ultra, Android 17, Samsung Keyboard, 3-button navigation):** the installed APK was the same file as the build. In a new chat the keyboard opened and Chat's header stayed at the top. The message box's text field ended 70 px above the keyboard (the message bar's own padding; the bug left 686–698 px). Back, reopening straight away and tapping the message box: 10 of 10 the same. In a new long chat, 10 of 10 newest replies ended above the message box with the keyboard open, and the last one also with it closed.
 

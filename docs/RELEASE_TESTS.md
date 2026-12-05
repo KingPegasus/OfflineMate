@@ -226,4 +226,18 @@ A quick pass to catch anything broken elsewhere.
     - Smartest took up to about 3 minutes for a web search under load.
   - An arm64 APK built earlier the same day (the later changes are JavaScript only) has only arm64-v8a, and `Module::~Module` has no LSE atomics. The manifest has the same permissions as 0.14.0, without `USE_EXACT_ALARM`, and targetSdk 36.
   - **Older (ARMv8.0) processor, crash 1:** on an emulated Cortex-A53 (QEMU, Android 9's arm64 runtime), loading and freeing a model with the 0.14.0 `libexecutorch.so` stopped with `SIGILL` at `~Module+612`, as on the users' phones. With the 0.15.0 library, MiniLM and Light were freed twice without a crash (Cortex-A53 and A57). Only ExecuTorch ran there, not the app (`scripts/armv8-free-test`, `docs/CRASHES.md`).
-  - **Not run:** this build on a real phone, which `AGENTS.md` requires before a production build; the tablet emulator; the whole app on an ARMv8.0 phone.
+  - **Not run:** the whole app on an ARMv8.0 phone.
+- **Real phone: Galaxy S23 Ultra, final 0.15.0 arm64 release build (2026-12-05):** the installed APK's sha256 was `c6da44eb…`, the same file as the build. Samsung Keyboard, the keyboard really shown each time (`mInputShown=true`). The keyboard and reply checks in [Keyboard and Chat replies](./PLATFORM_ISSUES.md#keyboard-and-chat-replies):
+  1. New chat, tap the message box: header in place (y 124), message box 52 px above the keyboard, the same as after the 0.14.0 fix.
+  2. Back, reopen straight away and tap the message box: 10 of 10 the same as check 1.
+  3. 22 questions with the keyboard open (11 model replies, 11 sums), well past a full screen: the end of every new reply, Copy button included, was above the message box, 22 of 22 (about 140 px clear).
+  4. Closing and opening the keyboard 4 times kept the newest reply visible. Scrolled up, opening and closing it 3 times moved the chat 0 px.
+  5. Sending while scrolled up went to the new reply. Scrolled up while a 150-word story was written, Chat stayed where it was until the reply ended.
+  6. Both Notes boxes (647 and 400 px above the keyboard) and renaming the first and lowest chats on screen: the lowest, mostly hidden row scrolled to 65 px above the keyboard. No chat was renamed.
+  - No crash log lines. No screenshots were taken on this phone.
+- **Light on 3 GB and 2 GB RAM, final x86_64 build `c11ee01e` (2026-12-05/06):** `ops_small` (Android 16) with `hw.ramSize=3072` (2.9 GB reported), then 2 GB. This image won't start with less than 2560 MB, so 580 MB was locked in a `ramfs` inside the emulator, leaving about what a 2 GB phone has (1.9 GB). Light's files were copied from `ops_a7_x64`, and setup showed "Downloaded and ready to use".
+  - Both: every reply arrived (14–29 s), OfflineMate used about 1.15–1.18 GB and was never closed by Android, including after Settings and Chrome were opened on top. No crash. Free memory was 640–960 MB at 3 GB and 300–400 MB at 2 GB.
+  - At 2 GB, "Explain what a rainbow is in two sentences", asked right after the locker-code recall, got "You asked me to remember that a rainbow is 4471." Light copied the previous reply. At 3 GB the same order of questions got a correct answer.
+  - Once, after the script's wait had timed out, the screen showed "Reminder set for today at 6:07 PM: call Mom" for "Remind me at 6 pm…". Asking again said it was already set for 6:00 PM, the reminder list showed 6:00 PM, and Android's alarm list had 18:00, not 6:07. Not reproduced.
+  - Not tested: speed on real low-end chips. The emulator runs on a desktop CPU, so phones like the Spreadtrum SC9863A will be several times slower. Phones under about 1.5 GB can't fit Light (it uses about 1.15 GB by itself).
+- **Tablet emulator, final x86_64 build `c11ee01e` (2026-12-05):** landscape, Gboard shown: message box 37 px above the keyboard with the header in place, first open and 5 quick reopens, 6 of 6.
