@@ -56,7 +56,13 @@ export function nextAlarmDate(
 /** Parse "7am", "7:30", "tomorrow at 8", "every weekday at 9" into AlarmTime. */
 export function parseAlarmTime(text: string): AlarmTime | null {
   const ref = new Date();
-  const parsed = chrono.parseDate(text, ref, { forwardDate: true });
+  // chrono reads "at 7" but not "for 7": "Set an alarm for 7" couldn't be parsed, and "alarm for 7 tomorrow" was
+  // tomorrow at the current time (0.15.0 testing). Not durations ("for 10 minutes").
+  const forChrono = text.replace(
+    /\bfor\s+(\d{1,2}(?::\d{2})?)(?!\s*(?::|\d|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|months?|years?|people|percent)\b)/gi,
+    "at $1",
+  );
+  const parsed = chrono.parseDate(forChrono, ref, { forwardDate: true });
   if (!parsed) return null;
   const d = new Date(parsed);
   // "in 2 minutes" sent at 00:12:51 is 00:14:51. Dropping the seconds (00:14) rang about a minute

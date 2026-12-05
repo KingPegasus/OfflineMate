@@ -63,12 +63,14 @@ describe("settings store", () => {
   });
 
   it("updates model id per tier", () => {
-    useSettingsStore.getState().setTierModelId("standard", "gemma4-e2b");
-    expect(useSettingsStore.getState().tierModelIds.standard).toBe("gemma4-e2b");
+    useSettingsStore.getState().setTierModelId("standard", "minicpm5-2b");
+    expect(useSettingsStore.getState().tierModelIds.standard).toBe("minicpm5-2b");
     useSettingsStore.getState().setTierModelId("standard", "invalid");
     expect(useSettingsStore.getState().tierModelIds.standard).toBe(null);
+    useSettingsStore.getState().setTierModelId("full", "lfm2.5-2.6b");
+    expect(useSettingsStore.getState().tierModelIds.full).toBe("lfm2.5-2.6b");
     useSettingsStore.getState().setTierModelId("full", "llama3.2-3b");
-    expect(useSettingsStore.getState().tierModelIds.full).toBe("llama3.2-3b");
+    expect(useSettingsStore.getState().tierModelIds.full).toBe(null);
   });
 
   it("completes onboarding", () => {
@@ -132,7 +134,7 @@ describe("migrateSettingsState", () => {
     const result = migrateSettingsState(
       {
         selectedTier: "full",
-        tierModelIds: { lite: "smollm2-360m", standard: "qwen3.5-2b", full: "llama3.2-3b" },
+        tierModelIds: { lite: "smollm2-360m", standard: "qwen3.5-2b", full: "lfm2.5-2.6b" },
         voiceEnabled: true,
         webSearchEnabled: false,
         hasCompletedOnboarding: true,
@@ -142,7 +144,7 @@ describe("migrateSettingsState", () => {
     );
     expect(result).toEqual({
       selectedTier: "full",
-      tierModelIds: { lite: "smollm2-360m", standard: "qwen3.5-2b", full: "llama3.2-3b" },
+      tierModelIds: { lite: "smollm2-360m", standard: "qwen3.5-2b", full: "lfm2.5-2.6b" },
       voiceEnabled: true,
       webSearchEnabled: false,
       hasCompletedOnboarding: true,
@@ -170,21 +172,33 @@ describe("migrateSettingsState", () => {
       },
       5
     );
-    expect(result.tierModelIds).toEqual({ lite: "smollm2-135m", standard: "qwen3.5-2b", full: "qwen3-4b" });
+    expect(result.tierModelIds).toEqual({ lite: "smollm2-135m", standard: "qwen3.5-2b", full: null });
     expect(result.selectedTier).toBe("standard");
   });
 
   it("keeps people who finished setup before 0.14.0 on the text-only defaults they downloaded", () => {
     const v7 = {
       selectedTier: "standard",
-      tierModelIds: { lite: null, standard: null, full: "llama3.2-3b" },
+      tierModelIds: { lite: null, standard: null, full: "lfm2.5-2.6b" },
       hasCompletedOnboarding: true,
     };
+    // Balanced's old default, Gemma 4 E2B, was removed in 0.15.0, so those people get Balanced's default.
     expect(migrateSettingsState(v7, 7).tierModelIds).toEqual({
       lite: "smollm2-135m",
-      standard: "gemma4-e2b",
-      full: "llama3.2-3b",
+      standard: null,
+      full: "lfm2.5-2.6b",
     });
+  });
+
+  it("moves anyone using a removed model (Gemma 4 E2B, Llama 3.2) to the size's default", () => {
+    const v8 = {
+      selectedTier: "standard",
+      tierModelIds: { lite: "smollm2-360m", standard: "gemma4-e2b", full: "gemma4-e2b-multimodal" },
+      hasCompletedOnboarding: true,
+    };
+    expect(migrateSettingsState(v8, 8).tierModelIds).toEqual({ lite: "smollm2-360m", standard: null, full: null });
+    const llama = { ...v8, tierModelIds: { lite: null, standard: "llama3.2-1b", full: "llama3.2-3b" } };
+    expect(migrateSettingsState(llama, 8).tierModelIds).toEqual({ lite: null, standard: null, full: null });
   });
 
   it("gives new installs and unfinished setups the photo-model defaults", () => {

@@ -11,6 +11,7 @@ vi.mock("@/tools/tool-registry", () => ({
   dropRepeatedWriteSteps: (steps: unknown[]) => steps,
 }));
 
+vi.mock("@/db/database", () => ({ getDb: () => ({}) }));
 vi.mock("@/context/long-term-memory", () => ({
   getImportantMemories: () => [],
 }));

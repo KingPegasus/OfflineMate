@@ -90,11 +90,29 @@ export function toRuntimeMessages(messages: ChatMessage[], includeImages: boolea
   );
 }
 
-function shouldInterruptForRepetition(text: string): boolean {
+/** Longer than the lines and dots used in normal replies ("-----", "....."). */
+const REPEATED_RUN_CHARS = 120;
+const MAX_REPEATED_UNIT = 8;
+
+/** True when the text ends in one short piece repeated over and over, such as "****…" or "ababab…". */
+function endsInRepeatedRun(text: string): boolean {
+  const tail = text.slice(-REPEATED_RUN_CHARS);
+  if (tail.length < REPEATED_RUN_CHARS) return false;
+  for (let unit = 1; unit <= MAX_REPEATED_UNIT; unit += 1) {
+    if (tail.slice(unit) === tail.slice(0, -unit)) return true;
+  }
+  return false;
+}
+
+export function shouldInterruptForRepetition(text: string): boolean {
   const normalized = text.toLowerCase().replace(/\s+/g, " ").trim();
   if (!normalized || normalized.length < 120) {
     return false;
   }
+
+  // The checks below compare words and sentences, so they miss a loop without spaces. LFM 2.5 350M wrote
+  // only "*" for over 4 minutes (found testing 0.15.0).
+  if (endsInRepeatedRun(normalized)) return true;
 
   // Detect repeated sentence blocks such as "I was trying... I was trying...".
   const sentences = normalized
@@ -147,13 +165,19 @@ export class LLMEngine {
   private initializedModelId: string | null = null;
   /** Text-only models would fail on an image, so images are sent only when the loaded model has vision. */
   private loadedSupportsVision = false;
+  /** See `ModelSpec.startsInThink`. */
+  private loadedStartsInThink = false;
   private llm: LLMModule | null = null;
   private isLoaded = false;
   /** True while `load()` is in progress; native interrupt can cancel in-flight fetch/download before `isLoaded`. */
   private loadInFlight = false;
   /** Bumped on each new load attempt or cancel; stale loads must not configure after await. */
   private loadGeneration = 0;
-  /** Set before generate() to receive tokens as they are produced; cleared in finally. */
+  /**
+   * Receives the running reply's text. Each run sets it just before its native call, once the previous
+   * run has ended, and clears only its own. Set any earlier, the previous run's cleanup cleared it, so
+   * the new reply showed no text as it was written, and the old reply's last text could end up in it.
+   */
   private streamCallback: ((token: string) => void) | null = null;
   /** Timestamp of the last interrupt call; used to avoid immediate post-interrupt re-generate races. */
   private lastInterruptAtMs = 0;
@@ -174,9 +198,21 @@ export class LLMEngine {
    * Samsung Galaxy A50 (Android 11, 0.12.0), from a tap that unloaded the model.
    */
   static readonly DISPOSE_SETTLE_MS = 1500;
+  private runEndedEarly: "stopped" | "repeating" | null = null;
+
+  /**
+   * Why the latest native run was told to end early, or null if it wasn't. The model returns its text
+   * normally either way.
+   * - `stopped`: interrupt() or unload() (Stop, switching models or leaving the app).
+   * - `repeating`: it kept repeating itself. This often ends mid-sentence, so Chat says why.
+   */
+  get lastRunEndedEarly(): "stopped" | "repeating" | null {
+    return this.runEndedEarly;
+  }
 
   /** Runs the native generate and records it, so unload() can wait for it before freeing the model. */
   private runNativeGenerate(llm: LLMModule, mapped: Message[]): Promise<string> {
+    this.runEndedEarly = null;
     const run = llm.generate(mapped);
     this.generationInFlight = run;
     const clear = () => {
@@ -198,8 +234,13 @@ export class LLMEngine {
    * A run whose caller gave up (a planning or search step timed out) keeps going natively, and the
    * next request then failed with "The model is currently generating" (code 104; seen testing 0.14.0
    * on the emulator). Stop it and wait for it to end before starting another.
+   *
+   * Call it as `while (this.generationInFlight && !signal?.aborted) await ...`, with no `await` between that check and the
+   * native call. When several requests are waiting, the first one to start makes the others wait again.
+   * With the check in here, two could pass it and start together. A cancelled request must not call this:
+   * the reply it would stop could be the user's next one.
    */
-  private async waitForPreviousGeneration(): Promise<void> {
+  private async stopPreviousGeneration(): Promise<void> {
     const running = this.generationInFlight;
     if (!running) return;
     this.interrupt();
@@ -338,6 +379,7 @@ export class LLMEngine {
       this.initializedTier = tier;
       this.initializedModelId = spec.id;
       this.loadedSupportsVision = spec.capabilities?.includes("vision") ?? false;
+      this.loadedStartsInThink = spec.startsInThink === true;
       return spec;
     } catch (error) {
       if (myGen === this.loadGeneration && this.llm) {
@@ -360,6 +402,8 @@ export class LLMEngine {
     messages: ChatMessage[],
     maxNewTokens: number,
     onToken?: (token: string) => void,
+    /** See `generate`. */
+    signal?: { readonly aborted: boolean },
   ): Promise<string> {
     if (!this.llm || !this.isLoaded) {
       const lastUser = [...messages].reverse().find((m) => m.role === "user");
@@ -373,7 +417,8 @@ export class LLMEngine {
       const previousBufferLength = buffer.length;
       const charLimit = Math.max(maxNewTokens * 3, 100);
       let interruptedForCap = false;
-      this.streamCallback = (token: string) => {
+      const stream = (piece: string) => {
+        const token = buffer.length === 0 ? `${this.thinkPrefix()}${piece}` : piece;
         buffer += token;
         onToken?.(token);
         if (interruptedForCap) return;
@@ -388,15 +433,17 @@ export class LLMEngine {
           }
         }
       };
-      await this.waitForPreviousGeneration();
+      while (this.generationInFlight && !signal?.aborted) await this.stopPreviousGeneration();
+      if (signal?.aborted) throw new Error("Reply cancelled before it started");
       // unload() may run between retries; never call into a freed model.
       const llm = this.llm;
       if (!llm) throw new Error("Model unloaded");
+      this.streamCallback = stream;
       try {
-        return await this.runNativeGenerate(llm, mapped);
+        return this.withThinkPrefix(await this.runNativeGenerate(llm, mapped));
       } catch (e) {
         if (buffer.length > previousBufferLength) return buffer;
-        if (this.isModelBusyError(e) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
+        if (!signal?.aborted && this.isModelBusyError(e) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
           const delayMs = LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS[retries]!;
           retries += 1;
           console.warn("[OfflineMate] LLM generate busy after interrupt; retrying in", delayMs, "ms");
@@ -406,7 +453,7 @@ export class LLMEngine {
         }
         throw e;
       } finally {
-        this.streamCallback = null;
+        if (this.streamCallback === stream) this.streamCallback = null;
       }
     }
   }
@@ -414,6 +461,8 @@ export class LLMEngine {
   async generate(
     messages: ChatMessage[],
     onToken?: (token: string) => void,
+    /** Aborted when the caller gave up: the reply then doesn't start (one already running needs interrupt()). */
+    signal?: { readonly aborted: boolean },
   ): Promise<string> {
     if (!this.llm || !this.isLoaded) {
       const lastUser = [...messages].reverse().find((m) => m.role === "user");
@@ -426,11 +475,13 @@ export class LLMEngine {
     while (true) {
       let streamText = "";
       let interruptedForLoop = false;
-      this.streamCallback = (token: string) => {
+      const stream = (piece: string) => {
+        const token = streamText.length === 0 ? `${this.thinkPrefix()}${piece}` : piece;
         streamText += token;
         onToken?.(token);
         if (!interruptedForLoop && shouldInterruptForRepetition(streamText)) {
           interruptedForLoop = true;
+          this.runEndedEarly ??= "repeating";
           try {
             this.llm?.interrupt();
           } catch (error) {
@@ -438,14 +489,17 @@ export class LLMEngine {
           }
         }
       };
-      await this.waitForPreviousGeneration();
+      while (this.generationInFlight && !signal?.aborted) await this.stopPreviousGeneration();
+      // The caller may have given up while this was waiting; starting now would block their next question.
+      if (signal?.aborted) throw new Error("Reply cancelled before it started");
       // unload() may run between retries; never call into a freed model.
       const llm = this.llm;
       if (!llm) throw new Error("Model unloaded");
+      this.streamCallback = stream;
       try {
-        return await this.runNativeGenerate(llm, mapped);
+        return this.withThinkPrefix(await this.runNativeGenerate(llm, mapped));
       } catch (error) {
-        if (this.isModelBusyError(error) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
+        if (!signal?.aborted && this.isModelBusyError(error) && retries < LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS.length) {
           const delayMs = LLMEngine.GENERATE_BUSY_RETRY_DELAYS_MS[retries]!;
           retries += 1;
           console.warn("[OfflineMate] LLM generate busy after interrupt; retrying in", delayMs, "ms");
@@ -455,9 +509,18 @@ export class LLMEngine {
         }
         throw error;
       } finally {
-        this.streamCallback = null;
+        if (this.streamCallback === stream) this.streamCallback = null;
       }
     }
+  }
+
+  private thinkPrefix() {
+    return this.loadedStartsInThink ? "<think>" : "";
+  }
+
+  /** The finished text with the opening tag the chat template wrote (empty stays empty, so callers keep their streamed text). */
+  private withThinkPrefix(text: string) {
+    return text && !text.startsWith("<think>") ? `${this.thinkPrefix()}${text}` : text;
   }
 
   interrupt() {
@@ -465,6 +528,7 @@ export class LLMEngine {
       return;
     }
     this.lastInterruptAtMs = Date.now();
+    if (this.generationInFlight) this.runEndedEarly = "stopped";
     try {
       if (typeof (this.llm as { interrupt?: () => void }).interrupt === "function") {
         (this.llm as { interrupt: () => void }).interrupt();
@@ -486,6 +550,7 @@ export class LLMEngine {
     this.initializedTier = null;
     this.initializedModelId = null;
     if (!m) return;
+    if (this.generationInFlight) this.runEndedEarly = "stopped";
     if (typeof (m as { interrupt?: () => void }).interrupt === "function") {
       try {
         (m as { interrupt: () => void }).interrupt();

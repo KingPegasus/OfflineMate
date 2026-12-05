@@ -198,7 +198,7 @@ Notes:
 Needs a Mac with Xcode (tested with Xcode 27.2 on Apple Silicon), Node 24, npm 11 and CocoaPods. A Windows machine can drive it over SSH.
 
 ```bash
-npm ci                       # also runs react-native-executorch's native-library download (approved in package.json "allowScripts")
+npm ci                       # postinstall applies patches/, then downloads react-native-executorch's native libraries (scripts/executorch-native-libs.cjs)
 npx expo prebuild -p ios     # minimum iOS 17.0 comes from expo-build-properties in app.json
 cd ios && pod install && cd ..
 xcodebuild -workspace ios/OfflineMate.xcworkspace -scheme OfflineMate -configuration Release \
@@ -213,7 +213,7 @@ Notes:
 
 - The Release build bundles the JavaScript, so it opens without Metro.
 - Keep the ad-hoc signing flags. With `CODE_SIGNING_ALLOWED=NO` the app has no keychain entitlement, so `expo-secure-store` fails with `-34018` and settings can't be saved.
-- If `npm ci` lists `react-native-executorch` under "install scripts not yet covered by allowScripts" (after a version bump), approve the new version with `npx npm@11 install-scripts approve react-native-executorch`, or run `INIT_CWD=$PWD node node_modules/react-native-executorch/scripts/download-libs.js` once.
+- The library's own download is turned off in package.json `allowScripts` (`false`) because it would run before `patch-package` and fetch the old `v0.11.1-libs`, which crash ARMv8.0 phones ([crash 1](docs/CRASHES.md#1-crash-when-a-model-is-freed-on-older-armv80-phones)). Our postinstall runs it after the patch. To fetch the libraries again: `node scripts/executorch-native-libs.cjs`. After a version bump, add the new version to `allowScripts` and see [PLATFORM_ISSUES.md](docs/PLATFORM_ISSUES.md#executorch-libraries-crashed-older-arm-phones).
 - Real-device builds and TestFlight need a paid Apple Developer account (signing team).
 
 ## 6) Recommended Build Order
@@ -258,7 +258,7 @@ Notes:
 
 ### `sha256sum` / `shasum` not recognized during `npm install`
 
-- `react-native-executorch` (0.10+) downloads prebuilt native binaries and backends during a `postinstall` step (`scripts/download-libs.js`) and verifies each artifact with `sha256sum` (falling back to `shasum`).
+- `react-native-executorch` (0.10+) downloads prebuilt native binaries and backends with `scripts/download-libs.js` (run by our postinstall, `scripts/executorch-native-libs.cjs`) and verifies each artifact with `sha256sum` (falling back to `shasum`).
 - Neither tool is on `PATH` by default on Windows. Make Git's bundled coreutils available for the install:
   ```powershell
   $env:Path = "C:\Program Files\Git\usr\bin;$env:Path"

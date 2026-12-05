@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
+import { NO_CAMERA_APP, photoCapture } from "@/native/photo-capture";
 
 const CHAT_IMAGES_DIR = `${FileSystem.documentDirectory}chat-images`;
 /** Vision encoders downscale to a few hundred px anyway; this keeps memory and storage small. */
@@ -26,6 +27,19 @@ export function resizeForVision(width: number, height: number): { width: number 
   return width >= height ? { width: MAX_IMAGE_SIDE_PX } : { height: MAX_IMAGE_SIDE_PX };
 }
 
+/** Re-encodes a photo as a smaller JPEG in our chat-images folder. JPEG re-encoding also drops EXIF, such as GPS. */
+async function saveChatImage(uri: string, width: number, height: number): Promise<PickedChatImage> {
+  const resize = resizeForVision(width, height);
+  const encoded = await manipulateAsync(uri, resize ? [{ resize }] : [], {
+    compress: 0.85,
+    format: SaveFormat.JPEG,
+  });
+  await ensureChatImagesDirectory();
+  const destination = `${CHAT_IMAGES_DIR}/img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  await FileSystem.moveAsync({ from: encoded.uri, to: destination });
+  return { uri: destination, width: encoded.width, height: encoded.height };
+}
+
 /**
  * Opens the system photo picker (Android Photo Picker / iOS PHPicker). Neither needs a storage or
  * photo-library permission: the user chooses one image and the app only gets that file, so no
@@ -43,15 +57,7 @@ export async function pickChatImage(): Promise<PickChatImageResult> {
     });
     if (result.canceled || !result.assets?.[0]) return { status: "cancelled" };
     const asset = result.assets[0];
-    const resize = resizeForVision(asset.width, asset.height);
-    const encoded = await manipulateAsync(asset.uri, resize ? [{ resize }] : [], {
-      compress: 0.85,
-      format: SaveFormat.JPEG,
-    });
-    await ensureChatImagesDirectory();
-    const destination = `${CHAT_IMAGES_DIR}/img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-    await FileSystem.moveAsync({ from: encoded.uri, to: destination });
-    return { status: "picked", image: { uri: destination, width: encoded.width, height: encoded.height } };
+    return { status: "picked", image: await saveChatImage(asset.uri, asset.width, asset.height) };
   } catch (err) {
     console.warn("[OfflineMate] Image pick failed:", err);
     return {
@@ -61,9 +67,82 @@ export async function pickChatImage(): Promise<PickChatImageResult> {
   }
 }
 
+const CAMERA_FAILED = "Could not take a photo. Try again, or pick one from your photos.";
+
+/**
+ * Takes a photo for the chat. On Android the phone's camera app takes it and saves it to a file shared for that one
+ * photo, so no camera permission is needed (`modules/photo-capture`). On iOS the camera needs the camera permission,
+ * which iOS asks for the first time. The photo is re-encoded like a picked one and isn't saved to the gallery.
+ */
+export async function takeChatPhoto(): Promise<PickChatImageResult> {
+  try {
+    if (photoCapture) {
+      const photo = await photoCapture.takePhoto();
+      if (!photo) return { status: "cancelled" };
+      try {
+        return { status: "picked", image: await saveChatImage(photo.uri, photo.width, photo.height) };
+      } finally {
+        void FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined);
+      }
+    }
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      return { status: "error", message: "Allow camera access in Settings to take photos for the chat." };
+    }
+    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, exif: false, quality: 1 });
+    if (result.canceled || !result.assets?.[0]) return { status: "cancelled" };
+    const asset = result.assets[0];
+    return { status: "picked", image: await saveChatImage(asset.uri, asset.width, asset.height) };
+  } catch (err) {
+    console.warn("[OfflineMate] Taking a photo failed:", err);
+    const code = (err as { code?: string } | null)?.code;
+    return { status: "error", message: code === NO_CAMERA_APP ? "This phone has no camera app." : CAMERA_FAILED };
+  }
+}
+
+/**
+ * A camera photo whose app finished after Android closed OfflineMate (Android): saved like a taken photo, or null.
+ * Without this, the photo was lost without a word, which is likely with a large model on a phone with little memory.
+ */
+export async function recoverCameraPhoto(): Promise<PickedChatImage | null> {
+  let photo: { uri: string; width: number; height: number } | null = null;
+  try {
+    photo = photoCapture?.recoverPhoto() ?? null;
+    if (!photo) return null;
+    console.log("[OfflineMate] Recovered a camera photo taken while the app was closed");
+    return await saveChatImage(photo.uri, photo.width, photo.height);
+  } catch (err) {
+    console.warn("[OfflineMate] Recovering a camera photo failed:", err);
+    return null;
+  } finally {
+    if (photo) void FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined);
+  }
+}
+
 /** Only files inside our own chat-images folder are ever deleted. */
 function isOwnChatImage(uri: string) {
   return uri.startsWith(`${CHAT_IMAGES_DIR}/`);
+}
+
+/** The file name of one of our chat photos ("img-….jpg"), or null for anything else. For backups. */
+export function chatImageName(uri: string | undefined): string | null {
+  if (!uri || !isOwnChatImage(uri)) return null;
+  const name = uri.slice(CHAT_IMAGES_DIR.length + 1);
+  return /^img-[\w-]+\.jpg$/.test(name) ? name : null;
+}
+
+export function readChatImageBase64(name: string): Promise<string> {
+  return FileSystem.readAsStringAsync(`${CHAT_IMAGES_DIR}/${name}`, { encoding: FileSystem.EncodingType.Base64 });
+}
+
+/** Saves a photo from a backup and returns its path. A file with that name is already the same photo. */
+export async function writeChatImageBase64(name: string, data: string): Promise<string> {
+  await ensureChatImagesDirectory();
+  const uri = `${CHAT_IMAGES_DIR}/${name}`;
+  if (!(await FileSystem.getInfoAsync(uri)).exists) {
+    await FileSystem.writeAsStringAsync(uri, data, { encoding: FileSystem.EncodingType.Base64 });
+  }
+  return uri;
 }
 
 export async function deleteChatImages(uris: (string | undefined)[]) {
@@ -78,17 +157,35 @@ export async function deleteChatImages(uris: (string | undefined)[]) {
 }
 
 /**
+ * Photos saved this recently are never pruned. They can be attached but not sent yet: a camera photo recovered
+ * when Chat opens, or one picked straight away, is saved while the prune runs (found reviewing 0.15.0).
+ */
+export const PRUNE_KEEP_RECENT_MS = 10 * 60 * 1000;
+
+/** When a chat photo was saved, from its name ("img-<time>-<random>.jpg"), or null. */
+function savedAt(name: string): number | null {
+  const m = /^img-(\d{12,})-/.exec(name);
+  return m ? Number(m[1]) : null;
+}
+
+/**
  * Deletes copies no saved message points to: a photo attached but never sent (the app was closed
  * first), or chats that weren't kept because "Keep chat history" is off. Run only once the saved
  * chats have loaded, or it would delete photos that are still in a chat.
  */
-export async function pruneUnreferencedChatImages(referencedUris: (string | undefined)[]): Promise<number> {
+export async function pruneUnreferencedChatImages(
+  referencedUris: (string | undefined)[],
+  now: number = Date.now(),
+): Promise<number> {
   try {
     const info = await FileSystem.getInfoAsync(CHAT_IMAGES_DIR);
     if (!info.exists) return 0;
     const referenced = new Set(referencedUris.filter(Boolean));
     const names = await FileSystem.readDirectoryAsync(CHAT_IMAGES_DIR);
-    const orphans = names.map((name) => `${CHAT_IMAGES_DIR}/${name}`).filter((uri) => !referenced.has(uri));
+    const orphans = names
+      .filter((name) => (savedAt(name) ?? 0) < now - PRUNE_KEEP_RECENT_MS)
+      .map((name) => `${CHAT_IMAGES_DIR}/${name}`)
+      .filter((uri) => !referenced.has(uri));
     await deleteChatImages(orphans);
     return orphans.length;
   } catch (err) {

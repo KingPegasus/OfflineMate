@@ -1,51 +1,12 @@
-import { normalizeIntentInput } from "@/ai/intent-router";
 import { createDuckDuckGoProvider } from "@/tools/providers/duckduckgo-provider";
+import { webResultLinks } from "@/tools/web-results";
+import { buildLocalDateTimeAnswer } from "@/utils/local-datetime";
 
 const provider = createDuckDuckGoProvider();
 const MAX_OUTPUT_CHARS = 2000;
 
 /** Empty-SERP UX prefix; chat skips LLM synthesis so this string is shown verbatim. */
 export const WEB_SEARCH_NO_RESULTS_PREFIX = "No web results found for that query.";
-
-function isDateQuery(lower: string): boolean {
-  return /\b(today('| i)?s date|date today|current date|what('?s| is) the date|what day is it)\b/.test(lower);
-}
-
-function isTimeQuery(lower: string): boolean {
-  return /\b(current time|time now|what('?s| is) the time|local time)\b/.test(lower);
-}
-
-function isDayQuery(lower: string): boolean {
-  return /\b(what day is it|day today|today day|weekday)\b/.test(lower);
-}
-
-function buildLocalDateTimeAnswer(rawQuery: string): string | null {
-  const lower = normalizeIntentInput(rawQuery);
-  const needDate = isDateQuery(lower);
-  const needTime = isTimeQuery(lower);
-  const needDay = isDayQuery(lower);
-  if (!needDate && !needTime && !needDay) return null;
-
-  const now = new Date();
-  const dateText = new Intl.DateTimeFormat(undefined, {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  }).format(now);
-  const timeText = new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(now);
-  const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(now);
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "local time zone";
-
-  if (needDate && needTime) return `It is ${dateText}, and the current time is ${timeText} (${zone}).`;
-  if (needTime) return `The current time is ${timeText} (${zone}).`;
-  if (needDay && !needDate) return `Today is ${weekday} (${zone}).`;
-  return `Today is ${dateText} (${zone}).`;
-}
 
 function buildSearchSummary(result: {
   answer?: string;
@@ -127,10 +88,12 @@ export async function runWebSearchPipeline(params: Record<string, string>) {
     return {
       ok: true as const,
       message: summary,
+      links: webResultLinks((result.results ?? []).slice(0, 4)),
       payload: { query, hasAbstract: !!result.abstract, resultCount: result.results?.length ?? 0 },
     };
   } catch (e) {
     const err = e instanceof Error ? e : new Error(String(e));
+    console.warn("[OfflineMate] Web search failed:", err.name, err.message);
     const isNetwork =
       err.name === "AbortError" ||
       err.message?.toLowerCase().includes("network") ||

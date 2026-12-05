@@ -1,8 +1,12 @@
 import { Tabs } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
+
+/** The rail's width at the normal text size. It grows with larger text, so "Settings" isn't cut off. */
+const RAIL_WIDTH = 96;
+const MAX_RAIL_TEXT_SCALE = 1.75;
 
 /**
  * Header bar height below the status bar, on phones and tablets. The default (64 dp on Android, 44 pt
@@ -21,6 +25,8 @@ export default function TabsLayout() {
   const headerHeight = insets.top + HEADER_BAR;
   // Tablets and wide windows get a navigation rail on the left; phones keep the bottom bar.
   const { isWide } = useBreakpoint();
+  const { fontScale } = useWindowDimensions();
+  const railWidth = Math.round(RAIL_WIDTH * Math.min(Math.max(fontScale, 1), MAX_RAIL_TEXT_SCALE));
   const tabIcon = (name: React.ComponentProps<typeof Ionicons>["name"], focused: boolean) =>
     <Ionicons name={name} size={20} color={focused ? "#60a5fa" : "#9ca3af"} />;
 
@@ -44,7 +50,7 @@ export default function TabsLayout() {
               tabBarLabelPosition: "below-icon" as const,
               // Items start below the white band so none sits half on white, half on the dark rail.
               // The right border is drawn by the dark part below, so it doesn't cut through the white band.
-              tabBarStyle: { borderRightWidth: 0, width: 96, paddingTop: headerHeight + 8 },
+              tabBarStyle: { borderRightWidth: 0, width: railWidth, paddingTop: headerHeight + 8 },
               // The status bar uses dark icons over the white header, so the rail's top is white for the
               // header's full height: one even band across the top.
               tabBarBackground: () => (

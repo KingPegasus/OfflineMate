@@ -55,29 +55,27 @@ vi.mock("react-native-executorch/legacy", () => {
     SMOLLM2_1_360M_QUANTIZED: modelStub,
     SMOLLM2_1_1_7B_QUANTIZED: modelStub,
     QWEN3_1_7B_QUANTIZED: modelStub,
-    QWEN3_4B_QUANTIZED: modelStub,
     QWEN3_5_2B_QUANTIZED: modelStub,
-    LLAMA3_2_1B_SPINQUANT: modelStub,
-    LLAMA3_2_3B_SPINQUANT: modelStub,
     LFM2_5_350M_QUANTIZED: modelStub,
     LFM2_5_VL_450M_QUANTIZED: { ...modelStub, capabilities: ["vision"], generationConfig: { temperature: 0.1 } },
     LFM2_5_VL_1_6B_QUANTIZED: { ...modelStub, capabilities: ["vision"], generationConfig: { temperature: 0.1 } },
-    models: {
-      llm: {
-        gemma4_e2b: () => modelStub,
-        gemma4_e2b_multimodal: () => ({
-          ...modelStub,
-          capabilities: ["vision", "audio"],
-          audioConfig: { samplesPerBlock: 7680, tokensPerBlock: 12 },
-        }),
-      },
-    },
   };
 });
 
 // Gallery images (src/utils/chat-images.ts): native pickers and file I/O are stubbed in Node.
 vi.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: null })),
+  launchCameraAsync: vi.fn(async () => ({ canceled: true, assets: null })),
+  requestCameraPermissionsAsync: vi.fn(async () => ({ granted: true })),
+}));
+// The QR code and barcode reader (modules/code-reader).
+vi.mock("@/native/code-reader", () => ({
+  codeReader: { read: vi.fn(async () => ({ codes: [], ms: 1 })) },
+}));
+// The Android camera module (modules/photo-capture); `photoCapture` is null in tests that set it so (iOS).
+vi.mock("@/native/photo-capture", () => ({
+  photoCapture: { takePhoto: vi.fn(async () => null), recoverPhoto: vi.fn(() => null) },
+  NO_CAMERA_APP: "NO_CAMERA_APP",
 }));
 vi.mock("expo-image-manipulator", () => ({
   SaveFormat: { JPEG: "jpeg", PNG: "png" },

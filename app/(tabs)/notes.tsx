@@ -5,6 +5,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { createNote, deleteNote, listNotes, type NoteRow } from "@/db/notes-repository";
 import { useBreakpoint, useHingeSplit } from "@/hooks/useBreakpoint";
 import { LIST_PANE_WIDTH, READABLE_MAX_WIDTH } from "@/utils/layout";
+import { formatFullTime } from "@/utils/chat-time";
+import { MemoriesList } from "@/components/MemoriesList";
 
 const PANE_GAP = 16;
 
@@ -24,6 +26,7 @@ export default function NotesScreen() {
   const [content, setContent] = useState("");
   const [, setRefreshKey] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<"notes" | "memories">("notes");
   const { isWide, isTwoPane, hinge } = useBreakpoint();
   // Book posture on a half-opened foldable: list on one side of the fold, the note on the other.
   const {
@@ -79,6 +82,7 @@ export default function NotesScreen() {
         onChangeText={setTitle}
         placeholder="Title (optional)"
         placeholderTextColor="#6b7280"
+        disableFullscreenUI
         style={styles.input}
       />
       <TextInput
@@ -86,6 +90,7 @@ export default function NotesScreen() {
         onChangeText={setContent}
         placeholder="Write your note…"
         placeholderTextColor="#6b7280"
+        disableFullscreenUI
         style={[styles.input, styles.multiline]}
         multiline
       />
@@ -111,6 +116,34 @@ export default function NotesScreen() {
     </View>
   );
 
+  // Notes you write, and memories Chat keeps from "remember…" messages. Both are things OfflineMate keeps for you.
+  const viewSwitch = (
+    <View style={styles.segments} accessibilityRole="tablist">
+      {(["notes", "memories"] as const).map((v) => (
+        <Pressable
+          key={v}
+          style={[styles.segment, view === v && styles.segmentOn]}
+          onPress={() => setView(v)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: view === v }}
+        >
+          <Text style={[styles.segmentText, view === v && styles.segmentTextOn]}>{v === "notes" ? "Notes" : "Memories"}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  if (view === "memories") {
+    return (
+      <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
+        <View style={[styles.column, isWide && styles.columnWide]}>
+          {viewSwitch}
+          <MemoriesList />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (isTwoPane) {
     return (
       <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
@@ -120,6 +153,7 @@ export default function NotesScreen() {
           onLayout={onBookLayout}
         >
           <View style={[styles.listPane, bookSplit && { width: bookSplit.leading - PANE_GAP / 2 }]}>
+            {viewSwitch}
             {composer}
             <ScrollView style={styles.list}>
               {notes.map((note) => {
@@ -149,7 +183,7 @@ export default function NotesScreen() {
                   <Text style={styles.detailTitle}>{selectedNote.title}</Text>
                   {deleteButton(selectedNote)}
                 </View>
-                <Text style={styles.detailMeta}>{new Date(selectedNote.created_at).toLocaleString()}</Text>
+                <Text style={styles.detailMeta}>{formatFullTime(selectedNote.created_at)}</Text>
                 <Text style={styles.detailBody}>{selectedNote.content}</Text>
               </ScrollView>
             ) : (
@@ -168,6 +202,7 @@ export default function NotesScreen() {
     // The header already covers the status bar; padding the top again left an empty band.
     <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
       <View style={[styles.column, isWide && styles.columnWide]}>
+        {viewSwitch}
         {composer}
         <ScrollView style={styles.list}>
           {notes.length === 0 ? (
@@ -195,6 +230,11 @@ export default function NotesScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#0b1020", padding: 16 },
+  segments: { flexDirection: "row", backgroundColor: "#111827", borderRadius: 10, padding: 3, marginBottom: 12 },
+  segment: { flex: 1, minHeight: 40, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  segmentOn: { backgroundColor: "#1e3a8a" },
+  segmentText: { color: "#9ca3af", fontWeight: "700" },
+  segmentTextOn: { color: "#f9fafb" },
   column: { flex: 1 },
   columnWide: { width: "100%", maxWidth: READABLE_MAX_WIDTH, alignSelf: "center" },
   card: { backgroundColor: "#111827", borderRadius: 14, padding: 16, marginBottom: 12 },

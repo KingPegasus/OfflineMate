@@ -7,7 +7,8 @@ Source and build scripts for the demo video, website images and Play Store graph
 | Path | What it is |
 | --- | --- |
 | `video/overlay.html` | The video's branded background, phone frame, captions and end card. Open it with `?f=vertical`, `?f=landscape` or `?f=square`, plus `&t=12` to see a moment. The screen area is transparent; the recording goes underneath. |
-| `video/stills.html` | Template for store screenshots (`layout=store`, `tablet`), the feature graphic (`feature`), the social image (`og`), framed phone screens (`device`) and framed tablet screens (`tablet-device`). |
+| `video/stills.html` | Gold theme since 0.15.0 (navy and blue on #ffcf3f, like the feature graphic), except the framed screens for the still-dark website (`device`, `tablet-device`). Template for store screenshots (`layout=store`, `tablet`), the social image (`og`), framed phone screens (`device`) and framed tablet screens (`tablet-device`). |
+| `video/feature.html` | The Play feature graphic. Its layout rules are at the top of the file, and `tools/check-feature-graphic.mjs` checks most of them. |
 | `video/shots/` | Clean emulator screenshots (1080×2400) used by the stills. |
 | `video/shots/tools-chat.png` | One Lite chat using four tools (reminder, calendar, note, note search), for the website's "One chat, four tools" block. Captured with the emulator's display size reduced (`adb shell wm density 360`; undo with `wm density reset`) so all four exchanges fit, and status bar demo mode (9:41, battery only). It needs a calendar event tomorrow and a saved note that mentions "dentist". |
 | `video/vo/` | Voiceover lines (Kokoro `af_heart`, Apache-2.0). |
@@ -17,7 +18,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 | `tools/render.mjs` | Renders the overlay with Playwright and composites the screen track with ffmpeg. |
 | `tools/build-video.sh` | Renders all three formats and adds the soundtrack. |
 | `tools/stills.mjs`, `tools/stills-jobs.json` | Renders the stills listed in the jobs file. |
-| `tools/web_assets.py` | Makes the website and README copies: `images` (screenshots, OG image), `video` (demo video, poster, captions), `uses` (short use-case videos, posters, captions), `readme` (`docs/media/` images and GIF), or `all`. |
+| `tools/web_assets.py` | Makes the website and README copies: `images` (screenshots, OG image), `video` (the website's full tour: the gold promo, poster, captions), `uses` (short use-case videos, posters, captions), `readme` (`docs/media/` images and GIF), or `all`. |
 | `out/` | The videos and captions. `out/store/` and `out/web/` are render intermediates (git-ignored) that `web_assets.py` and the copy step put into `website/` and `assets/play-store-listing/`. |
 | `video/shots/tablet-*.png`, `video/shots/tablet7-*.png` | Tablet screenshots used by the 10-inch and 7-inch store stills: 2560×1600 on the Pixel Tablet emulator, and 1920×1200 on the same emulator set to a 7-inch size (`adb shell wm size 1920x1200` and `wm density 320`; undo with `wm size reset` and `wm density reset`). |
 | `video/shots/settings.png`, `tablet-settings.png`, `tablet7-settings.png` | Settings with the info buttons (0.11.0): phone at the top of the screen, tablets scrolled so every option shows. Airplane mode on (it hides Android's satellite icon), status bar demo mode. |
@@ -29,18 +30,20 @@ Source and build scripts for the demo video, website images and Play Store graph
 | `video/shots/*` (final 0.14.0) | Retaken with the final 0.14.0 release build. The shots in the row above were taken before deleting models and On-time reminders were added. Replaced: `picker`, `tablet-picker` (file sizes and Delete), `tablet-settings` (On-time reminders) and the three `fold-*` website shots (Balanced, LFM 2.5 VL 1.6B). New: `settings-options` (Settings scrolled to the options). The Play tablet and foldable screenshots are plain screens kept only in `assets/play-store-listing/screenshots/`, so the `tablet7-*`, `tablet-onboarding` and `tablet-settings-options` shots were removed. To take them, use `wm size` and `wm density` (see that folder's README). The app and its chats stay open when the size changes. On `ops_fold`, use `wm size 2208x1656` (4:3), `1840x1840` (1:1) or `1656x2208` (3:4) unfolded. For the cover screen, use `cmd device_state state 0`, then `wm size 1080x1728` (10:16). Reset everything afterwards, and convert the PNGs to RGB. Chat, photo, Notes, Help, phone Setup and the top of phone Settings look the same in the final build. The model list needs LFM 2.5 VL 450M downloaded but not in use: select it, take the screenshot, then Cancel. Tablet chat uses LFM 2.5 350M; photo, Setup and Settings use LFM 2.5 VL 450M. |
 | `video/shots/tools-chat.png` (2026-12-01) | Retaken on the final 0.14.0 build, with On-time reminders on and "Team lunch" on the calendar for tomorrow. Ask about the dentist **first**. After the calendar question, the final build answered "1 event saved: dentist appointment…" in 4 of 4 tries. Notes, Help, the top of Settings, new chat and Setup (all phone) matched the final build (0 pixels more than 24 out of 255 apart), so they weren't replaced. Phone chat and photo chat differ only in the AI's wording, so they weren't replaced either. |
 | `video/shots/tablet-chat.png`, `tablet-photo-chat.png`, `tablet-notes.png` (2026-12-01) | Retaken on the final 0.14.0 build (`ops_tablet`, 2560×1600, density 320, airplane mode on), with the three sample notes. Chat uses LFM 2.5 350M: "What did I save about the dentist?", then "Add a note to call Mom". Don't go back to the jet-lag question: its three answers were too weak for the top of the homepage. The photo question uses LFM 2.5 VL 450M and was right on the first try. Before using a picture, check that no message bubble cuts off its last word (see Known issues in the changelog). Taken at 16:10 to fit the website's tablet frame; the Play tablet pictures are 16:9. |
+| `video/shots/chat.png`, `photo-chat.png`, `help.png`, `qr-chat.png`, `memories.png`, `notes.png`, `settings.png`, `settings-options.png` (2026-12-04) | Retaken on the 0.15.0 release build for the gold Play phone screenshots (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B, airplane mode, demo status bar, Gboard disabled so no keyboard shows). New: `qr-chat` (a Wi-Fi QR code read in Chat) and `memories` (Notes → Memories with three memories: "I am vegetarian", the locker code, the sister's birthday). `settings-options` now shows Delete data and Backup. Save screenshots to `/data/local/tmp`, not `/sdcard`, or the photo picker lists them as the newest photo. Type "I am", not "I'm": the typing helper drops text before an apostrophe. |
 | `../docs/foldable/*.webp` (2026-12-01) | The README's foldable screenshots, retaken on the final 0.14.0 build (`ops_fold`, Balanced, airplane mode on): unfolded (`state 2`), half-open (`state 1`; tabletop also needs `user_rotation 1` with auto-rotate off) and closed (`state 0`). The photo is attached and the question typed while closed, then it's unfolded and sent. Use Gboard: with it turned off, Android opens a full-screen voice keyboard that swallows the typing. Check each box's text before saving or sending. |
+| `video/shots/*`, `../docs/foldable/*.webp` and the Play tablet and foldable screenshots (2026-12-05) | Retaken on the 0.15.0 release build (5c85955), airplane mode on, demo status bar. Why: the 0.14.0 chats still had the Send button, Notes showed the old numeric date, and the model lists had Cancel and Use Light (now one Close button) or Gemma. Phone (`ops_pixel`, Balanced): `chat-new`, `tools-chat` (density 360, "Team lunch" tomorrow 1–2 PM), `picker` (Balanced: choose a model). Tablet (`ops_tablet`, Light): `tablet-chat` (dentist, then "Add a note to call Mom"), `tablet-photo-chat`, `tablet-notes`, `tablet-settings`, `tablet-picker`, and the Play `tab10-01`…`03` (`wm size 2560x1440`, density 320) and `tab7-01`…`03` (`wm size 1920x1080`, density 280). Foldable (`ops_fold`, Balanced): `fold-open-photo`, `fold-cover-photo`, `fold-half-notes`, the six README pictures, and Play `fold-01`…`05` and `fold-07` (`fold-06` Settings was still current). On the fold, Gboard's "Try out your stylus" tutorial opens the first time the message box is tapped and takes the typing; tap Next to the end once. Close the keyboard with `input keyevent 111` before each screenshot, and tap Send by its content description. `stills.mjs` needs `PW_MODULE` and `PW_EXECUTABLE` set when Playwright isn't installed here. |
 | `raw/` | Recordings and intermediates (git-ignored). |
 
 ## Outputs
 
 - `out/offlinemate-demo-1080x1920.mp4`: vertical, for Reels, Shorts and Stories.
-- `out/offlinemate-demo-1920x1080.mp4`: 16:9, for YouTube and the website.
+- `out/offlinemate-demo-1920x1080.mp4`: 16:9, for YouTube. Since 0.15.0 the website's full tour is the 30-second gold promo instead (`out/promo/offlinemate-promo-1920x1080.mp4`, poster from the frame at 8 s, captions from `out/promo/offlinemate-promo.en.srt`); `web_assets.py video` copies it to `website/media/offlinemate-demo.*`, keeping those file names.
 - `out/offlinemate-demo-1080x1080.mp4`: square, for LinkedIn.
 - `out/offlinemate-demo.en.srt`: captions, for all three.
 - `../assets/play-store-listing/`: Play Store graphics (copied from `out/store/`; see its README).
 - `../website/media/`, `../website/screenshots/*.webp` (phone and `tablet-*`), `../website/og-image.jpg`: the website copies.
-- `../website/media/uses/`: the seven use-case clips on the website's Videos section (720×720 H.264, posters from `out/usecases/thumbs/`, captions converted from the SRTs). Made by `web_assets.py uses`. Also update their dates and lengths in `website/index.html`.
+- `../website/media/uses/`: the seven gold shorts on the website's Videos page (720×720 H.264 from `out/shorts/`, posters from the frame at 7.5 s, captions converted from the SRTs). Made by `web_assets.py uses`. Also update their dates and lengths in `website/videos.html`.
 - `../docs/media/`: README images. `social-preview.jpg` (1280×640, the `github-social-preview` job in `tools/stills-jobs.json`) is uploaded by hand in GitHub **Settings → General → Social preview**. `web_assets.py readme` makes the rest. `demo.gif` is from the vertical demo video: 5.4–17 s (airplane mode on, then an answer) and 19.3–26.6 s (a photo question), at 480 px (shown at 320), 10 fps. It skips the bright photo picker and fades between the two parts, because brightness changes look more sudden at 10 fps; the old GIF had two flashes. `phones.png` joins `out/web/frame-chat`, `frame-photo-chat` and `frame-tools-chat` at 520 px each; `tablet.png` is `frame-tablet-photo-chat` at 1400 px; `foldable.png` joins `frame-fold-open-photo` and `frame-fold-cover-photo`. They're larger than they're shown, so they stay sharp. Keep them in full colour: with 256 colours, the message cards and button outlines disappear.
 
 ## Script (48.6 s)
@@ -56,7 +59,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 | 37.2–42.8 | 06 A size for your phone | "Pick the size that fits your phone, and delete models you don't need." | Sizes in Settings, then Light's model list with Delete |
 | 42.8–48.6 | End card | "OfflineMate. Private A.I. that works offline. By Rhyme Solutions." | offlinemate.com, "Get it on Google Play", "Waiting times shortened" |
 
-Every claim matches the app: the answers, reminder and note were all made with airplane mode on. Recorded on the final 0.14.0 release build (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B). **On-time reminders** was on; when it's off, the reply also says Android may show the reminder late. The model list needs LFM 2.5 VL 450M downloaded but not in use. Clear the emulator's notifications first, and make sure the photo picker shows only test photos. Afterwards, delete the test reminders (force-stop the app, then remove its `expo.modules.notifications.SharedPreferencesNotificationsStore.xml` **only if it has nothing but your test reminders**) and restore the settings. **No flashes:** Android's quick settings panel and photo picker flash white while they open or close, so `build-screen.sh` cuts those moments and fades between the screens instead. The end card also stays just under fully opaque: otherwise Chrome saves those frames as RGB instead of RGBA, and ffmpeg outputs one black frame when the format changes. The old 35-second video had that blink and two flashes. Run `tools/check_flashes.py` on every finished video, and watch it too. Replaces the 35-second video, which is still on YouTube (https://youtu.be/_3OGRtLmc1U).
+Every claim matches the app: the answers, reminder and note were all made with airplane mode on. Recorded on the final 0.15.0 release build (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B, 2026-12-05). **On-time reminders** was on; when it's off, the reply also says Android may show the reminder late. The model list needs LFM 2.5 VL 450M downloaded but not in use. Clear the emulator's notifications first, and make sure the photo picker shows only test photos. Afterwards, delete the test reminders (force-stop the app, then remove its `expo.modules.notifications.SharedPreferencesNotificationsStore.xml` **only if it has nothing but your test reminders**) and restore the settings. **No flashes:** Android's quick settings panel and photo picker flash white while they open or close, so `build-screen.sh` cuts those moments and fades between the screens instead. The end card also stays just under fully opaque: otherwise Chrome saves those frames as RGB instead of RGBA, and ffmpeg outputs one black frame when the format changes. The old 35-second video had that blink and two flashes. Run `tools/check_flashes.py` on every finished video, and watch it too. Replaces the 35-second video, which is still on YouTube (https://youtu.be/_3OGRtLmc1U).
 
 ## Rebuild
 
@@ -68,10 +71,12 @@ tools/build-screen.sh                               # needs raw/v1.mp4 to v5.mp4
 python tools/audio.py video/vo raw/soundtrack.wav
 tools/build-video.sh
 python tools/check_flashes.py out/offlinemate-demo-*.mp4   # must find no flashes or dark blinks
+python tools/make_icons.py   # every app, Play and website icon, and the feature graphic's white logo, from ../assets/logo-mark.png
 rm -rf out/store   # stale renders with old file names would otherwise be copied below
 cd tools && node stills.mjs stills-jobs.json && cd ..
 # If a file was renamed or removed, delete its old copy from ../assets/play-store-listing/screenshots/ too.
-cp out/store/feature-graphic-1024x500.png ../assets/play-store-listing/
+# Look at the finished image too. It's copied only if the check passes.
+(cd tools && node check-feature-graphic.mjs) && cp out/store/feature-graphic-1024x500.png ../assets/play-store-listing/
 cp out/store/phone/*.png ../assets/play-store-listing/screenshots/phone/
 # The tablet and foldable screenshots aren't made here: they're plain screens in ../assets/play-store-listing/screenshots/.
 cd tools && node stills.mjs demo-thumb.json && cd ..   # YouTube thumbnail
@@ -85,6 +90,38 @@ python tools/check_flashes.py ../website/media/*.mp4 ../website/media/*.webm ../
 - Status bar: demo mode (`settings put global sysui_demo_allowed 1`, then `com.android.systemui.demo` broadcasts for a 9:41 clock, full battery, Wi-Fi and hidden notifications).
 - Gboard's floating toolbar covers the chat on the emulator, so the Gboard package was disabled during recording (`pm disable-user com.google.android.inputmethod.latin`) and text was typed with `adb shell input text`. Re-enable it with `pm enable`.
 - Clips: `adb shell screenrecord --bit-rate 16000000`. screenrecord writes variable-frame-rate video, so `build-screen.sh` converts each clip to 30 fps before cutting.
+
+## Gold promo video (0.15.0)
+
+A fast 30-second promo for the Play listing and YouTube, in the gold, navy and blue of the feature graphic: "No signal?" with the signal bars dropping out, then a drop on "Still got answers." and one feature every few beats (photo question, QR code, reminder, calendar, memory), a quick montage, "No account needed." and an end card. Every clip is a real recording of the 0.15.0 release build on `ops_pixel` (Balanced, LFM 2.5 VL 1.6B), airplane mode on, On-time reminders on. Waiting times are cut, and the video says so.
+
+| Output (`out/promo/`) | For |
+| --- | --- |
+| `offlinemate-promo-1920x1080.mp4` | Play promo video (YouTube), website |
+| `offlinemate-promo-1080x1920.mp4` | Shorts, Reels, Stories |
+| `offlinemate-promo-1080x1080.mp4` | LinkedIn, Instagram feed |
+| `offlinemate-promo.en.srt` | Captions (the voiceover), for all three |
+| `promo-thumb-youtube-1280x720.png` | YouTube thumbnail (`tools/promo-thumb.json`, from `video/shots/promo-menu.png`, a frame of the photo clip) |
+
+- `tools/promo-record.sh <name> <new\|same> <none\|/sdcard/photo> "<prompt>"` records one clip into `raw/promo/`. Each clip is converted to 30 fps all-intra (`<name>-cfr.mp4`) so any frame can be sought. The photos (`raw/promo/cafe-menu.jpg`, `qr-wifi.png`) are drawn in code.
+- `video/promo.html?f=<landscape|vertical|square>` is the template. `SCENES` holds each scene's beat, words and cut points in the clips (seconds in the `-cfr` files). Scenes start on the beat: 128 bpm, drop at 2.5 s.
+- `tools/promo_audio.py <kokoro-models> <out.wav> <out.srt>` makes the soundtrack (generated in code, no samples) and the captions. The voice is Kokoro `af_bella` at about normal speed (faster lines were hard to follow), cached in `video/vo-promo/`. Its scene times must match `SCENES`.
+- `tools/render-promo.mjs - <format> raw/promo/video-<format>.mp4 30` renders one format (paths are relative to `marketing/`). Then mux with `-af "loudnorm=I=-14:TP=-1:LRA=9" -c:v copy -c:a aac -b:a 256k -shortest -movflags +faststart` and run `tools/check_flashes.py`. Keep the phone in frame through every cut: an all-gold frame between two dark screens counts as a flash.
+
+## Gold shorts (0.15.0)
+
+The website's seven short videos, in the promo's gold style: a hook (a question and an icon), three scenes on the beat (128 bpm, drop at 2.5 s) and the end card, 14–15 s. Each uses one real recording from `raw/uc/` (see Use-case videos below for recording), made seekable as `raw/short/<id>-cfr.mp4` (`ffmpeg -i raw/uc/<id>.mp4 -vf fps=30,format=yuv420p -c:v libx264 -crf 14 -g 1`).
+
+| Output (`out/shorts/`) | For |
+| --- | --- |
+| `offlinemate-<id>-short-1080x1920.mp4` | Reels, Shorts, Stories |
+| `offlinemate-<id>-short-1080x1080.mp4` | LinkedIn, Instagram feed, the website (`web_assets.py uses`) |
+| `offlinemate-<id>-short.en.srt` | Captions (the voice lines) |
+
+- `video/shorts/<id>.json` holds the hook, each scene's words and cut points (`[clip, from, length]`, seconds in the `-cfr` file; add `"low"` to show the bottom of the screen while typing), the end card and the voice lines (`"b7"` means just after beat 7).
+- `video/short.html?s=<id>&f=<vertical|square|landscape>` is the template, made from `video/promo.html`. The hook icons are in `ICONS`.
+- `tools/short-build.sh <id>` makes the soundtrack (`promo_audio.py --spec`: the promo's sounds without its break, plus a double beep for the alarm), renders vertical and square (`render-promo.mjs short:<id>`) and muxes them. Then run `check_flashes.py`.
+- Pick cut points from frames, not just the `.events` file. The Clock app scrolls for about 0.9 s after it opens, and going back from it shows a white frame.
 
 ## Use-case videos
 
@@ -128,6 +165,8 @@ cd tools && node stills.mjs uc-thumbs.json
 - `tools/uc_photo_timeline.py` writes `video/usecases/photo-short.json`. Then run `uc_screen.py`, `uc_audio.py mix`, `render-uc.mjs` and the ffmpeg mux as in `uc-build.sh`.
 
 Math scenes (a homework equation, a bill split) were tried and dropped: the 1.6B model got the arithmetic wrong.
+
+**Re-recorded on 2026-12-05 (final 0.15.0 build):** all eight clips, the demo scenes and the compilation, with the emulator in America/Los_Angeles time (restart the app after changing the time zone) and Wi-Fi and data off except for weather. Every tool request waited 20 s for the planner on the emulator; the wait is cut. 0.15.0 shows Send only after typing, so `uc-record.sh` types a letter to find it. The website now uses the gold shorts made from these recordings.
 
 **Re-recorded on 2026-12-01 (final 0.14.0 build):** all seven website clips (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B), because the alarm reply now names the day ("Alarm set for tomorrow at 6:30 AM."). The end card says "Waiting times shortened". After midnight, the app refuses "6:30 tomorrow", because the Clock app would ring that same morning. Set the emulator to a time zone where it's afternoon, then change it back. Check every raw recording for black frames: one alarm take had 268. The cause isn't known. It didn't happen in three test recordings or the next take, and that take was used. The compilation, reels, "What is RAG?" short and Photo Short weren't remade.
 

@@ -196,8 +196,12 @@ describe("Chat", () => {
   });
 
   it("leaves room for the keyboard, which the message box slides up with", () => {
-    expect(screen).toContain("paddingBottom: MESSAGES_PADDING + keyboardHeight");
-    expect(hook).toContain("useKeyboardState((state) => state.height)");
+    expect(screen).toContain("paddingBottom: MESSAGES_PADDING + overlap");
+    // The same amount the message box moves, from the same `spaceBelow`.
+    expect(screen).toContain("spaceBelow={spaceBelow}");
+    expect(screen).toMatch(/useChatScroll\([\s\S]*?spaceBelow,\s*\)/);
+    // Outside the selector: useKeyboardState keeps its first selector, so a fold or rotation was missed there.
+    expect(hook).toContain("keyboardOverlap(useKeyboardState((state) => state.height), spaceBelow)");
   });
 
   it("checks again once the keyboard has stopped moving", () => {

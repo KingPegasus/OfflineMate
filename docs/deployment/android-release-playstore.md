@@ -103,7 +103,7 @@ Google Play **Main store listing** requires assets that meet their current size 
 
 Everything to upload is in **`assets/play-store-listing/`**, and its [README](../../assets/play-store-listing/README.md) lists which file goes in which Play Console slot.
 
-- **Icon:** on **Windows**, from the repo root, run `.\scripts\generate-play-store-assets.ps1`. It writes `store-icon-512.png` from the inner tile of **`assets/icon.png`** (Play adds its own rounded mask).
+- **Icon:** from `marketing/`, run `python tools/make_icons.py`. It makes `store-icon-512.png` and every app and website icon from **`assets/logo-mark.png`** (Play adds its own rounded mask).
 - **Feature graphic and phone/tablet screenshots:** rendered from real emulator captures by **`marketing/`** (see [marketing/README.md](../../marketing/README.md)). The script's plain feature graphic is still available with `-FeatureGraphic`.
 
 **Note:** The marketing site uses **`website/offlinemate.png`** separately; keep branding aligned manually if you change either.

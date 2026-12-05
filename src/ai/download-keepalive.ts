@@ -4,8 +4,8 @@ import { formatBytes } from "@/utils/download-format";
  * Keeps the app running on Android while model files download, with a progress notification, so
  * switching to another app doesn't stop a multi-GB download (tester report, 0.12.0). Native side:
  * `modules/download-keepalive` (a foreground service). iOS needs nothing: expo-file-system already
- * downloads there in a background URL session. Setup still asks people to keep OfflineMate open;
- * this is the safety net for when they don't. The native module is attached at app start
+ * downloads there in a background URL session. Since 0.15.0 setup and the download popup no longer ask
+ * people to keep OfflineMate open: downloads were seen to finish in the background. The native module is attached at app start
  * (`attachDownloadKeepAlive` in `src/ai/download-keepalive-native.ts`), which keeps this file free of
  * React Native imports for tests.
  */

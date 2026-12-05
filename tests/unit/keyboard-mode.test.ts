@@ -14,7 +14,7 @@ describe("Android's keyboard mode", () => {
   });
 
   it("isn't changed anywhere else in the app", () => {
-    for (const file of ["app/_layout.tsx", "app/(tabs)/chat.tsx", "src/hooks/useChatScroll.ts", "src/components/ChatComposer.tsx"]) {
+    for (const file of ["app/_layout.tsx", "app/(tabs)/chat.tsx", "src/hooks/useChatScroll.ts", "src/components/ChatComposer.tsx", "src/components/ComposerKeyboardView.tsx"]) {
       expect(read(file), file).not.toMatch(/setInputMode|setDefaultMode|SOFT_INPUT_ADJUST/);
     }
   });
@@ -23,7 +23,9 @@ describe("Android's keyboard mode", () => {
 describe("renaming a chat", () => {
   it("scrolls the title being renamed above the keyboard", () => {
     const chats = read("app/(tabs)/chats.tsx");
-    expect(chats).toMatch(/<KeyboardAwareScrollView[\s\S]*bottomOffset=\{RENAME_KEYBOARD_GAP\}[\s\S]*<TextInput[\s\S]*<\/KeyboardAwareScrollView>/);
+    // The list scrolls with it, and the rename box is inside its rows.
+    expect(chats).toMatch(/renderScrollComponent=\{\(props\) => \(\s*<KeyboardAwareScrollView \{\.\.\.props\} bottomOffset=\{RENAME_KEYBOARD_GAP\} \/>/);
+    expect(read("src/components/ChatListRow.tsx")).toContain("<TextInput");
     expect(chats).not.toMatch(/<ScrollView/);
   });
 });

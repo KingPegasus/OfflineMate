@@ -1,20 +1,24 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { ChatBubble } from "@/components/ChatBubble";
 import { ChatListPane } from "@/components/ChatListPane";
 import { ChatComposer } from "@/components/ChatComposer";
+import { readPhotoCodes } from "@/utils/photo-codes";
+import { PhotoSourceSheet, type PhotoSource } from "@/components/PhotoSourceSheet";
 import { ChatModelBadge } from "@/components/ChatModelBadge";
+import { ComposerKeyboardView } from "@/components/ComposerKeyboardView";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ChatSuggestions } from "@/components/ChatSuggestions";
 import { LiveThinkingPanel } from "@/components/LiveThinkingPanel";
+import { TypingBubble } from "@/components/TypingDots";
 import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { aiModelsSupported } from "@/ai/ai-support";
 import { StreamingText } from "@/components/StreamingText";
 import { useBreakpoint, useHingeSplit } from "@/hooks/useBreakpoint";
+import { useChatDraft } from "@/hooks/useChatDraft";
 import { useChatScroll } from "@/hooks/useChatScroll";
 import { useLLMChat } from "@/hooks/useLLMChat";
 import { useChatStore } from "@/stores/chat-store";
@@ -26,8 +30,8 @@ import {
   resolveModelForTier,
   visionUnsupportedMessage,
 } from "@/ai/model-registry";
-import { deleteChatImages, pickChatImage } from "@/utils/chat-images";
-import { CHAT_MAX_WIDTH, LIST_PANE_WIDTH } from "@/utils/layout";
+import { deleteChatImages, pickChatImage, recoverCameraPhoto, takeChatPhoto } from "@/utils/chat-images";
+import { CHAT_MAX_WIDTH, LIST_PANE_WIDTH, spaceBelowComposer } from "@/utils/layout";
 
 /** In tabletop posture the bottom half only needs room for the composer. */
 const TABLETOP_MIN_PANE = 120;
@@ -52,8 +56,16 @@ export default function ChatScreen() {
     onLayout: onTabletopLayout,
     split: tabletopSplit,
   } = useHingeSplit(hinge?.posture === "tabletop" ? hinge : null, TABLETOP_MIN_PANE);
-  const [prompt, setPrompt] = useState("");
-  const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
+  const [composerHeight, setComposerHeight] = useState<number | null>(null);
+  const [choosingPhoto, setChoosingPhoto] = useState(false);
+  const insets = useSafeAreaInsets();
+  // Wide layouts already leave space for the navigation bar (`edges` below), and the keyboard's height
+  // includes it. Counting it twice left a gap above the keyboard.
+  const spaceBelow = spaceBelowComposer(isWide ? insets.bottom : 0, tabletopSplit, composerHeight);
+  const activeConversationId = useChatStore((s) => s.activeConversationId);
+  const { draft, setDraft } = useChatDraft(activeConversationId);
+  const { text: prompt, imageUri: pendingImageUri } = draft;
+  const setPrompt = (text: string) => setDraft({ text });
   // Help tab examples open Chat with ?prompt=…; put the text in the box so the user can send or edit it.
   const { prompt: promptParam, at: promptParamAt } = useLocalSearchParams<{ prompt?: string; at?: string }>();
   useEffect(() => {
@@ -65,6 +77,15 @@ export default function ChatScreen() {
     return () => clearTimeout(timeoutId);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per incoming link
   }, [promptParam, promptParamAt]);
+  // A camera photo taken after Android closed the app while the camera was open: attach it, as if it had come back.
+  useEffect(() => {
+    void recoverCameraPhoto().then((image) => {
+      if (!image) return;
+      setDraft({ imageUri: image.uri });
+      void readPhotoCodes(image.uri);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when Chat opens
+  }, []);
   const {
     messages,
     startNewConversation,
@@ -75,11 +96,11 @@ export default function ChatScreen() {
     streamingHasThinkTag,
     streamingThinkClosed,
     isLoading,
+    isWaiting,
     error,
   } = useLLMChat();
-  const activeConversationId = useChatStore((s) => s.activeConversationId);
-  const errorTier = useChatStore((s) => s.errorTier);
-  const errorKind = useChatStore((s) => s.errorKind);
+  const errorTier = error?.tier ?? null;
+  const errorKind = error?.kind ?? null;
   const selectedTier = useSettingsStore((s) => s.selectedTier);
   const selectedModelId = useSettingsStore((s) => s.tierModelIds[selectedTier] ?? null);
   const tierSpec = getTierSpec(selectedTier);
@@ -93,6 +114,8 @@ export default function ChatScreen() {
   const isLiveThinkingOpen = liveThinkingExpandedOverride ?? autoLiveThinkingOpen;
 
   const resetLiveThinkingOverride = () => setLiveThinkingExpandedOverride(null);
+  // The thinking steps are shown only with technical details on; otherwise the gold dots stay until the answer starts.
+  const showLiveThinking = showTechnicalDetails && isLoading && streamingHasThinkTag;
 
   const canSubmit = useMemo(
     () => (prompt.trim().length > 0 || !!pendingImageUri) && !isLoading,
@@ -106,7 +129,8 @@ export default function ChatScreen() {
       params: { tier: selectedTier, at: String(Date.now()) },
     } as never);
 
-  const handleAttachImage = async () => {
+  // The photo button and "Ask about a photo" both ask: camera, or the phone's photos?
+  const openPhotoChoice = () => {
     const visionError = visionUnsupportedMessage(selectedTier, selectedModelId);
     if (visionError) {
       Alert.alert("This model can't see images", visionError, [
@@ -115,11 +139,18 @@ export default function ChatScreen() {
       ]);
       return;
     }
-    const result = await pickChatImage();
+    setChoosingPhoto(true);
+  };
+
+  const handleAttachImage = async (source: PhotoSource) => {
+    setChoosingPhoto(false);
+    const result = source === "camera" ? await takeChatPhoto() : await pickChatImage();
     if (result.status === "picked") {
       // Replacing an unsent image: its copy is no longer needed.
       if (pendingImageUri) void deleteChatImages([pendingImageUri]);
-      setPendingImageUri(result.image.uri);
+      setDraft({ imageUri: result.image.uri });
+      // Read any QR code or barcode now, so it's done by the time Send is pressed.
+      void readPhotoCodes(result.image.uri);
     } else if (result.status === "error") {
       Alert.alert("Image not added", result.message);
     }
@@ -127,7 +158,7 @@ export default function ChatScreen() {
 
   const handleRemoveImage = () => {
     if (pendingImageUri) void deleteChatImages([pendingImageUri]);
-    setPendingImageUri(null);
+    setDraft({ imageUri: null });
   };
   const handleNewChat = () => {
     resetLiveThinkingOverride();
@@ -141,6 +172,8 @@ export default function ChatScreen() {
   useEffect(() => {
     newChatRef.current = handleNewChat;
   });
+  // The same function each time, so the chat list isn't drawn again for each new piece of a reply.
+  const newChatFromList = useCallback(() => newChatRef.current(), []);
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: isTwoPane
@@ -186,19 +219,26 @@ export default function ChatScreen() {
   const canChat = aiModelsSupported();
   const showSuggestions = canChat && messages.length === 0 && !isLoading && !streamingResponse && !error;
 
-  const { scrollRef, scrollProps, keyboardHeight, goToEnd } = useChatScroll(
+  const { scrollRef, scrollProps, overlap, goToEnd } = useChatScroll(
     activeConversationId,
-    [messages.length, streamingResponse.length, streamingThinking.length, isLoading, error ?? ""].join("|"),
+    [messages.length, streamingResponse.length, streamingThinking.length, isLoading, isWaiting, error?.message ?? ""].join("|"),
     messages.length === 0 && !isLoading && !error,
+    spaceBelow,
   );
 
   return (
     // The header already covers the status bar; padding the top again left an empty band above the chat.
     <SafeAreaView style={styles.root} edges={isWide ? ["bottom"] : []}>
+      {choosingPhoto ? (
+        <PhotoSourceSheet
+          onPick={(source) => void handleAttachImage(source)}
+          onClose={() => setChoosingPhoto(false)}
+        />
+      ) : null}
       <View style={styles.panes} ref={bookRef} onLayout={onBookLayout}>
         {isTwoPane ? (
           <View style={[styles.listPane, bookSplit && { width: bookSplit.leading }]}>
-            <ChatListPane onNewChat={handleNewChat} />
+            <ChatListPane onNewChat={newChatFromList} />
           </View>
         ) : null}
         <View
@@ -218,7 +258,7 @@ export default function ChatScreen() {
               styles.messagesContent,
               column,
               // Otherwise the message box and keyboard cover the newest messages.
-              { paddingBottom: MESSAGES_PADDING + keyboardHeight },
+              { paddingBottom: MESSAGES_PADDING + overlap },
             ]}
           >
             {canChat ? (
@@ -237,26 +277,36 @@ export default function ChatScreen() {
                 key={m.id}
                 role={m.role}
                 content={m.content}
-                thinking={m.thinking}
+                // The model's thinking is a technical detail too; it's still saved, so turning the setting on shows it.
+                thinking={showTechnicalDetails ? m.thinking : undefined}
                 // Reply speed is a technical detail, off unless chosen in Settings → Advanced.
                 tokensPerSecond={showTechnicalDetails ? m.tokensPerSecond : undefined}
                 imageUri={m.imageUri}
                 links={m.links}
+                incomplete={m.incomplete}
               />
             ))}
             <LiveThinkingPanel
-              visible={isLoading && streamingHasThinkTag}
+              visible={showLiveThinking}
               lines={streamingThinking}
               expanded={isLiveThinkingOpen}
+              active={!streamingResponse}
               onToggleExpanded={() =>
                 setLiveThinkingExpandedOverride((value) => !(value ?? autoLiveThinkingOpen))
               }
             />
             {streamingResponse ? <StreamingText text={streamingResponse} /> : null}
+            {/* Gold dots where the reply will appear, until its first words (or, with technical details on, its thinking) arrive. */}
+            {isLoading && !isWaiting && !streamingResponse && !showLiveThinking ? <TypingBubble /> : null}
+            {isWaiting ? (
+              <Text style={styles.waiting} accessibilityLiveRegion="polite">
+                Another chat is being answered. This one will be answered after it.
+              </Text>
+            ) : null}
             {/* Below the messages: it's about the one just sent. */}
             {error && errorBanner ? (
               <ErrorBanner
-                message={error}
+                message={error.message}
                 title={errorBanner.title}
                 tone={errorBanner.tone}
                 action={
@@ -277,13 +327,14 @@ export default function ChatScreen() {
             {showSuggestions ? (
               <ChatSuggestions
                 onPick={setPrompt}
-                onAskAboutPhoto={modelSupportsVision(activeModel) ? () => void handleAttachImage() : undefined}
+                onAskAboutPhoto={modelSupportsVision(activeModel) ? openPhotoChoice : undefined}
               />
             ) : null}
           </ScrollView>
           {canChat ? (
-          <KeyboardStickyView
-            offset={{ closed: 0, opened: 0 }}
+          <ComposerKeyboardView
+            spaceBelow={spaceBelow}
+            onComposerHeight={setComposerHeight}
             style={[
               isWide ? styles.composerBar : null,
               tabletopSplit && {
@@ -301,8 +352,7 @@ export default function ChatScreen() {
                 resetLiveThinkingOverride();
                 goToEnd();
                 void sendMessage(prompt.trim(), pendingImageUri ? { imageUri: pendingImageUri } : undefined);
-                setPrompt("");
-                setPendingImageUri(null);
+                setDraft({ text: "", imageUri: null });
               }}
               onStop={() => {
                 resetLiveThinkingOverride();
@@ -311,13 +361,13 @@ export default function ChatScreen() {
               isLoading={isLoading}
               canSubmit={canSubmit}
               attachedImageUri={pendingImageUri}
-              onAttachImage={() => void handleAttachImage()}
+              onAttachImage={openPhotoChoice}
               onRemoveImage={handleRemoveImage}
               onVoiceTranscript={(text) => {
-                setPrompt((prev) => (prev ? `${prev} ${text}` : text));
+                setDraft((prev) => ({ text: prev.text ? `${prev.text} ${text}` : text }));
               }}
             />
-          </KeyboardStickyView>
+          </ComposerKeyboardView>
           ) : null}
         </View>
       </View>
@@ -359,6 +409,7 @@ const styles = StyleSheet.create({
   },
   secondaryBtnText: { color: "#93c5fd", fontWeight: "600", fontSize: 12 },
   messages: { flex: 1 },
+  waiting: { color: "#9ca3af", fontSize: 13, lineHeight: 18, marginBottom: 8 },
   headerActions: { flexDirection: "row", gap: 8, marginRight: 12 },
   headerBtn: {
     flexDirection: "row",

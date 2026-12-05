@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Lets the app see camera apps on Android 11 and newer. No camera permission: the camera app takes the photo. -->
+  <queries>
+    <intent>
+      <action android:name="android.media.action.IMAGE_CAPTURE" />
+    </intent>
+  </queries>
+  <application>
+    <provider
+      android:name="com.offlinemate.photocapture.PhotoCaptureFileProvider"
+      android:authorities="${applicationId}.photocapture"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/photo_capture_paths" />
+    </provider>
+  </application>
+</manifest>

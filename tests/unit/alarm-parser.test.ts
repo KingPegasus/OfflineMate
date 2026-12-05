@@ -120,3 +120,25 @@ describe("nextAlarmDate with a resolved date and recurring days", () => {
     );
   });
 });
+
+// Found in the 0.15.0 scenario run: "Set an alarm for 7" replied "Could not parse alarm time", and "alarm for 7
+// tomorrow" was tomorrow at the current time. chrono reads "at 7" but not "for 7".
+describe("an hour after 'for'", () => {
+  it.each([
+    ["Set an alarm for 7", 7, 0],
+    ["Set an alarm for 10", 10, 0],
+    ["alarm for 7 tomorrow", 7, 0],
+    ["Set an alarm for 6:45", 6, 45],
+    ["set alarm for 7am", 7, 0],
+  ])("%s", (text, hour, minutes) => {
+    const r = parseAlarmTime(text);
+    expect(r?.hour).toBe(hour);
+    expect(r?.minutes).toBe(minutes);
+  });
+
+  it("still reads durations as durations", () => {
+    const r = parseAlarmTime("set an alarm for 10 minutes from now");
+    const expected = new Date(Date.now() + 10 * 60000);
+    expect(r?.date && Math.abs(r.date.getTime() - expected.getTime())).toBeLessThan(120000);
+  });
+});

@@ -1,3 +1,5 @@
+import { placeInTimeQuestion } from "@/utils/place-time";
+
 export type IntentType = "direct" | "context" | "tool" | "datetime";
 
 /**
@@ -214,10 +216,27 @@ export function wantsContactLookupIntent(normalizedLower: string): boolean {
  * "Add dentist appointment tomorrow at 3pm", "Schedule lunch with Sara on Friday at 1pm": a verb that adds something,
  * an appointment/meeting/event word, and a day or time. The time cue keeps "how do I add an event listener" direct.
  */
+/** What "schedule …" or "book …" can name that isn't a calendar event. */
+const NOT_EVENTS =
+  "(?:reminders?|alarms?|taxis?|cabs?|ubers?|lyfts?|rides?|flights?|trains?|bus|buses|hotels?|rooms?|tables?|tickets?|cars?|seats?|day|days|week|weeks|month|time|life)\\b";
+
+const DAY = "(?:today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)";
+
 export function wantsCalendarAddIntent(normalizedLower: string): boolean {
   // The add verb must start the request ("Add…", "Can you book…"), so "What should I make for dinner tonight?" stays direct.
-  const adds =
-    /^(?:(?:can|could|would) you\s+|please\s+)*(add|create|schedule|book|put|set up|make)\b[^.?!]{0,50}\b(appointment|meeting|event|lunch|dinner|interview)s?\b/;
+  const lead = /^(?:(?:can|could|would) you\s+|please\s+)*/.source;
+  // Any name ("Add yoga class … to my calendar", "Schedule weekly standup on Monday at 10 am"): before, only these six
+  // words counted, so the rest listed the day's events, or the model claimed it had scheduled them.
+  const adds = new RegExp(
+    `${lead}(?:(add|create|schedule|book|put|set up|make)\\b[^.?!]{0,50}\\b(appointment|meeting|event|lunch|dinner|interview)s?\\b` +
+      `|(add|put|create|schedule|book)\\b[^.?!]{0,60}\\b(to|in|on|into) (my|the) (calendar|diary)\\b` +
+      // Not planning, or booking things that aren't events: "Schedule my day tomorrow" added an event called "Day",
+      // and "Book a taxi at 6 am" one called "Taxi".
+      `|(schedule|book)\\s+(?!(?:me|my|us|our|your)\\b)(?!(?:a |an |the |some )?${NOT_EVENTS})[a-z]` +
+      // "Add dentist checkup Monday at 10am": a name, a day and a clock time. It went to the model, which replied
+      // "Dentist checkup scheduled for Monday at 10am." and added nothing (emulator, 0.15.0 testing).
+      `|add\\s+(?!(?:a |an |the |my )?(?:notes?|${NOT_EVENTS}|memor(?:y|ies)))[a-z][a-z' -]{0,40}\\s(?:on\\s+)?${DAY}\\s+at\\s+\\d{1,2}(?::\\d{2})?\\s?(?:am|pm)\\b)`,
+  );
   const when =
     /\b(today|tomorrow|tonight|this (morning|afternoon|evening)|next (week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|at \d|\d{1,2}(:\d{2})?\s?(am|pm)|\d{1,2}:\d{2})\b/;
   return adds.test(normalizedLower) && when.test(normalizedLower);
@@ -236,6 +255,17 @@ export function wantsWeatherIntent(normalizedLower: string): boolean {
   return normalizedLower.split(/\s+/).filter(Boolean).length <= 4;
 }
 
+/**
+ * Clearly asks for a web search: "Search the web for…", "Look it up online". The planner's model can plan no
+ * search and then make up the answer, so these always search. Bare "search", "search for" and "look up" don't
+ * count ("How does binary search work?"), so that text isn't sent online unless the model plans a search.
+ */
+export function asksToSearchWeb(normalizedLower: string): boolean {
+  return /^(?:(?:hey|hi|ok|okay|please|can you|could you|would you)[\s,]+)*(?:search|check|look|find|google)\b[^.?!]{0,60}\b(?:online|(?:the|from the|on the) (?:web|internet|net))\b/.test(
+    normalizedLower.trim(),
+  );
+}
+
 export function wantsReminderRelativeTimeIntent(normalizedLower: string): boolean {
   if (/\bremind me in \d/.test(normalizedLower)) return true;
   if (/\bremind me after \d/.test(normalizedLower)) return true;
@@ -246,7 +276,19 @@ export function wantsReminderRelativeTimeIntent(normalizedLower: string): boolea
   return false;
 }
 
+/**
+ * "What time is it?", "Can you tell me what time it is?". This has to be the whole message, so "what time
+ * is it in Tokyo?" and "how do you say what time is it?" don't get this phone's time. Before 0.15.0 the
+ * model answered it and made up a time.
+ */
+export function asksWhatTimeItIs(normalizedLower: string): boolean {
+  return /^(?:(?:hey|hi|hello|ok|okay|please|so|and|excuse me)[\s.!]+|(?:can|could|would) you (?:please )?tell me\s+|do you know\s+|tell me\s+)*what time (?:is it|it is)(?:[\s?.!]+(?:right now|now|currently|here|today|please|thanks|thank you))*[\s?.!]*$/.test(
+    normalizedLower.trim().replace(/,/g, " ").replace(/\s+/g, " "),
+  );
+}
+
 function wantsLocalDateTimeIntent(normalizedLower: string): boolean {
+  if (asksWhatTimeItIs(normalizedLower) || placeInTimeQuestion(normalizedLower)) return true;
   return /\b(today('| i)?s date|date today|current date|what('?s| is) the date|what day is it|current time|time now|what('?s| is) the time|local time)\b/.test(
     normalizedLower,
   );

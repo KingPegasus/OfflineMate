@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView } from "react-native";
 import { KeyboardEvents, useKeyboardState } from "react-native-keyboard-controller";
 import { ChatScrollFollower, type ScrollPosition } from "@/utils/chat-scroll";
+import { keyboardOverlap } from "@/utils/layout";
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
@@ -11,13 +12,21 @@ function positionOf({ nativeEvent: e }: ScrollEvent): ScrollPosition {
 
 /**
  * Keeps Chat's newest message on screen; `ChatScrollFollower` has the rules. `contentKey` changes
- * whenever something is added to the chat.
+ * whenever something is added to the chat. `spaceBelow` is the space below the message box
+ * (`spaceBelowComposer`).
  */
-export function useChatScroll(conversationId: string | null, contentKey: string, isEmpty: boolean) {
+export function useChatScroll(
+  conversationId: string | null,
+  contentKey: string,
+  isEmpty: boolean,
+  spaceBelow: number,
+) {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [follower] = useState(() => new ChatScrollFollower());
   // The message box slides up over the messages by this much, so they need the same space below them.
-  const keyboardHeight = useKeyboardState((state) => state.height);
+  // Not worked out inside the selector: useKeyboardState keeps the first one, so `spaceBelow` would stay
+  // the same after a rotation or fold.
+  const overlap = keyboardOverlap(useKeyboardState((state) => state.height), spaceBelow);
 
   useLayoutEffect(() => {
     // Not animated: it has to keep up with replies as they're written.
@@ -29,7 +38,7 @@ export function useChatScroll(conversationId: string | null, contentKey: string,
   useLayoutEffect(() => {
     follower.setEmpty(isEmpty);
     follower.contentAdded();
-  }, [follower, contentKey, isEmpty, keyboardHeight]);
+  }, [follower, contentKey, isEmpty, overlap]);
 
   useLayoutEffect(() => {
     follower.goToEnd();
@@ -50,7 +59,7 @@ export function useChatScroll(conversationId: string | null, contentKey: string,
 
   return {
     scrollRef,
-    keyboardHeight,
+    overlap,
     goToEnd: () => follower.goToEnd(),
     scrollProps: {
       onTouchStart: () => follower.touched(),

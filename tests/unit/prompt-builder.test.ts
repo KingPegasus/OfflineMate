@@ -1,8 +1,10 @@
 import { vi } from "vitest";
 import { buildPrompt } from "@/ai/prompt-builder";
+import { connectionMessage } from "@/utils/connection-message";
 import { formatTokPerSec, stripTokPerSecLines } from "@/utils/tok-per-sec";
 import type { ChatMessage } from "@/types/assistant";
 
+vi.mock("@/db/database", () => ({ getDb: () => ({}) }));
 vi.mock("@/context/long-term-memory", () => ({
   getImportantMemories: () => [{ id: "m1", content: "User likes concise summaries", created_at: Date.now() }],
 }));
@@ -24,6 +26,15 @@ describe("buildPrompt", () => {
     expect(result[0].content).toContain("Tool output:");
     expect(result[0].content).toContain("Context:");
     expect(result[0].content).toContain("indexed notes");
+  });
+
+  // One unrelated memory made LFM 2.5 VL 1.6B refuse to name the capital of Peru (found testing 0.15.0).
+  it("leaves out memories that don't match the question, for models that need it", () => {
+    const prompt = (memoriesAbout?: string) =>
+      buildPrompt({ tier: "standard", messages: [], memoriesAbout })[0].content;
+    expect(prompt("What is the capital of Peru?")).not.toContain("User asked to remember");
+    expect(prompt("Write one of those summaries")).toContain("User likes concise summaries");
+    expect(prompt()).toContain("User likes concise summaries");
   });
 
   it("when memory lookup returns nothing, hints the model not to answer generically", () => {
@@ -49,6 +60,20 @@ describe("buildPrompt", () => {
       contextSnippets: ["x".repeat(2000)],
     });
     expect(result[0].content).not.toContain("Context:");
+  });
+
+  // After a failed search, LFM 2.5 VL 1.6B gave its error as the capital of Egypt (found testing 0.15.0).
+  it.each([true, false])("leaves requests that couldn't connect out of the chat (offline: %s)", (offline) => {
+    const message = (role: ChatMessage["role"], content: string): ChatMessage => ({ id: content, role, content, createdAt: 0 });
+    const messages = [
+      message("user", "Hello"),
+      message("assistant", "Hi there."),
+      message("user", "Search the web for Iceland"),
+      message("assistant", connectionMessage(offline, "web search")),
+      message("user", "What is the capital of Egypt?"),
+    ];
+    const sent = buildPrompt({ tier: "standard", messages }).slice(1).map((m) => m.content);
+    expect(sent).toEqual(["Hello", "Hi there.", "What is the capital of Egypt?"]);
   });
 
   it("keeps the UI speed line out of earlier assistant replies", () => {

@@ -74,7 +74,8 @@ describe("Play store listing text", () => {
       ["tablet/tablet7", tab7, [1920, 1080]],
       ["tablet/tablet10", tab7.map((f) => f.replace("tab7-", "tab10-")), [2560, 1440]],
     ] as const;
-    expect(phone).toHaveLength(7);
+    expect(phone.length).toBeGreaterThanOrEqual(4); // Play allows 2-8; 4+ is needed for promotion
+    expect(phone.length).toBeLessThanOrEqual(8);
     expect(tab7).toHaveLength(6);
     for (const [dir, files, size] of sets) {
       expect(fs.readdirSync(path.join(root, dir)).sort(), dir).toEqual([...files].sort());
@@ -101,5 +102,46 @@ describe("Play store listing text", () => {
 
   it("uses no competitor app names", () => {
     expect(listing.slice(0, listing.indexOf("## Keyword plan"))).not.toMatch(/ChatGPT|Gemini|Copilot|DeepSeek|Perplexity|Grok/);
+  });
+});
+
+// On 2026-12-01, Play was still showing the first feature graphic: the icon and one line of text.
+describe("Play feature graphic", () => {
+  const listing = "assets/play-store-listing";
+
+  it("is a 1024x500, 24-bit PNG with no transparency", () => {
+    const png = fs.readFileSync(`${listing}/feature-graphic-1024x500.png`);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1024, 500]);
+    // Bit depth 8 and colour type 2 (RGB).
+    expect([png[24], png[25]]).toEqual([8, 2]);
+  });
+
+  it("has alt text that fits Play's limit", () => {
+    const readme = fs.readFileSync(`${listing}/README.md`, "utf8");
+    const alt = /\*\*Alt text\*\*[^`]*`([^`]+)`/.exec(readme)?.[1] ?? "";
+    expect(alt.length).toBeGreaterThan(0);
+    expect(alt.length).toBeLessThanOrEqual(140);
+    expect(alt).not.toMatch(/^(photo|image) of/i);
+  });
+
+  it("avoids words Google advises against, and features that need the internet", () => {
+    const page = fs.readFileSync("marketing/video/feature.html", "utf8").split("<body>")[1]!.replace(/<[^>]+>/g, " ");
+    expect(page).toContain("No signal?");
+    expect(page).not.toMatch(/\b(best|top|new|free|sale|discount|download|install|weather|search)\b|#1/i);
+  });
+
+  it("uses only our own logo and shapes drawn in the page, with no outside artwork whose licence is unclear", () => {
+    const html = fs.readFileSync("marketing/video/feature.html", "utf8");
+    expect(html).not.toMatch(/<img\b|url\((?!#)/);
+    // The font stylesheet and our white logo (assets/logo-mark.png, copied by tools/make_icons.py) are the only files.
+    const outside = [...html.matchAll(/\bhref="([^"]+)"/g)].map((m) => m[1]).filter((h) => !h.startsWith("#"));
+    expect(outside.filter((h) => !h.startsWith("https://fonts.googleapis.com/"))).toEqual(["feature-logo.png"]);
+    expect(fs.existsSync("marketing/video/feature-logo.png")).toBe(true);
+  });
+
+  it("is made only from feature.html, so the old ones can't replace it", () => {
+    const jobs = JSON.parse(fs.readFileSync("marketing/tools/stills-jobs.json", "utf8")) as { out: string; page?: string }[];
+    expect(jobs.filter((j) => j.out.includes("feature-graphic")).map((j) => j.page)).toEqual(["feature.html"]);
+    expect(fs.existsSync("scripts/generate-play-store-assets.ps1")).toBe(false);
   });
 });

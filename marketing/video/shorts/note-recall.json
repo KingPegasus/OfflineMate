@@ -1,0 +1,115 @@
+{
+  "_": "note-recall short in the gold promo style (video/short.html, tools/promo_audio.py --spec). Beats are counted from the drop at 128 bpm. Shots: [clip, from, length] in seconds of raw/short/<clip>-cfr.mp4, played at real speed. Recorded on the 0.15.0 release build, 2026-12-05 (ops_pixel, Balanced, LFM 2.5 VL 1.6B), airplane mode on.",
+  "clips": {
+    "note-recall": "../raw/short/note-recall-cfr.mp4"
+  },
+  "icon": "search",
+  "airplane": true,
+  "hook": {
+    "l1": "What did",
+    "l2": "I save?",
+    "shots": [
+      [
+        "note-recall",
+        0.6,
+        2.5
+      ]
+    ]
+  },
+  "scenes": [
+    {
+      "beats": [
+        0,
+        7
+      ],
+      "l1": "Just",
+      "l2": "ask.",
+      "shots": [
+        [
+          "note-recall",
+          3.18,
+          1.2,
+          "low"
+        ],
+        [
+          "note-recall",
+          4.58,
+          1.36,
+          "low"
+        ],
+        [
+          "note-recall",
+          5.99,
+          0.45
+        ],
+        [
+          "note-recall",
+          6.54,
+          0.27
+        ]
+      ]
+    },
+    {
+      "beats": [
+        7,
+        13
+      ],
+      "l1": "It finds",
+      "l2": "your note.",
+      "shots": [
+        [
+          "note-recall",
+          27.0,
+          2.81
+        ]
+      ]
+    },
+    {
+      "beats": [
+        13,
+        19
+      ],
+      "l1": "No internet",
+      "l2": "needed.",
+      "shots": [
+        [
+          "note-recall",
+          29.81,
+          1.09
+        ]
+      ]
+    }
+  ],
+  "end": {
+    "beat": 19,
+    "length": 3.2,
+    "tag": "No signal? Still got answers."
+  },
+  "lines": [
+    [
+      "What did I save?",
+      0.32,
+      0.95
+    ],
+    [
+      "Just ask.",
+      "b0",
+      1.0
+    ],
+    [
+      "It finds your note.",
+      "b7",
+      1.0
+    ],
+    [
+      "No internet needed.",
+      "b13",
+      1.0
+    ],
+    [
+      "OfflineMate.",
+      "end",
+      0.92
+    ]
+  ]
+}

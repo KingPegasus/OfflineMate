@@ -22,7 +22,8 @@ export async function retrieveContextForQuery(query: string, tier: ModelTier): P
     deduped.push(snippet);
     if (deduped.length >= topK) break;
   }
-  if (health.fallbackCallsSinceReset > 0) {
+  // On its own, the warning would count as one of the user's notes.
+  if (health.fallbackCallsSinceReset > 0 && deduped.length > 0) {
     return [
       "Retrieval warning: semantic embeddings are running in fallback mode, so note ranking may be lower quality.",
       ...deduped,

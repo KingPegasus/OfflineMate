@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.offlinemate'
+version = '1.0.0'
+
+android {
+  namespace "com.offlinemate.codereader"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // ZXing, the open-source QR and barcode decoder (Apache 2.0). Plain Java, offline, no Google Play services.
+  implementation "com.google.zxing:core:3.5.3"
+}

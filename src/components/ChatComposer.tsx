@@ -21,6 +21,7 @@ type Props = {
   onVoiceTranscript: (text: string) => void;
   /** Gallery image waiting to be sent with the next prompt. */
   attachedImageUri?: string | null;
+  /** Opens "Add a photo" (camera or the phone's photos). */
   onAttachImage: () => void;
   onRemoveImage: () => void;
   /** Extra row style, e.g. a max width on tablets. */
@@ -40,6 +41,8 @@ export function ChatComposer({
   onRemoveImage,
   style,
 }: Props) {
+  // Like most messaging apps, one button: the mic while there's nothing to send, Send once there is.
+  const hasContent = value.trim().length > 0 || !!attachedImageUri;
   return (
     <View style={[styles.container, style]}>
       {attachedImageUri ? (
@@ -65,7 +68,7 @@ export function ChatComposer({
           onPress={onAttachImage}
           disabled={isLoading}
           accessibilityRole="button"
-          accessibilityLabel="Attach image from gallery"
+          accessibilityLabel="Add a photo"
         >
           <Ionicons name="image-outline" size={22} color={isLoading ? "#4b5563" : "#93c5fd"} />
         </TouchableOpacity>
@@ -77,22 +80,32 @@ export function ChatComposer({
           style={styles.input}
           multiline
         />
-        <View style={styles.voiceSlot}>
-          <VoiceButton onTranscript={onVoiceTranscript} />
-        </View>
         {isLoading ? (
-          <TouchableOpacity style={styles.stopButton} onPress={onStop}>
+          <TouchableOpacity
+            style={styles.stopButton}
+            onPress={onStop}
+            accessibilityRole="button"
+            accessibilityLabel="Stop"
+          >
             <Text style={styles.stopText}>Stop</Text>
           </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[styles.sendButton, !canSubmit && styles.sendButtonDisabled]}
-            onPress={onSend}
-            disabled={!canSubmit}
-          >
-            <Text style={[styles.sendText, !canSubmit && styles.disabled]}>Send</Text>
-          </TouchableOpacity>
-        )}
+        ) : null}
+        <View style={styles.actionSlot}>
+          {hasContent ? (
+            <TouchableOpacity
+              style={[styles.sendButton, !canSubmit && styles.sendButtonDisabled]}
+              onPress={onSend}
+              disabled={!canSubmit}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              accessibilityState={{ disabled: !canSubmit }}
+            >
+              <Ionicons name="send" size={19} color={canSubmit ? "#ffffff" : "#6b7280"} style={styles.sendIcon} />
+            </TouchableOpacity>
+          ) : (
+            <VoiceButton onTranscript={onVoiceTranscript} />
+          )}
+        </View>
       </View>
     </View>
   );
@@ -147,25 +160,28 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     maxHeight: 100,
   },
-  voiceSlot: {
+  // Fixed size, so the bar doesn't change height when the mic (52 with its glow ring) becomes the send arrow (44).
+  actionSlot: {
     width: 52,
     minWidth: 52,
+    height: 52,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
   sendButton: {
-    backgroundColor: "#1f2937",
-    borderRadius: 12,
-    minWidth: 56,
-    height: 42,
+    backgroundColor: "#2563eb",
+    borderRadius: 22,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 12,
   },
   sendButtonDisabled: {
-    opacity: 0.6,
+    backgroundColor: "#1f2937",
   },
+  // The arrow's point sits right of its middle; this centres it by eye.
+  sendIcon: { marginLeft: 3 },
   stopButton: {
     backgroundColor: "#7f1d1d",
     borderRadius: 12,
@@ -176,6 +192,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   stopText: { color: "#fecaca", fontWeight: "700" },
-  sendText: { color: "#60a5fa", fontWeight: "700" },
-  disabled: { color: "#6b7280" },
 });

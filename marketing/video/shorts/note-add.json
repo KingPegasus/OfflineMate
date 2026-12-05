@@ -1,0 +1,115 @@
+{
+  "_": "note-add short in the gold promo style (video/short.html, tools/promo_audio.py --spec). Beats are counted from the drop at 128 bpm. Shots: [clip, from, length] in seconds of raw/short/<clip>-cfr.mp4, played at real speed. Recorded on the 0.15.0 release build, 2026-12-05 (ops_pixel, Balanced, LFM 2.5 VL 1.6B), airplane mode on.",
+  "clips": {
+    "note-add": "../raw/short/note-add-cfr.mp4"
+  },
+  "icon": "note",
+  "airplane": true,
+  "hook": {
+    "l1": "Don't let it",
+    "l2": "slip.",
+    "shots": [
+      [
+        "note-add",
+        0.6,
+        2.5
+      ]
+    ]
+  },
+  "scenes": [
+    {
+      "beats": [
+        0,
+        7
+      ],
+      "l1": "Just",
+      "l2": "say it.",
+      "shots": [
+        [
+          "note-add",
+          3.2,
+          1.2,
+          "low"
+        ],
+        [
+          "note-add",
+          5.23,
+          1.36,
+          "low"
+        ],
+        [
+          "note-add",
+          6.64,
+          0.45
+        ],
+        [
+          "note-add",
+          7.19,
+          0.27
+        ]
+      ]
+    },
+    {
+      "beats": [
+        7,
+        13
+      ],
+      "l1": "Saved as",
+      "l2": "a note.",
+      "shots": [
+        [
+          "note-add",
+          26.85,
+          3.45
+        ]
+      ]
+    },
+    {
+      "beats": [
+        13,
+        19
+      ],
+      "l1": "Find it",
+      "l2": "in Notes.",
+      "shots": [
+        [
+          "note-add",
+          33.7,
+          1.7
+        ]
+      ]
+    }
+  ],
+  "end": {
+    "beat": 19,
+    "length": 3.2,
+    "tag": "No signal? Still got answers."
+  },
+  "lines": [
+    [
+      "Don't let it slip.",
+      0.32,
+      0.95
+    ],
+    [
+      "Just say it.",
+      "b0",
+      1.0
+    ],
+    [
+      "Saved as a note.",
+      "b7",
+      1.0
+    ],
+    [
+      "Find it in Notes.",
+      "b13",
+      1.0
+    ],
+    [
+      "OfflineMate.",
+      "end",
+      0.92
+    ]
+  ]
+}

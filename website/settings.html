@@ -8,7 +8,7 @@
       name="description"
       content="What each OfflineMate setting does: model tiers, spoken replies, web search and weather, chat history, clearing chats and memories, and what stays on your phone."
     />
-    <meta name="theme-color" content="#020617" />
+    <meta name="theme-color" content="#0a1430" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <link rel="canonical" href="https://offlinemate.com/settings.html" />
 
@@ -38,7 +38,7 @@
 
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/home.css" />
 
     <script type="application/ld+json">
       {
@@ -71,33 +71,31 @@
     </script>
   </head>
   <body>
-    <div class="bg-grid" aria-hidden="true"></div>
-    <div class="bg-glow" aria-hidden="true"></div>
 
     <a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/offlinemate-s.png" alt="" width="34" height="34">OfflineMate</a>
+    <nav aria-label="Main">
+      <a href="/#features">Features</a>
+      <a href="/videos.html">Videos</a>
+      <a href="/models.html">Models</a>
+      <a href="/run-ai-offline-on-android.html">Guide</a>
+      <a href="/#faq">Questions</a>
+      <a class="keep" href="/#get">Get the app</a>
+    </nav>
+  </div>
+</header>
 
     <div class="page">
       <div class="shell">
-        <header class="site-nav">
-          <a class="nav-brand" href="/">
-            <img class="nav-logo" src="/offlinemate-s.png" width="32" height="32" alt="" decoding="async" />
-            OfflineMate
-          </a>
-          <nav class="nav-links" aria-label="Primary">
-            <a href="/#features">Features</a>
-            <a href="/models.html">Models</a>
-            <a href="/run-ai-offline-on-android.html">Guide</a>
-            <a href="/privacy.html">Privacy</a>
-            <a class="nav-cta" href="https://github.com/KingPegasus/OfflineMate">GitHub</a>
-          </nav>
-        </header>
 
         <main id="main">
           <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a> / <span aria-current="page">Settings</span></nav>
 
           <header class="page-header">
             <h1>OfflineMate settings explained</h1>
-            <p class="lead">
+            <p class="page-lead">
               Every option in the Settings tab, what it does, and what it means for your privacy. In the app, tap the
               <strong>ⓘ</strong> next to any option for the same explanation.
             </p>
@@ -152,7 +150,7 @@
                 While it runs you see the size, speed and time left, with a <strong>Cancel download</strong> button.
                 You can’t use the rest of the app until the download finishes or you cancel it. If you already have an
                 assistant on your phone, cancelling takes you back to it.
-                Please keep the app open, as the download may stop if you switch to another app.
+                The download keeps going if you switch to another app.
               </p>
               <p>
                 To free up space, tap a size to see its models, then tap <strong>Delete</strong> next to one you don’t
@@ -182,7 +180,8 @@
                   <dd>
                     When on, questions that need current information are looked up online. Web searches go to
                     <strong>DuckDuckGo</strong>, and the query can be your whole message. Weather questions send only the
-                    <strong>place name</strong> to <strong>Open-Meteo</strong>. Turn it off to keep every request on your
+                    <strong>place name</strong> to <strong>Open-Meteo</strong>. If you tap a page that was found, it opens
+                    outside the app. Turn it off to keep every request on your
                     phone; this is the only switch that sends your words anywhere.
                   </dd>
                 </div>
@@ -204,13 +203,15 @@
                     late.
                   </dd>
                 </div>
-                <div id="clear-chats-and-memories">
-                  <dt>Clear chats and memories</dt>
+                <div id="delete-data">
+                  <dt>Delete data</dt>
                   <dd>
-                    Deletes all chats and every saved memory on your phone, after you confirm. Memories are messages that
-                    start with “remember” (for example “remember my locker code is 42”); OfflineMate keeps them for later
-                    answers even when chat history is off. Notes aren’t affected. To delete one chat, open
-                    <strong>Open chats</strong> in the Chat tab and swipe left or tap Delete.
+                    Deletes the <strong>chats</strong>, <strong>memories</strong> or <strong>notes</strong> on your phone,
+                    each on its own, after you confirm. Chats and memories are ticked to start with; notes aren’t. Memories
+                    are messages that start with “remember” (for example “remember my locker code is 42”); OfflineMate keeps
+                    them for later answers even when chat history is off; you can see and delete them one by one in <strong>Notes → Memories</strong>. Models, settings and backup files aren’t deleted.
+                    To delete one chat, open <strong>Open chats</strong> in the Chat tab; to delete one note, tap Delete in
+                    Notes.
                   </dd>
                 </div>
                 <div id="rate">
@@ -220,8 +221,61 @@
                 <div id="show-technical-details">
                   <dt>Show technical details <span class="settings-default">Off by default</span></dt>
                   <dd>
-                    Under <strong>Advanced</strong>. Shows the reply speed under each answer (in tokens per second), the
-                    exact model name and id in Chat and Settings, and tool ids in the Tools tab.
+                    Under <strong>Advanced</strong>. Shows how the model thought each answer through, the reply speed
+                    under each answer (in tokens per second), the exact model name and id in Chat and Settings, and tool
+                    ids in the Tools tab. When it's off, Chat shows dots while the model thinks.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
+          <section aria-labelledby="backup">
+            <h2 id="backup">Backup <span class="settings-default">Android</span></h2>
+            <div class="prose card">
+              <dl class="settings-list">
+                <div id="set-up-backup">
+                  <dt>Set up backup</dt>
+                  <dd>
+                    Backs up your notes, memories and, if you choose, your chats and the photos in them to one file.
+                    <strong>Where to keep it?</strong> offers <strong>Cloud</strong> (Google Drive, Dropbox, OneDrive…) or
+                    <strong>This phone</strong>. For Cloud, tap ☰ in Android’s Save screen and pick your account; next time it
+                    opens there. A cloud app uploads the file, and each new copy,
+                    to its cloud, including weekly copies, without asking each time. Models aren’t included, because you can
+                    download them again. Once it’s set up, Settings shows when you last backed up.
+                  </dd>
+                </div>
+                <div id="backup-password">
+                  <dt>Protect with a password <span class="settings-default">On by default</span></dt>
+                  <dd>
+                    The backup is encrypted on your phone (AES-256), so only your password opens it. Without a password,
+                    anyone who gets the file can read it. If you forget the password, the backup can’t be opened, and
+                    nobody can reset it.
+                  </dd>
+                </div>
+                <div id="back-up-now">
+                  <dt>Back up now</dt>
+                  <dd>
+                    Saves a new copy to every place your backup is kept, straight away, and tells you if a place didn’t
+                    work. Settings shows when you last backed up.
+                  </dd>
+                </div>
+                <div id="backup-settings">
+                  <dt>Backup settings</dt>
+                  <dd>
+                    Choose what’s in the backup, change its password, and turn <strong>Back up every week</strong> on or
+                    off (on by default: when you open the app and a week has passed, it saves a new copy). You can keep the
+                    backup in more than one place with <strong>Add place</strong>, remove a place, or
+                    <strong>Turn off backup</strong>; your files stay where they are. Google Drive keeps older versions of
+                    the file for a while.
+                  </dd>
+                </div>
+                <div id="restore-a-backup">
+                  <dt>Restore from a backup</dt>
+                  <dd>
+                    Opens a backup you saved. <strong>Add to what’s here</strong> keeps everything on your phone and adds
+                    what’s missing; <strong>Replace everything</strong> deletes your notes, memories and chats first.
+                    Restoring chats turns on <a href="#persist-chat-history">Keep chat history</a>, so they stay.
                   </dd>
                 </div>
               </dl>
@@ -237,8 +291,8 @@
                 <strong>Web search and weather</strong> is on, for web search and weather.
               </p>
               <p>
-                Your notes, contacts, calendar and voice never leave your phone. There’s no account and no OfflineMate
-                server. Read the <a href="/privacy.html">privacy summary</a> or the
+                Your notes, contacts, calendar and voice never leave your phone, unless you save a
+                <a href="#backup">backup</a> somewhere else. There’s no account and no OfflineMate server. Read the <a href="/privacy.html">privacy summary</a> or the
                 <a href="https://github.com/KingPegasus/OfflineMate/blob/main/docs/legal/privacy-policy.md">full privacy policy</a>.
               </p>
             </div>

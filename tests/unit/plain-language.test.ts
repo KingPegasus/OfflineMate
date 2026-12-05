@@ -43,7 +43,7 @@ describe("Tools tab wording", () => {
     expect(HELP_TOPICS.length).toBeGreaterThanOrEqual(4);
     for (const topic of HELP_TOPICS) {
       expect(topic.body.length).toBeLessThan(200);
-      expect(`${topic.title} ${topic.body}`).not.toMatch(/(LLM|RAG|model file|tier|DNS|token|API|Whisper)/i);
+      expect(`${topic.title} ${topic.body}`).not.toMatch(/\b(LLM|RAG|model file|tier|DNS|token|API|Whisper)\b/i);
     }
   });
 

@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { getDeviceRamGb, getDeviceTierRecommendation } from "@/utils/device-profiler";
 import {
@@ -23,6 +23,7 @@ import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { READABLE_MAX_WIDTH } from "@/utils/layout";
 import { formatBytes } from "@/utils/download-format";
 import { describePhoneRam, describeRecommendation } from "@/utils/tier-recommendation";
+import { checkModelDownload, tierNeedsLabel, tierTooBig } from "@/utils/ram-rules";
 import type { ModelTier } from "@/types/assistant";
 
 /** Everything the first download fetches for a tier and model: chat, voice input and notes search. */
@@ -57,6 +58,12 @@ export default function OnboardingScreen() {
   const completeOnboarding = useSettingsStore((s) => s.completeOnboarding);
   // Only the first setup follows the recommendation; running setup again from Settings keeps the user's choice.
   const followRecommendation = useRef(!hasCompletedOnboarding);
+  /** The newest tap on a size, so a slow check for an older one can't replace it. */
+  const latestTap = useRef(0);
+  const isDownloadingRef = useRef(false);
+  useEffect(() => {
+    isDownloadingRef.current = isDownloading;
+  }, [isDownloading]);
 
   useEffect(() => {
     void getDeviceRamGb()
@@ -100,7 +107,18 @@ export default function OnboardingScreen() {
             .catch(() => false),
         ),
       );
-      if (!readiness.some(Boolean)) commitPick();
+      // Never save a size that's too big for the phone: it can't be downloaded. This can happen if Skip is
+      // tapped before the recommendation loads, because the default saved size is Balanced.
+      const ram = phoneRamGb ?? (await getDeviceRamGb().catch(() => null));
+      if (!readiness.some(Boolean)) {
+        if (tierTooBig(selectedTier, ram)) {
+          const fits = await getDeviceTierRecommendation().catch(() => "lite" as const);
+          setTier(fits);
+          setTierModelId(fits, null);
+        } else {
+          commitPick();
+        }
+      }
     }
     completeOnboarding();
     router.replace("/chat");
@@ -113,8 +131,21 @@ export default function OnboardingScreen() {
   const isRecommended = recommended === selectedTier && usesDefaultModel;
   const headline = describeRecommendation(tierSpec.label, formatBytes(totalDownloadBytes(selectedTier, selectedModelId)));
 
-  const chooseTier = (tier: ModelTier) => {
+  const chooseTier = async (tier: ModelTier) => {
     if (isDownloading) return;
+    const tap = ++latestTap.current;
+    // Too big for this phone, unless it's already downloaded.
+    if (tierTooBig(tier, phoneRamGb)) {
+      const modelId = tierModelIds[tier] ?? null;
+      const ready = await getTierChatAssetReadiness(tier, modelId).then((r) => r.ready).catch(() => false);
+      // Another size was tapped, or a download started, while this was checked.
+      if (tap !== latestTap.current || isDownloadingRef.current) return;
+      const check = checkModelDownload(tier, resolveModelForTier(tier, modelId), phoneRamGb);
+      if (!ready && check.kind === "blocked") {
+        Alert.alert(check.title, check.message);
+        return;
+      }
+    }
     followRecommendation.current = false;
     // Until the downloader checks the new pick, it isn't known to be downloaded; a stale "ready" from
     // the previous pick would otherwise save this one.
@@ -204,9 +235,9 @@ export default function OnboardingScreen() {
                 return (
                   <Pressable
                     key={tier.key}
-                    onPress={() => chooseTier(tier.key)}
+                    onPress={() => void chooseTier(tier.key)}
                     accessibilityRole="radio"
-                    accessibilityLabel={`${tier.label}, for phones with ${tier.ramLabel}${tier.key === recommended ? ", recommended" : ""}`}
+                    accessibilityLabel={`${tier.label}, for phones with ${tier.ramLabel}${tier.key === recommended ? ", recommended" : tierTooBig(tier.key, phoneRamGb) ? ", too big for this phone" : ""}`}
                     accessibilityState={{ selected, disabled: isDownloading }}
                     style={[styles.sizeCell, selected && styles.optionSelected, isDownloading && styles.disabled]}
                   >
@@ -217,6 +248,10 @@ export default function OnboardingScreen() {
                       // One line on narrow phones (360 dp wide): shrink the text rather than wrap "Recommende / d".
                       <Text style={styles.tag} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                         Recommended
+                      </Text>
+                    ) : tierTooBig(tier.key, phoneRamGb) ? (
+                      <Text style={styles.tooBig} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                        {tierNeedsLabel(tier.key)}
                       </Text>
                     ) : null}
                   </Pressable>
@@ -277,7 +312,7 @@ export default function OnboardingScreen() {
           // Chat and voice need these files, so don't offer Chat until they're here (Cancel is on the
           // progress card). Leaving mid-download used to open Chat with nothing ready.
           <Text style={styles.waitNote}>
-            You can start chatting as soon as the download finishes. Please keep OfflineMate open, as it may stop if you switch to another app.
+            You can start chatting as soon as the download finishes. It keeps going if you switch to another app.
           </Text>
         ) : (
           <>
@@ -315,6 +350,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: "#111827", borderRadius: 14, padding: 16, gap: 10, borderWidth: 1, borderColor: "#1f2937" },
   eyebrow: { color: "#93c5fd", fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
   headline: { color: "#f9fafb", fontSize: 20, fontWeight: "800" },
+  tooBig: { color: "#fcd34d", fontSize: 11, fontWeight: "700", marginTop: 4 },
   choiceToggle: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 4 },
   link: { color: "#93c5fd", fontWeight: "600" },
   choices: { gap: 8 },

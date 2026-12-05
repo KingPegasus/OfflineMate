@@ -23,20 +23,21 @@ ORDER = ["alarm", "note-add", "note-recall", "calendar", "contact", "tech"]
 # P (optional): where the first clip starts, when something happens before typing (the photo being attached).
 # pre (optional): [from, to] played before P, then a fade, so the photo picker doesn't flash when it closes.
 # skip (optional): [from, to] cut out between typing and sending, where nothing changes.
-# Re-recorded on the final 0.14.0 build (checked with frame differences); "tech" is still the 0.11.0 clip. The
-# model's wait on the emulator (15-60 s) is cut to the "wait" segment.
+# Re-recorded on the 0.15.0 release build (2026-12-05, ops_pixel, Balanced, LFM 2.5 VL 1.6B), checked with frame
+# differences: T = "type" event + 1.16, D = "typed" + 0.83, S = "send" + 0.81. Every tool request waited 20 s for the
+# planner on the emulator; the wait (15-75 s) is cut to the "wait" segment. note-recall starts after a flicker of "The user".
 CUTS = {
-    "alarm": dict(T=3.27, D=4.37, S=5.20, segs=[(5.9, 7.6, "wait"), (27.1, 30.2, "result"), (30.8, 33.8, "reply")]),
-    "note-add": dict(T=3.27, D=5.42, S=6.20, segs=[(6.9, 8.6, "wait"), (26.4, 29.7, "reply"), (33.1, 34.8, "result")]),
-    "note-recall": dict(T=3.27, D=4.70, S=5.50, segs=[(6.2, 7.9, "wait"), (38.4, 42.6, "stream")]),
-    "calendar": dict(T=3.27, D=4.28, S=5.07, segs=[(5.8, 7.5, "wait"), (25.35, 29.1, "reply")]),
-    "contact": dict(T=3.27, D=3.87, S=4.67, segs=[(5.4, 7.1, "wait"), (25.2, 28.9, "reply")]),
-    "tech": dict(T=3.31, D=4.99, S=5.83, segs=[(6.43, 14.6, "stream")]),
+    "alarm": dict(T=3.27, D=4.40, S=5.28, segs=[(5.98, 7.68, "wait"), (27.5, 30.05, "result"), (32.15, 35.1, "reply")]),
+    "note-add": dict(T=3.30, D=5.63, S=6.49, segs=[(7.19, 8.89, "wait"), (26.85, 30.3, "reply"), (33.7, 35.4, "result")]),
+    "note-recall": dict(T=3.28, D=4.98, S=5.84, segs=[(6.54, 8.24, "wait"), (27.0, 30.9, "reply")]),
+    "calendar": dict(T=3.33, D=4.80, S=5.68, segs=[(6.38, 8.08, "wait"), (26.0, 29.6, "reply")]),
+    "contact": dict(T=3.33, D=4.12, S=5.00, segs=[(5.7, 7.4, "wait"), (26.5, 30.2, "reply")]),
+    "tech": dict(T=3.27, D=4.84, S=5.71, segs=[(6.41, 8.11, "wait"), (9.4, 17.9, "stream")]),
     # Recorded online (weather needs the internet): a short only, not in the airplane-mode compilation.
-    "weather": dict(T=3.27, D=4.52, S=5.33, segs=[(6.0, 7.7, "wait"), (27.3, 31.3, "reply")]),
+    "weather": dict(T=3.29, D=5.25, S=6.11, segs=[(6.81, 8.51, "wait"), (29.0, 33.0, "reply")]),
     # The photo picked in the system picker, the question typed, then the answer streaming in.
-    "photo": dict(pre=(3.6, 4.9), P=7.0, T=8.20, D=9.0, skip=(9.6, 11.3), S=11.83,
-                  segs=[(12.5, 14.2, "wait"), (62.1, 67.2, "stream")]),
+    "photo": dict(pre=(7.3, 8.9), P=9.6, T=11.88, D=12.72, skip=(13.3, 15.4), S=15.88,
+                  segs=[(16.58, 18.28, "wait"), (87.9, 93.0, "stream")]),
 }
 REPLY_SHOWS = 0.15      # after a reply segment starts
 STREAM_ANSWER = 1.6     # into a stream: enough of the first sentence is on screen
