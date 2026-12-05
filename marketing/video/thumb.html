@@ -7,7 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Outfit:wght@700;800;900&display=block" rel="stylesheet" />
 <style>
   /* Video thumbnails and covers. Rendered by tools/stills.mjs with "page": "thumb.html".
-     Params: layout = wide (YouTube 1280x720, LinkedIn 1200x627) | tall (Reels/Shorts cover 1080x1920) | square | portrait (Google Ads 1200x1500),
+     Params: layout = wide (YouTube 1280x720, LinkedIn 1200x627) | tall (Reels/Shorts cover 1080x1920) | square | portrait (Google Ads 1200x1500) | reel (Instagram Reel cover 1080x1920),
      shot (usecases/shots/<id>.png), head (HTML, <em> for the accent), kicker, badge, bubble (the prompt). */
   /* Gold theme (0.15.0), the same as the feature graphic and the promo video: navy and blue on gold. */
   :root { --gold: #ffcf3f; --navy: #0b1a6e; --text: var(--navy); --muted: rgba(11,26,110,.78); --accent: #1436c9; --pink: #f0342c; }
@@ -37,6 +37,12 @@
   body.wide .text { left: 70px; top: 70px; width: 760px; }
   body.wide .brand { left: 70px; bottom: 56px; }
   body.wide.li .head { font-size: 92px; } body.wide.li .phone { width: 300px; height: 667px; margin-top: -333px; }
+  /* reel: Instagram Reel cover 1080x1920. The profile grid shows only the middle 3:4 (y 240-1680), so the brand, words and
+     the top of the phone screen all sit inside it; the phone runs off the bottom. */
+  body.reel .brand { left: 90px; top: 290px; }
+  body.reel .text { left: 90px; top: 395px; width: 900px; gap: 26px; }
+  body.reel .head { font-size: 128px; }
+  body.reel .phone { width: 560px; height: 1244px; left: 50%; margin-left: -280px; top: 905px; --rot: 4deg; }
   body.tall .phone { width: 600px; height: 1333px; left: 50%; margin-left: -300px; top: 650px; --rot: 5deg; }
   body.tall .text { left: 80px; top: 150px; width: 920px; }
   body.tall .head { font-size: 132px; }

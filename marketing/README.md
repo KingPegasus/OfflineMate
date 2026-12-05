@@ -42,6 +42,7 @@ Source and build scripts for the demo video, website images and Play Store graph
 - `out/offlinemate-demo-1080x1080.mp4`: square, for LinkedIn.
 - `out/offlinemate-demo.en.srt`: captions, for all three.
 - `out/ads/*-portrait-1200x1500.png`: 4:5 images for Google Ads, made from the `video/shots/` and `video/usecases/shots/` screenshots with `video/thumb.html` (`layout=portrait`). Not kept in git: run `node stills.mjs ad-portrait.json` in `tools/` to make them (last made 2026-12-06, from the 0.15.0 screenshots).
+- `out/instagram/`: the Instagram Reels pack for 0.15.0: eight Reel covers (1080×1920, layout `reel` in `video/thumb.html`, which keeps the words and phone screen inside the profile grid's middle 3:4) and `README.md` with the posting order, captions and the AI-label steps. To remake the covers, run `node stills.mjs ig-covers.json` in `tools/`.
 - `../assets/play-store-listing/`: Play Store graphics (copied from `out/store/`; see its README).
 - `../website/media/`, `../website/screenshots/*.webp` (phone and `tablet-*`), `../website/og-image.jpg`: the website copies.
 - `../website/media/uses/`: the seven gold shorts on the website's Videos page (720×720 H.264 from `out/shorts/`, posters from the frame at 7.5 s, captions converted from the SRTs). Made by `web_assets.py uses`. Also update their dates and lengths in `website/videos.html`.
