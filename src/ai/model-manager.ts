@@ -5,6 +5,7 @@ import { assertAiModelsSupported } from "@/ai/ai-support";
 import { downloadKeepAlive } from "@/ai/download-keepalive";
 import { beginDownload, useDownloadStore, type DownloadKind } from "@/stores/download-store";
 import type { ModelTier } from "@/types/assistant";
+import { isOfflineState, isPhoneOffline } from "@/utils/network-status";
 import { ALL_MINILM_L6_V2 } from "react-native-executorch/legacy";
 
 const MODELS_DIR = `${FileSystem.documentDirectory}models`;
@@ -75,18 +76,6 @@ function urlToFilename(url: string) {
   return sanitizeFilename(basename || `asset-${Date.now()}.bin`);
 }
 
-const GEMMA_TEXT_ID = "gemma4-e2b";
-const GEMMA_PHOTO_ID = "gemma4-e2b-multimodal";
-
-/**
- * Model files are saved under their published name, but both Gemma 4 E2B models are published with
- * the same one. Since 0.12.0 each counted as the other's file, so the wrong one could load. The text
- * model keeps that name; `separateGemmaPhotoModel` renames a photo model saved under it.
- */
-const MODEL_FILENAMES: Record<string, string> = {
-  [`${GEMMA_PHOTO_ID}-model`]: "gemma4_e2b_multimodal.pte",
-};
-
 export function isTokenizerAssetId(id: string) {
   return id.endsWith("-tokenizer") || id.endsWith("-tokenizer-config");
 }
@@ -131,7 +120,7 @@ export function getTierAssets(tier: ModelTier, modelId?: string | null): AssetTo
             ? // Every model publishes `tokenizer.json` / `tokenizer_config.json`; key by asset id so
               // alternates (and the embedding model) never reuse another model's tokenizer file.
               sanitizeFilename(`${it.id}.json`)
-            : (MODEL_FILENAMES[it.id] ?? urlToFilename(it.url))
+            : urlToFilename(it.url)
     }`,
   }));
 }
@@ -291,14 +280,6 @@ const STALL_CHECK_MS = 5_000;
 export const OFFLINE_WAIT_MS = 120_000;
 const OFFLINE_CHECK_MS = 1_000;
 
-async function isOffline(): Promise<boolean> {
-  try {
-    return (await Network.getNetworkStateAsync()).isConnected === false;
-  } catch {
-    return false; // Unknown: use the normal retries.
-  }
-}
-
 /** True once the phone is online again; false when it's still offline after the wait, or cancelled. */
 async function waitForInternet(entry: InFlightDownload): Promise<boolean> {
   useDownloadStore.setState({ waitingForInternet: true });
@@ -306,7 +287,7 @@ async function waitForInternet(entry: InFlightDownload): Promise<boolean> {
     const until = Date.now() + OFFLINE_WAIT_MS;
     while (!entry.cancelled && Date.now() < until) {
       await sleep(OFFLINE_CHECK_MS);
-      if (!(await isOffline())) return !entry.cancelled;
+      if (!(await isPhoneOffline())) return !entry.cancelled;
     }
     return false;
   } finally {
@@ -533,7 +514,7 @@ async function downloadAssetOnce(asset: AssetToDownload, entry: InFlightDownload
       }
       if (resumeFrom === 0) await FileSystem.deleteAsync(partPath, { idempotent: true }).catch(() => undefined);
       if (entry.cancelled) break;
-      if (transient && resumePartialDownloads && attempt < DOWNLOAD_MAX_ATTEMPTS && (await isOffline())) {
+      if (transient && resumePartialDownloads && attempt < DOWNLOAD_MAX_ATTEMPTS && (await isPhoneOffline())) {
         console.log("[OfflineMate] Download waiting for internet", { id: asset.id, resumeFrom });
         // Being offline isn't a failed try. Still offline after the wait: keep the part for Try again.
         if (await waitForInternet(entry)) continue;
@@ -582,24 +563,28 @@ export async function cleanupStalePartFiles(keep: readonly string[] = []): Promi
 }
 
 /**
- * Between the two Gemma 4 E2B models on every platform (Hugging Face sizes, v0.9.0). Text: 2.57 GB
- * (Android), 2.89 GB (iOS), 2.64 GB (XNNPACK). Photo: 4.37 GB, 3.18 GB and 4.69 GB.
+ * Models removed from the app in 0.15.0: Gemma 4 E2B (text and photo), Llama 3.2 (1B and 3B) and Qwen 3 4B. Their
+ * files start with these names, both the model files (from their published names) and the tokenizers (from their
+ * ids). No model still offered has a file starting with them.
  */
-export const GEMMA_PHOTO_MIN_BYTES = 3_000_000_000;
+export const REMOVED_MODEL_FILE_PREFIXES = ["gemma", "llama", "qwen_3_4b_", "qwen3-4b-"] as const;
 
-/** Call once at app start, before anything checks which models are here. Returns true when it renamed one. */
-export async function separateGemmaPhotoModel(): Promise<boolean> {
-  const fileOf = (tier: ModelTier, id: string) =>
-    getTierAssets(tier, id).find((asset) => asset.id === `${id}-model`)?.destination;
-  const shared = fileOf("standard", GEMMA_TEXT_ID);
-  const photo = fileOf("full", GEMMA_PHOTO_ID);
-  if (!shared || !photo || shared === photo) return false;
-  const [current, renamed] = await Promise.all([FileSystem.getInfoAsync(shared), FileSystem.getInfoAsync(photo)]);
-  if (!current.exists || renamed.exists) return false;
-  if (!("size" in current) || typeof current.size !== "number" || current.size < GEMMA_PHOTO_MIN_BYTES) return false;
-  await FileSystem.moveAsync({ from: shared, to: photo });
-  console.log("[OfflineMate] Renamed the Gemma photo model's file:", current.size);
-  return true;
+/**
+ * Call once at app start: deletes the files of removed models, which can be 1 to 4.7 GB each. Anyone who had one
+ * selected gets the size's default model (settings migration), which Chat or Settings then downloads.
+ */
+export async function deleteRemovedModelFiles(): Promise<number> {
+  const dir = await FileSystem.getInfoAsync(MODELS_DIR);
+  if (!dir.exists) return 0;
+  const names = await FileSystem.readDirectoryAsync(MODELS_DIR);
+  const removed = names.filter((name) =>
+    REMOVED_MODEL_FILE_PREFIXES.some((prefix) => name.toLowerCase().startsWith(prefix)),
+  );
+  for (const name of removed) {
+    await FileSystem.deleteAsync(`${MODELS_DIR}/${name}`, { idempotent: true });
+    console.log("[OfflineMate] Deleted a removed model's file:", name);
+  }
+  return removed.length;
 }
 
 const REMOTE_SIZE_TIMEOUT_MS = 8000;
@@ -730,7 +715,7 @@ export async function checkDownloadPreflight(
   try {
     const state = await Network.getNetworkStateAsync();
     onMobileData = state.type === Network.NetworkStateType.CELLULAR;
-    offline = state.isConnected === false;
+    offline = isOfflineState(state);
   } catch {
     // Unknown network: don't block the download.
   }

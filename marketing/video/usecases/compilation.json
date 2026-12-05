@@ -1,7 +1,7 @@
 {
   "id": "compilation",
   "style": "calm",
-  "duration": 92.11,
+  "duration": 93.66,
   "screen": "raw/uc/compilation-screen.mp4",
   "screenStart": 6.0,
   "phone": {
@@ -25,17 +25,17 @@
       "hook": "Up early <em>tomorrow?</em>",
       "promptAt": 8.9,
       "prompt": "Wake me up at 6:30 tomorrow",
-      "cps": 18.9,
-      "answerAt": 17.18,
-      "answer": "Alarm set for 06:30: Wake me up",
+      "cps": 23.9,
+      "answerAt": 15.91,
+      "answer": "Alarm set for tomorrow at 6:30 AM.",
       "after": {
         "head": "A real alarm in your <em>Clock app</em>",
         "sub": "Set on the phone. No internet needed.",
-        "at": 13.58
+        "at": 13.31
       },
       "t": [
         6.0,
-        19.83
+        18.71
       ]
     },
     {
@@ -44,19 +44,19 @@
       "chip": "Airplane mode on",
       "online": false,
       "hook": "Don't let it <em>slip</em>",
-      "promptAt": 22.93,
+      "promptAt": 21.81,
       "prompt": "Save a note: book the car service for Saturday",
-      "cps": 22.1,
-      "answerAt": 28.31,
-      "answer": "Note saved: Book car service",
+      "cps": 19.7,
+      "answerAt": 27.45,
+      "answer": "Note saved: book the car service for Saturday",
       "after": {
         "head": "Saved in <em>Notes</em>",
         "sub": "Stored on your phone. No account, no cloud.",
-        "at": 31.56
+        "at": 30.85
       },
       "t": [
-        20.03,
-        33.16
+        18.91,
+        32.45
       ]
     },
     {
@@ -65,14 +65,14 @@
       "chip": "Airplane mode on",
       "online": false,
       "hook": "What did I <em>save?</em>",
-      "promptAt": 36.26,
+      "promptAt": 35.55,
       "prompt": "What did I save about the dentist?",
-      "cps": 20.7,
-      "answerAt": 41.21,
-      "answer": "You saved that a dentist appointment is on Friday at 3pm.",
+      "cps": 20.0,
+      "answerAt": 40.56,
+      "answer": "Here's what your note says: \"Dentist appointment is Friday at 3pm. Bring the insurance card.\"",
       "t": [
-        33.36,
-        44.96
+        32.65,
+        44.31
       ]
     },
     {
@@ -81,14 +81,14 @@
       "chip": "Airplane mode on",
       "online": false,
       "hook": "What's on <em>tomorrow?</em>",
-      "promptAt": 48.06,
+      "promptAt": 47.41,
       "prompt": "What's on my calendar tomorrow?",
-      "cps": 24.2,
-      "answerAt": 52.64,
+      "cps": 21.1,
+      "answerAt": 52.21,
       "answer": "1 event tomorrow:\n- Dentist appointment, 3:00 PM – 4:00 PM",
       "t": [
-        45.16,
-        56.46
+        44.51,
+        56.03
       ]
     },
     {
@@ -97,14 +97,14 @@
       "chip": "Airplane mode on",
       "online": false,
       "hook": "Need a number <em>fast?</em>",
-      "promptAt": 59.56,
+      "promptAt": 59.13,
       "prompt": "What's Ali's number?",
       "cps": 25.3,
-      "answerAt": 63.65,
+      "answerAt": 63.25,
       "answer": "Found 1 contact for \"Ali\".\n- Ali Khan: +92 300 1234567",
       "t": [
-        56.66,
-        67.67
+        56.23,
+        67.27
       ]
     },
     {
@@ -113,32 +113,32 @@
       "chip": "Airplane mode on",
       "online": false,
       "hook": "What is <em>RAG?</em>",
-      "promptAt": 70.77,
+      "promptAt": 70.37,
       "prompt": "What is RAG in AI? Explain simply.",
-      "cps": 20.2,
-      "answerAt": 75.49,
-      "answer": "RAG (Retrieval-Augmented Generation) in AI is a technique that improves large language models (LLMs)…",
+      "cps": 21.7,
+      "answerAt": 76.71,
+      "answer": "RAG stands for Retrieval-Augmented Generation. It is a technique in AI that combines the strengths of two methods…",
       "after": {
         "head": "Written <em>on the phone</em>",
-        "sub": "Gemma 4 E2B, running offline at real speed.",
-        "at": 80.46
+        "sub": "LFM 2.5 VL 1.6B, running offline at real speed.",
+        "at": 82.01
       },
       "t": [
-        67.87,
-        82.06
+        67.47,
+        83.61
       ]
     },
     {
       "t": [
-        82.26,
-        85.89
+        83.81,
+        87.44
       ],
       "kicker": "Offline",
       "chip": "No internet at all",
       "hook": "Recorded in <em>airplane mode</em>"
     }
   ],
-  "end": 85.89,
+  "end": 87.44,
   "vo": [
     {
       "at": 0.35,
@@ -149,169 +149,171 @@
       "text": "Need to be up early tomorrow? Just ask."
     },
     {
-      "at": 13.83,
+      "at": 13.56,
       "text": "OfflineMate sets a real alarm in your Clock app. No internet needed."
     },
     {
-      "at": 20.28,
+      "at": 19.16,
       "text": "Something you can't forget? Tell OfflineMate."
     },
     {
-      "at": 28.56,
+      "at": 27.7,
       "text": "It's saved in Notes, and it stays on your phone."
     },
     {
-      "at": 33.61,
+      "at": 32.9,
       "text": "Can't remember the details? Ask your notes."
     },
     {
-      "at": 41.46,
-      "text": "It finds the right note in seconds, on your device."
+      "at": 40.81,
+      "text": "It finds the right note, on your device."
     },
     {
-      "at": 45.41,
+      "at": 44.76,
       "text": "What does tomorrow look like? Just ask."
     },
     {
-      "at": 52.89,
+      "at": 52.46,
       "text": "It reads your calendar privately, even in airplane mode."
     },
     {
-      "at": 56.91,
+      "at": 56.48,
       "text": "Need a number, fast?"
     },
     {
-      "at": 63.9,
+      "at": 63.5,
       "text": "It looks up your contacts on the phone. Nothing is uploaded."
     },
     {
-      "at": 68.12,
+      "at": 67.72,
       "text": "Curious about A.I.? Ask anything."
     },
     {
-      "at": 75.74,
+      "at": 76.96,
       "text": "The answer is written by a model running on your phone. No cloud."
     },
     {
-      "at": 82.56,
+      "at": 84.11,
       "text": "Everything you just saw was recorded in airplane mode."
     },
     {
-      "at": 86.39,
+      "at": 87.94,
       "text": "OfflineMate. Private A.I. that works offline. Get it free on Google Play."
     }
   ],
   "clips": [
     {
       "src": "raw/uc/alarm.mp4",
-      "from": 2.81,
-      "to": 6.19,
+      "from": 2.77,
+      "to": 5.88,
       "hold": 2.4
     },
     {
       "src": "raw/uc/alarm.mp4",
-      "from": 9.6,
-      "to": 11.3
+      "from": 5.98,
+      "to": 7.68
     },
     {
       "src": "raw/uc/alarm.mp4",
-      "from": 11.3,
-      "to": 11.6
+      "from": 27.5,
+      "to": 30.05,
+      "fade": 0.4
     },
     {
       "src": "raw/uc/alarm.mp4",
-      "from": 12.85,
-      "to": 16.1
-    },
-    {
-      "src": "raw/uc/alarm.mp4",
-      "from": 16.1,
-      "to": 18.9,
+      "from": 32.15,
+      "to": 35.1,
+      "fade": 0.4,
       "holdEnd": 0.2
     },
     {
       "src": "raw/uc/note-add.mp4",
+      "from": 2.8,
+      "to": 7.09,
+      "hold": 2.4
+    },
+    {
+      "src": "raw/uc/note-add.mp4",
+      "from": 7.19,
+      "to": 8.89
+    },
+    {
+      "src": "raw/uc/note-add.mp4",
+      "from": 26.85,
+      "to": 30.3
+    },
+    {
+      "src": "raw/uc/note-add.mp4",
+      "from": 33.7,
+      "to": 35.4,
+      "holdEnd": 0.2
+    },
+    {
+      "src": "raw/uc/note-recall.mp4",
       "from": 2.78,
-      "to": 6.81,
-      "hold": 2.4
-    },
-    {
-      "src": "raw/uc/note-add.mp4",
-      "from": 9.6,
-      "to": 11.3
-    },
-    {
-      "src": "raw/uc/note-add.mp4",
-      "from": 11.3,
-      "to": 14.6
-    },
-    {
-      "src": "raw/uc/note-add.mp4",
-      "from": 19.9,
-      "to": 21.6,
-      "holdEnd": 0.2
-    },
-    {
-      "src": "raw/uc/note-recall.mp4",
-      "from": 2.8,
-      "to": 6.4,
+      "to": 6.44,
       "hold": 2.4
     },
     {
       "src": "raw/uc/note-recall.mp4",
-      "from": 6.4,
-      "to": 8.1
+      "from": 6.54,
+      "to": 8.24
     },
     {
       "src": "raw/uc/note-recall.mp4",
-      "from": 8.1,
-      "to": 12.0,
+      "from": 27.0,
+      "to": 30.9,
       "holdEnd": 0.2
     },
     {
       "src": "raw/uc/calendar.mp4",
-      "from": 2.8,
-      "to": 6.03,
+      "from": 2.83,
+      "to": 6.28,
       "hold": 2.4
     },
     {
       "src": "raw/uc/calendar.mp4",
-      "from": 8.3,
-      "to": 10.0
+      "from": 6.38,
+      "to": 8.08
     },
     {
       "src": "raw/uc/calendar.mp4",
-      "from": 10.0,
-      "to": 13.8,
-      "holdEnd": 0.37
+      "from": 26.0,
+      "to": 29.6,
+      "holdEnd": 0.57
     },
     {
       "src": "raw/uc/contact.mp4",
-      "from": 2.82,
-      "to": 5.56,
+      "from": 2.83,
+      "to": 5.6,
       "hold": 2.4
     },
     {
       "src": "raw/uc/contact.mp4",
-      "from": 7.2,
-      "to": 8.9
+      "from": 5.7,
+      "to": 7.4
     },
     {
       "src": "raw/uc/contact.mp4",
-      "from": 8.9,
-      "to": 12.6,
+      "from": 26.5,
+      "to": 30.2,
       "holdEnd": 0.66
     },
     {
       "src": "raw/uc/tech.mp4",
-      "from": 2.81,
-      "to": 6.43,
+      "from": 2.77,
+      "to": 6.31,
       "hold": 2.4
     },
     {
       "src": "raw/uc/tech.mp4",
-      "from": 6.43,
-      "to": 14.6,
+      "from": 6.41,
+      "to": 8.11
+    },
+    {
+      "src": "raw/uc/tech.mp4",
+      "from": 9.4,
+      "to": 17.9,
       "holdEnd": 3.84
     }
   ],

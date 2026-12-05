@@ -7,6 +7,7 @@ import {
   getTierAssets,
 } from "@/ai/model-manager";
 import { useModelDownload } from "@/hooks/useModelDownload";
+import { resolveModelForTier } from "@/ai/model-registry";
 import { formatBytes } from "@/utils/download-format";
 import type { ModelTier } from "@/types/assistant";
 
@@ -74,6 +75,7 @@ export function ModelDownloader({ tier, modelId = null, onReadinessChange, onDow
     try {
       await download.start(getTierAssets(tier, modelId), () => downloadTierPrimaryModel(tier, undefined, modelId), {
         onFreeUpSpace,
+        ram: { tier, model: resolveModelForTier(tier, modelId) },
       });
     } finally {
       onDownloadingChange?.(false);

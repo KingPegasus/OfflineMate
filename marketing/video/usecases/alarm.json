@@ -1,7 +1,7 @@
 {
   "id": "alarm",
   "style": "calm",
-  "duration": 16.63,
+  "duration": 16.11,
   "screen": "raw/uc/alarm-screen.mp4",
   "screenStart": 0,
   "phone": {
@@ -16,32 +16,32 @@
       "hook": "Up early <em>tomorrow?</em>",
       "promptAt": 2.9,
       "prompt": "Wake me up at 6:30 tomorrow",
-      "cps": 24.5,
-      "answerAt": 10.38,
+      "cps": 23.9,
+      "answerAt": 9.91,
       "answer": "Alarm set for tomorrow at 6:30 AM.",
       "after": {
         "head": "A real alarm in your <em>Clock app</em>",
         "sub": "Set on the phone. No internet needed.",
-        "at": 7.23
+        "at": 7.31
       },
       "t": [
         0.0,
-        13.23
+        12.71
       ]
     }
   ],
-  "end": 13.23,
+  "end": 12.71,
   "vo": [
     {
       "at": 0.25,
       "text": "Need to be up early tomorrow? Just ask."
     },
     {
-      "at": 7.48,
+      "at": 7.56,
       "text": "OfflineMate sets a real alarm in your Clock app. No internet needed."
     },
     {
-      "at": 13.68,
+      "at": 13.16,
       "text": "Get OfflineMate free on Google Play."
     }
   ],
@@ -50,24 +50,24 @@
     {
       "src": "raw/uc/alarm.mp4",
       "from": 2.77,
-      "to": 5.8,
+      "to": 5.88,
       "hold": 2.4
     },
     {
       "src": "raw/uc/alarm.mp4",
-      "from": 5.9,
-      "to": 7.6
+      "from": 5.98,
+      "to": 7.68
     },
     {
       "src": "raw/uc/alarm.mp4",
-      "from": 27.1,
-      "to": 30.2,
+      "from": 27.5,
+      "to": 30.05,
       "fade": 0.4
     },
     {
       "src": "raw/uc/alarm.mp4",
-      "from": 30.8,
-      "to": 33.8,
+      "from": 32.15,
+      "to": 35.1,
       "fade": 0.4
     }
   ],

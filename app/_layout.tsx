@@ -17,9 +17,11 @@ import { registerBackgroundUnload } from "@/utils/performance";
 import { restoreReminders } from "@/utils/reminder-alarms";
 import { attachReminderAlarmsModule } from "@/utils/reminder-alarms-native";
 import { llmEngine } from "@/ai/llm-engine";
-import { cleanupStalePartFiles, separateGemmaPhotoModel } from "@/ai/model-manager";
+import { cleanupStalePartFiles, deleteRemovedModelFiles } from "@/ai/model-manager";
 import { attachDownloadKeepAlive } from "@/ai/download-keepalive-native";
 import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
+import { runWeeklyBackupIfDue } from "@/backup/backup-service";
+import { useBackupStore } from "@/stores/backup-store";
 
 initExecutorch({
   resourceFetcher: ExpoResourceFetcher,
@@ -47,7 +49,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     runMigrations();
-    separateGemmaPhotoModel().catch((e) => console.warn("[OfflineMate] Renaming the Gemma photo model failed:", e));
+    deleteRemovedModelFiles().catch((e) => console.warn("[OfflineMate] Deleting removed models failed:", e));
     attachDownloadKeepAlive();
     // Nothing is downloading yet at launch, so any .part file is from an interrupted download.
     cleanupStalePartFiles().catch((e) => console.warn("[OfflineMate] Partial download cleanup failed:", e));
@@ -55,12 +57,24 @@ export default function RootLayout() {
     // Android cancels exact reminders when their permission is turned off, and can run others late.
     attachReminderAlarmsModule();
     void restoreReminders();
+    // Weekly backups run when the app opens or comes back, a little later so they don't slow the start.
+    // Saved settings load asynchronously, so wait for them before checking.
+    const weeklyBackup = () => {
+      const run = () => void runWeeklyBackupIfDue().catch((e) => console.warn("[OfflineMate] Weekly backup check failed:", e));
+      if (useBackupStore.persist.hasHydrated()) run();
+      else useBackupStore.persist.onFinishHydration(run);
+    };
+    const backupTimer = setTimeout(weeklyBackup, 15_000);
     const reminders = AppState.addEventListener("change", (state) => {
-      if (state === "active") void restoreReminders();
+      if (state === "active") {
+        void restoreReminders();
+        weeklyBackup();
+      }
     });
     return () => {
       sub.remove();
       reminders.remove();
+      clearTimeout(backupTimer);
     };
   }, []);
 
@@ -75,6 +89,8 @@ export default function RootLayout() {
               name="onboarding"
               options={{
                 presentation: "modal",
+                // The default background is light. It showed above the header on the closed iPhone Duo.
+                contentStyle: { backgroundColor: "#030712" },
                 headerShown: true,
                 title: "Setup",
                 // Match the dark onboarding screen. An opaque background also keeps iOS from

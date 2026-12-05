@@ -1,7 +1,7 @@
 {
   "id": "weather",
   "style": "calm",
-  "duration": 17.36,
+  "duration": 18.12,
   "screen": "raw/uc/weather-screen.mp4",
   "screenStart": 0,
   "phone": {
@@ -16,27 +16,27 @@
       "hook": "Heading <em>out?</em>",
       "promptAt": 2.9,
       "prompt": "What's the current weather in London?",
-      "cps": 29.6,
-      "answerAt": 7.41,
-      "answer": "London, United Kingdom: 12°C (53°F), drizzle. Feels like 9°C, wind 21 km/h. Today 8–13°C, 100% chance of rain.",
+      "cps": 18.9,
+      "answerAt": 8.17,
+      "answer": "London, United Kingdom: 11°C (52°F), overcast. Feels like 11°C, wind 5 km/h. Today 11–12°C, 24% chance of rain.",
       "t": [
         0.0,
-        13.96
+        14.72
       ]
     }
   ],
-  "end": 13.96,
+  "end": 14.72,
   "vo": [
     {
       "at": 0.25,
       "text": "Heading out? Ask about the weather."
     },
     {
-      "at": 7.66,
+      "at": 8.42,
       "text": "Weather is the one feature that goes online. Only the city name is sent, and one switch turns it off."
     },
     {
-      "at": 14.41,
+      "at": 15.17,
       "text": "Get OfflineMate free on Google Play."
     }
   ],
@@ -44,19 +44,19 @@
   "clips": [
     {
       "src": "raw/uc/weather.mp4",
-      "from": 2.77,
-      "to": 5.93,
+      "from": 2.79,
+      "to": 6.71,
       "hold": 2.4
     },
     {
       "src": "raw/uc/weather.mp4",
-      "from": 6.0,
-      "to": 7.7
+      "from": 6.81,
+      "to": 8.51
     },
     {
       "src": "raw/uc/weather.mp4",
-      "from": 27.3,
-      "to": 31.3,
+      "from": 29.0,
+      "to": 33.0,
       "holdEnd": 2.7
     }
   ],

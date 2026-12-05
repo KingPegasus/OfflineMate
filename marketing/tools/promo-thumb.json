@@ -1,0 +1,14 @@
+[
+  {
+    "out": "../out/promo/promo-thumb-youtube-1280x720.png",
+    "w": 1280,
+    "h": 720,
+    "page": "thumb.html",
+    "params": {
+      "layout": "wide",
+      "head": "No signal?<br><em>Still got answers.</em>",
+      "badge": "Works in airplane mode",
+      "shot": "shots/promo-menu.png"
+    }
+  }
+]

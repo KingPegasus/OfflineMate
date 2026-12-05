@@ -127,3 +127,30 @@ export function splitAroundHinge(
   if (leading < minPane || trailing < minPane) return null;
   return { leading, gap, trailing };
 }
+
+/**
+ * The space between the bottom of Chat's message box and the bottom of the window. The keyboard fills
+ * it before reaching the message box.
+ * - `bottomInset`: the navigation bar or home indicator, if the screen already leaves space for it (wide
+ *   layouts). On phones the tab bar does that, and it hides while the keyboard is open, so pass 0.
+ * - In tabletop posture the message box is at the top of the bottom half, with the rest empty below it.
+ *   That space counts once the message box has been measured.
+ */
+export function spaceBelowComposer(
+  bottomInset: number,
+  tabletop: HingeSplit | null,
+  composerHeight: number | null,
+): number {
+  if (!tabletop || composerHeight === null) return bottomInset;
+  return bottomInset + tabletop.trailing - composerHeight;
+}
+
+/**
+ * How much of the keyboard covers the message box, so how far to move it up. Never negative, and 0 while
+ * the keyboard is closed. `spaceBelow` is negative when the message box is taller than tabletop's bottom
+ * half; without that check, the message box would move onto the fold with no keyboard open.
+ */
+export function keyboardOverlap(keyboardHeight: number, spaceBelow: number): number {
+  "worklet";
+  return keyboardHeight > 0 ? Math.max(0, keyboardHeight - spaceBelow) : 0;
+}

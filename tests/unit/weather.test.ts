@@ -1,7 +1,15 @@
+import * as Network from "expo-network";
 import { routeIntent } from "@/ai/intent-router";
 import { useSettingsStore } from "@/stores/settings-store";
 import { selectToolFromInput } from "@/tools/tool-registry";
-import { describeWeatherCode, formatWeather, geocodePlace, parseWeatherQuery, type Forecast } from "@/tools/weather";
+import {
+  describeWeatherCode,
+  formatWeather,
+  geocodePlace,
+  parseWeatherQuery,
+  WEATHER_DEADLINE_MS,
+  type Forecast,
+} from "@/tools/weather";
 import { weatherTool } from "@/tools/weather-tool";
 
 // The registry imports every tool; stub their native modules (routing tests only need keywords).
@@ -114,10 +122,107 @@ describe("weather.current", () => {
     vi.unstubAllGlobals();
   });
 
-  it("explains a missing connection", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Network request failed"); }));
-    await expect(weatherTool.execute({ text: "Weather in London" })).resolves.toMatchObject({ ok: false, errorCode: "NETWORK_UNAVAILABLE" });
-    vi.unstubAllGlobals();
+  describe("when a request fails", () => {
+    const ask = () => weatherTool.execute({ text: "Weather in London" });
+    const networkIs = (type: string, isConnected: boolean) =>
+      vi.mocked(Network.getNetworkStateAsync).mockResolvedValue({ type, isConnected } as never);
+    // Expo's fetch starts every connection error like this, whatever the cause.
+    const expoError = (why: string) => new Error(`fetch failed: ${why}`);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      networkIs("WIFI", true);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    async function settle<T>(promise: Promise<T>): Promise<T> {
+      await vi.advanceTimersByTimeAsync(60_000);
+      return promise;
+    }
+
+    it("says the phone is offline when it has no network", async () => {
+      networkIs("NONE", false);
+      vi.stubGlobal("fetch", vi.fn(async () => { throw expoError("Unable to resolve host"); }));
+      const result = await settle(ask());
+      expect(result).toMatchObject({ ok: false, errorCode: "NETWORK_UNAVAILABLE" });
+      expect(result.message).toMatch(/^Your phone is offline/);
+    });
+
+    // On Android, expo-network says UNKNOWN and not connected for USB tethering, or if its check fails.
+    it("still tries, and doesn't say it's offline, when the network type isn't known", async () => {
+      networkIs("UNKNOWN", false);
+      vi.stubGlobal("fetch", openMeteo());
+      await expect(settle(ask())).resolves.toMatchObject({ ok: true });
+      vi.stubGlobal("fetch", vi.fn(async () => { throw expoError("timeout"); }));
+      expect((await settle(ask())).message).toMatch(/^Your phone seems to be online/);
+    });
+
+    // Reported with 0.14.0 on a Galaxy S20: "Internet unavailable" on a phone with working internet.
+    it.each(["timeout", "Unable to resolve host", "Trust anchor for certification path not found"])(
+      "doesn't say an online phone is offline, and logs why: %s",
+      async (why) => {
+        const fetchSpy = vi.fn(async () => {
+          throw expoError(why);
+        });
+        vi.stubGlobal("fetch", fetchSpy);
+        const result = await settle(ask());
+        expect(result.message).toMatch(/^Your phone seems to be online, but I couldn't reach the weather service/);
+        expect(result.message).not.toMatch(/Internet unavailable|is offline/);
+        expect(fetchSpy).toHaveBeenCalledTimes(3);
+        expect(console.warn).toHaveBeenCalledWith("[OfflineMate] Weather failed:", "Error", `fetch failed: ${why}`);
+      },
+    );
+
+    it("tries again after a failure that doesn't last", async () => {
+      const working = openMeteo();
+      let failures = 0;
+      vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => {
+        if (failures < 2) {
+          failures += 1;
+          throw expoError("Connection reset");
+        }
+        return working(...args);
+      }) as typeof fetch);
+      await expect(settle(ask())).resolves.toMatchObject({ ok: true });
+      expect(failures).toBe(2);
+    });
+
+    it("tries again after a server error, but not after a bad request", async () => {
+      const statusOf = (status: number) => vi.fn(async () => ({ ok: false, status }));
+      const down = statusOf(503);
+      vi.stubGlobal("fetch", down);
+      expect((await settle(ask())).message).toBe("The weather service isn't working right now. Please try again later.");
+      expect(down).toHaveBeenCalledTimes(3);
+      const bad = statusOf(400);
+      vi.stubGlobal("fetch", bad);
+      await settle(ask());
+      expect(bad).toHaveBeenCalledTimes(1);
+    });
+
+    it("finishes before Chat stops waiting, even if nothing ever answers", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init: { signal: AbortSignal }) =>
+            new Promise((_resolve, reject) => {
+              init.signal.addEventListener("abort", () => reject(new Error("Aborted")));
+            }),
+        ),
+      );
+      const started = Date.now();
+      let took = 0;
+      const result = ask().then((r) => {
+        took = Date.now() - started;
+        return r;
+      });
+      await settle(result);
+      expect(took).toBeLessThanOrEqual(WEATHER_DEADLINE_MS);
+      expect(weatherTool.timeoutMs).toBeGreaterThan(WEATHER_DEADLINE_MS);
+    });
   });
 });
 

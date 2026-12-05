@@ -96,7 +96,7 @@ Details: [privacy policy](docs/legal/privacy-policy.md).
 
 The first download includes the default chat model (619 MB on Light, 2.3 GB on Balanced and Smartest) and the files for voice typing and notes search.
 
-All three defaults can answer questions about photos. Each size also offers alternatives you can download instead: SmolLM2 and LFM 2.5 on Light; Gemma 4 E2B, Llama 3.2, Qwen 3, Qwen 3.5, SmolLM2 and MiniCPM5 on Balanced; Qwen 3 4B, LFM 2.5 2.6B, Llama 3.2 3B and Gemma 4 E2B multimodal on Smartest. Before version 0.14 the sizes were called Lite, Standard and Full. See [how to choose a model](https://offlinemate.com/models.html).
+All three defaults can answer questions about photos. Each size also offers alternatives you can download instead: SmolLM2 and LFM 2.5 on Light; LFM3 VL 2B (reads photos), LFM3 1.7B, Qwen 3, Qwen 3.5, SmolLM2 and MiniCPM5 on Balanced; LFM3 VL 2B and LFM 2.5 2.6B on Smartest. Before version 0.14 the sizes were called Lite, Standard and Full. See [how to choose a model](https://offlinemate.com/models.html).
 
 > Phone-sized models are less capable than large cloud models and can make mistakes. Check anything important.
 

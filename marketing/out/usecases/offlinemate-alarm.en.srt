@@ -3,10 +3,10 @@
 Need to be up early tomorrow? Just ask.
 
 2
-00:00:07,480 --> 00:00:11,683
+00:00:07,560 --> 00:00:11,763
 OfflineMate sets a real alarm in your Clock app. No internet needed.
 
 3
-00:00:13,680 --> 00:00:15,707
+00:00:13,160 --> 00:00:15,187
 Get OfflineMate free on Google Play.
 

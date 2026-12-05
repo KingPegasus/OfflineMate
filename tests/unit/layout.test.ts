@@ -3,7 +3,9 @@ import {
   getBreakpoint,
   getSeparatingHinge,
   getWindowClass,
+  keyboardOverlap,
   shouldLockPortrait,
+  spaceBelowComposer,
   splitAroundHinge,
   type FoldFeature,
 } from "@/utils/layout";
@@ -53,6 +55,50 @@ const fold = (overrides: Partial<FoldFeature> = {}): FoldFeature => ({
   width: 0,
   height: 701,
   ...overrides,
+});
+
+// Measured on the foldable emulator (density 2.625): an 841 px keyboard and an 84 px navigation bar.
+const KEYBOARD = 841 / 2.625;
+const NAV_BAR = 84 / 2.625;
+
+describe("Chat's message box and the keyboard", () => {
+  const lift = (inset: number, tabletop: Parameters<typeof spaceBelowComposer>[1], composer: number | null) =>
+    keyboardOverlap(KEYBOARD, spaceBelowComposer(inset, tabletop, composer));
+
+  it("moves by the whole keyboard on phones, where the tab bar hides", () => {
+    expect(lift(0, null, 76)).toBe(KEYBOARD);
+  });
+
+  it("doesn't count the navigation bar twice on wide screens", () => {
+    expect(lift(NAV_BAR, null, 76)).toBeCloseTo(KEYBOARD - NAV_BAR);
+  });
+
+  it("stays still in tabletop posture when the keyboard doesn't reach it", () => {
+    expect(lift(NAV_BAR, { leading: 350, gap: 0, trailing: 388 }, 76)).toBe(0);
+  });
+
+  it("moves only by the part the keyboard covers in tabletop posture", () => {
+    // Space below: 32 + 200 - 76 = 156.
+    expect(lift(NAV_BAR, { leading: 350, gap: 20, trailing: 200 }, 76)).toBeCloseTo(KEYBOARD - 156);
+    // A taller message box, such as with a photo, has less space below it.
+    expect(lift(NAV_BAR, { leading: 350, gap: 20, trailing: 200 }, 150)).toBeCloseTo(KEYBOARD - 82);
+  });
+
+  it("uses only the navigation bar until the message box is measured", () => {
+    expect(lift(NAV_BAR, { leading: 350, gap: 0, trailing: 388 }, null)).toBeCloseTo(KEYBOARD - NAV_BAR);
+  });
+
+  it("never moves down when the keyboard is closed or very short", () => {
+    expect(keyboardOverlap(0, NAV_BAR)).toBe(0);
+    expect(keyboardOverlap(10, NAV_BAR)).toBe(0);
+  });
+
+  it("stays off the fold with the keyboard closed, even if it's taller than the bottom half", () => {
+    const spaceBelow = spaceBelowComposer(0, { leading: 350, gap: 0, trailing: 120 }, 190);
+    expect(spaceBelow).toBe(-70);
+    expect(keyboardOverlap(0, spaceBelow)).toBe(0);
+    expect(keyboardOverlap(300, spaceBelow)).toBe(370);
+  });
 });
 
 describe("foldable hinge", () => {

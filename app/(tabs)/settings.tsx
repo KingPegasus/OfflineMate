@@ -7,7 +7,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { VisionBadge } from "@/components/VisionBadge";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Alert, AppState, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
+import { Alert, AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import Constants from "expo-constants";
 import { useSettingsStore } from "@/stores/settings-store";
 import {
@@ -32,13 +32,17 @@ import { UnsupportedPhoneNotice } from "@/components/UnsupportedPhoneNotice";
 import { useModelDownload } from "@/hooks/useModelDownload";
 import { formatBytes } from "@/utils/download-format";
 import { useChatStore } from "@/stores/chat-store";
-import { clearImportantMemories, countImportantMemories } from "@/context/long-term-memory";
+import { countImportantMemories } from "@/context/long-term-memory";
+import { DeleteDataDialog } from "@/components/DeleteDataDialog";
 import { getStoreListingUrl, openStoreListingForRating } from "@/stores/review-store";
 import { llmEngine } from "@/ai/llm-engine";
 import type { ModelTier } from "@/types/assistant";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
+import { BackupSection } from "@/components/BackupSection";
+import { backupsSupported } from "@/native/backup-files";
 import { DIALOG_MAX_WIDTH, READABLE_MAX_WIDTH } from "@/utils/layout";
 import { getDeviceRamGb } from "@/utils/device-profiler";
+import { checkModelDownload, tierInUseWarning, tierNeedsLabel, tierTooBig } from "@/utils/ram-rules";
 import { describePhoneRam } from "@/utils/tier-recommendation";
 
 function safeMemoryCount(): number {
@@ -61,15 +65,15 @@ const SETTING_INFO = {
   },
   webSearch: {
     title: "Web search and weather",
-    body: "When on, questions that need current information are looked up online. Web searches go to DuckDuckGo, and the query can be your whole message. Weather questions send only the place name to Open-Meteo. On by default. Turn it off to keep every request on this device.",
+    body: "When on, questions that need current information are looked up online. Web searches go to DuckDuckGo, and the query can be your whole message. Pages you tap open outside the app. Weather questions send only the place name to Open-Meteo. On by default. Turn it off to keep every request on this device.",
   },
   history: {
     title: "Keep chat history",
     body: "When on, your chats are saved on this device and are still there after you close the app. When off (the default), chats are cleared when the app closes, and turning it off deletes saved chats. Nothing is uploaded either way.",
   },
   clear: {
-    title: "Clear chats and memories",
-    body: "Deletes all chats and every saved memory on this device. Memories are messages that start with \"remember\" (for example \"remember my locker code is 42\"); OfflineMate keeps them for later answers even when chat history is off. Notes aren't affected. To delete one chat, use Open chats in the Chat tab.",
+    title: "Delete data",
+    body: "Deletes the chats, memories or notes on this phone; you choose which. Memories are messages that start with \"remember\" (for example \"remember my locker code is 42\"); OfflineMate keeps them for later answers even when chat history is off; see them in Notes → Memories. Models, settings and backup files aren't deleted. To delete one chat or note, use Open chats in the Chat tab or Delete in Notes.",
   },
   onTimeReminders: {
     title: "On-time reminders",
@@ -81,11 +85,11 @@ const SETTING_INFO = {
   },
   privacy: {
     title: "Privacy and internet use",
-    body: "Chat, notes, reminders and the other phone actions work on this phone once the download is done. The internet is used for downloads, web search (your question goes to DuckDuckGo) and weather (only the place name goes to Open-Meteo). Turn off \u201cWeb search and weather\u201d to keep everything on this phone. Reading replies aloud uses your phone's built-in voice, which may use an online service.",
+    body: "Chat, notes, reminders and the other phone actions work on this phone once the download is done. The internet is used for downloads, web search (your question goes to DuckDuckGo, and pages you tap open outside the app) and weather (only the place name goes to Open-Meteo). Turn off \u201cWeb search and weather\u201d to keep everything on this phone. Backups go only where you save them. Reading replies aloud uses your phone's built-in voice, which may use an online service.",
   },
   technical: {
     title: "Show technical details",
-    body: "Shows the reply speed under each answer (in tokens per second), the exact model name and id in Chat and Settings, and tool ids in the Tools tab. Off by default.",
+    body: "Shows how the model thought each answer through (while it thinks, and under the answer), the reply speed under each answer (in tokens per second), the exact model name and id in Chat and Settings, and tool ids in the Tools tab. Off by default: while the model thinks, Chat shows dots until the answer starts.",
   },
 } as const;
 
@@ -138,6 +142,7 @@ function ToggleRow({
       </Text>
       <InfoButton info={info} />
       <Switch
+        style={styles.switch}
         value={value}
         onValueChange={onValueChange}
         trackColor={{ false: "#374151", true: "#2563eb" }}
@@ -185,7 +190,9 @@ export default function SettingsScreen() {
   const showTechnicalDetails = useSettingsStore((s) => s.showTechnicalDetails);
   const setShowTechnicalDetails = useSettingsStore((s) => s.setShowTechnicalDetails);
   const clearAllConversations = useChatStore((s) => s.clearAllConversations);
+  const canBackUp = backupsSupported();
   const [memoryCount, setMemoryCount] = useState(0);
+  const [deleting, setDeleting] = useState(false);
   const [phoneRamGb, setPhoneRamGb] = useState<number | null>(null);
   useEffect(() => {
     void getDeviceRamGb()
@@ -388,7 +395,7 @@ export default function SettingsScreen() {
     setPickedModelId(modelId);
   };
 
-  const handleDownloadModalModel = async (redownload = false) => {
+  const handleDownloadModalModel = async (redownload = false, ramChecked = false) => {
     if ((modalSelectedReady && !redownload) || isDownloadingSelected) return;
     const tier = modalTier;
     const model = modalActiveModel;
@@ -408,7 +415,11 @@ export default function SettingsScreen() {
       },
       // A re-download fetches the chat files again beside the old ones, so the storage and mobile-data
       // checks count them.
-      { replacing: redownload ? getTierChatAssets(tier, modelId) : [], onFreeUpSpace: openDownloadedModels },
+      {
+        replacing: redownload ? getTierChatAssets(tier, modelId) : [],
+        onFreeUpSpace: openDownloadedModels,
+        ram: ramChecked ? undefined : { tier, model },
+      },
     );
     await refreshReadinessForTier(tier);
     await refreshDownloadedModels();
@@ -424,42 +435,31 @@ export default function SettingsScreen() {
     }
   };
 
-  /** Asks before a download starts: what it is, how big, and that nothing changes until it's done. */
+  /**
+   * Asks before a download starts: what it is, how big, and that nothing changes until it's done. The RAM
+   * check comes first, so nobody agrees to a big download and is then told it won't run.
+   */
   const confirmDownload = () => {
+    const ram = checkModelDownload(modalTier, modalActiveModel, phoneRamGb);
+    if (ram.kind === "blocked") {
+      Alert.alert(ram.title, ram.message);
+      return;
+    }
     const size = formatBytes(
       modalBytesLeft ?? (modalActiveModel.estimatedSizeMb + getTierVoiceDownloadMb(modalTier)) * 1024 * 1024,
     );
+    const about = `${modelDisplayName(modalActiveModel)} is about ${size}, including voice typing. Your current assistant stays in use until the download finishes. Wi-Fi works best.`;
     Alert.alert(
-      `Download ${modalTierSpec.label}?`,
-      `${modelDisplayName(modalActiveModel)} is about ${size}, including voice typing. Your current assistant stays in use until the download finishes. Wi-Fi works best.`,
+      ram.kind === "warn" ? ram.title : `Download ${modalTierSpec.label}?`,
+      ram.kind === "warn" ? `${ram.message}\n\n${about}` : about,
       [
         { text: "Not now", style: "cancel" },
-        { text: "Download", onPress: () => void handleDownloadModalModel() },
+        // Already checked here, so the download doesn't ask again.
+        { text: ram.kind === "warn" ? "Download anyway" : "Download", onPress: () => void handleDownloadModalModel(false, true) },
       ],
     );
   };
 
-  const handleClearChatsAndMemories = () => {
-    const memories = safeMemoryCount();
-    const what = memories > 0 ? `all chats and ${memories} saved ${memories === 1 ? "memory" : "memories"}` : "all chats";
-    Alert.alert("Clear chats and memories", `Delete ${what} on this device? Notes aren't affected. This can't be undone.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          clearAllConversations();
-          try {
-            clearImportantMemories();
-            setMemoryCount(0);
-          } catch (e) {
-            console.warn("[OfflineMate] Settings: clearing memories failed", e);
-            setMemoryCount(safeMemoryCount());
-          }
-        },
-      },
-    ]);
-  };
   const handleTogglePersistHistory = () => {
     if (persistChatHistory) {
       Alert.alert(
@@ -564,7 +564,11 @@ export default function SettingsScreen() {
               >
                 <Text style={styles.itemTitle}>{tier.label}</Text>
                 <Text style={styles.itemSubtitle}>{tier.ramLabel}</Text>
-                {inUse ? <Text style={styles.inUseTag}>In use</Text> : null}
+                {inUse ? (
+                  <Text style={styles.inUseTag}>In use</Text>
+                ) : tierTooBig(tier.key, phoneRamGb) ? (
+                  <Text style={styles.tooBigTag}>{tierNeedsLabel(tier.key)}</Text>
+                ) : null}
               </Pressable>
             );
           })}
@@ -573,6 +577,9 @@ export default function SettingsScreen() {
           {tierSpec.summary} Uses {modelDisplayName(activeModel)}
           {activeModel.id === tierSpec.primary.id ? " (recommended)." : " (your choice)."}
         </Text>
+        {tierInUseWarning(selectedTier, phoneRamGb) ? (
+          <Text style={styles.ramWarning}>{tierInUseWarning(selectedTier, phoneRamGb)}</Text>
+        ) : null}
         </>
         ) : null}
 
@@ -598,11 +605,15 @@ export default function SettingsScreen() {
               onPress={() => void handleOnTimeReminders()}
             />
           )}
-          <SettingRow
-            label={memoryCount > 0 ? `Clear chats and memories (${memoryCount} saved)` : "Clear chats and memories"}
-            info={SETTING_INFO.clear}
-            onPress={handleClearChatsAndMemories}
-          />
+          <SettingRow label="Delete data" info={SETTING_INFO.clear} onPress={() => setDeleting(true)} />
+          {deleting ? (
+            <DeleteDataDialog
+              onClose={() => {
+                setDeleting(false);
+                setMemoryCount(safeMemoryCount());
+              }}
+            />
+          ) : null}
           <SettingRow
             label="Privacy and internet use"
             info={SETTING_INFO.privacy}
@@ -622,6 +633,8 @@ export default function SettingsScreen() {
             />
           ) : null}
         </View>
+
+        {canBackUp ? <BackupSection onRestored={() => setMemoryCount(safeMemoryCount())} /> : null}
 
         <Text style={styles.groupTitle}>Advanced</Text>
         <View style={styles.group}>
@@ -644,6 +657,17 @@ export default function SettingsScreen() {
           </View>
         ) : null}
         <Text style={styles.versionLabel}>App version: {appVersion}</Text>
+        <Text style={styles.creditLabel}>
+          Built by{" "}
+          <Text
+            style={styles.creditLink}
+            accessibilityRole="link"
+            accessibilityHint="Opens rhymesolutions.com in your browser"
+            onPress={() => void Linking.openURL("https://rhymesolutions.com/")}
+          >
+            Rhyme Solutions
+          </Text>
+        </Text>
       </ScrollView>
 
       <DownloadedModelsSheet
@@ -860,6 +884,10 @@ const styles = StyleSheet.create({
   settingRowLast: { borderBottomWidth: 0 },
   settingLabel: { flex: 1 },
   infoButton: { padding: 2 },
+  tooBigTag: { color: "#fcd34d", fontSize: 11, fontWeight: "700", marginTop: 4, textAlign: "center" },
+  ramWarning: { color: "#fcd34d", fontSize: 13, lineHeight: 18, marginTop: 6 },
+  // React Native puts switches at the top of the row by default.
+  switch: { alignSelf: "center" },
   disabledLink: { color: "#64748b" },
   modalBackdrop: {
     flex: 1,
@@ -933,5 +961,7 @@ const styles = StyleSheet.create({
   sectionBody: { color: "#9ca3af", fontSize: 12, lineHeight: 18 },
   advancedTitle: { marginTop: 24, color: "#e5e7eb", fontSize: 16, fontWeight: "700" },
   versionLabel: { marginTop: 20, color: "#9ca3af", fontSize: 12 },
+  creditLabel: { marginTop: 6, color: "#9ca3af", fontSize: 12 },
+  creditLink: { color: "#ffcf3f", fontWeight: "600" },
 });
 

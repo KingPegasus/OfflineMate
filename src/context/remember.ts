@@ -24,6 +24,12 @@ export function rememberConfirmation(memory: string): string {
   return `Got it. I'll remember that ${yours}.`;
 }
 
+/** True when `text` has every term as a whole word, so "car" never finds "card" but "park" finds "parked". */
+export function hasEveryTerm(text: string, terms: readonly string[]): boolean {
+  const words = text.toLowerCase().split(/[^a-z0-9]+/);
+  return terms.every((t) => ["", "s", "es", "ed", "ing"].some((end) => words.includes(t + end)));
+}
+
 const QUESTION = /\?\s*$|^\s*(?:what|what's|whats|where|when|which|who|how|do you (?:know|remember)|did i)\b/i;
 
 /** Only questions about the user: "What is wifi?" must not get the saved wifi password. */
@@ -40,11 +46,9 @@ export function recallFromMemories(question: string, memories: readonly string[]
   const terms = noteSearchTerms(question);
   if (terms.length === 0) return null;
   // The same thing can be saved more than once; say it once.
-  const hits = [...new Map(memories.map((m) => [m.trim().toLowerCase(), m])).values()].filter((m) => {
-    const words = m.toLowerCase().split(/[^a-z0-9]+/);
-    // Whole words, so "car" never finds "card"; "park" still finds "parked".
-    return terms.every((t) => ["", "s", "es", "ed", "ing"].some((end) => words.includes(t + end)));
-  });
+  const hits = [...new Map(memories.map((m) => [m.trim().toLowerCase(), m])).values()].filter((m) =>
+    hasEveryTerm(m, terms),
+  );
   if (hits.length === 0) return null;
   const yours = hits.slice(0, 3).map((m) => rememberConfirmation(m).replace(/^Got it\. I'll remember that /, "").replace(/\.$/, ""));
   return yours.length === 1

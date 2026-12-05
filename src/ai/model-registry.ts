@@ -1,17 +1,13 @@
 import type { ModelTier } from "@/types/assistant";
 import {
-  LLAMA3_2_1B_SPINQUANT,
-  LLAMA3_2_3B_SPINQUANT,
   LFM2_5_350M_QUANTIZED,
   LFM2_5_VL_1_6B_QUANTIZED,
   LFM2_5_VL_450M_QUANTIZED,
   QWEN3_1_7B_QUANTIZED,
-  QWEN3_4B_QUANTIZED,
   QWEN3_5_2B_QUANTIZED,
   SMOLLM2_1_135M_QUANTIZED,
   SMOLLM2_1_1_7B_QUANTIZED,
   SMOLLM2_1_360M_QUANTIZED,
-  models,
 } from "react-native-executorch/legacy";
 
 /** Extra input types a model accepts besides text. */
@@ -27,7 +23,7 @@ export interface ModelGenerationOverrides {
 
 export interface ModelSpec {
   id: string;
-  provider: "qwen" | "smollm" | "llama" | "gemma" | "lfm" | "minicpm";
+  provider: "qwen" | "smollm" | "lfm" | "minicpm";
   family: string;
   size: string;
   quantization: "8da4w" | "int4";
@@ -41,9 +37,19 @@ export interface ModelSpec {
   };
   /** Vision models take an image from the gallery alongside the prompt. */
   capabilities?: readonly ModelCapability[];
-  /** Required by models exported with an audio encoder (Gemma 4 multimodal), even when only images are used. */
+  /** Required by models exported with an audio encoder, even when only images are used. */
   audioConfig?: { samplesPerBlock: number; tokensPerBlock: number };
   generationOverrides?: ModelGenerationOverrides;
+  /**
+   * Can't use details it's given: it refuses to repeat the user's name, and saved memories make it refuse
+   * unrelated questions. The app answers these itself (`src/context/personal-lookup.ts`).
+   */
+  forgetsDetails?: boolean;
+  /**
+   * The chat template ends with `<think>`, so the model's text starts inside its thinking and only the
+   * closing tag arrives. The engine adds the opening tag back (`LLMEngine.generate`).
+   */
+  startsInThink?: boolean;
 }
 
 export interface TierSpec {
@@ -71,6 +77,8 @@ export interface TierSpec {
 const RNE_HF_PREFIX = "https://huggingface.co/software-mansion/react-native-executorch";
 const MINICPM5_BASE_URL = `${RNE_HF_PREFIX}-minicpm-5/resolve/v0.11.0`;
 const LFM2_5_BASE_URL = `${RNE_HF_PREFIX}-lfm-2.5/resolve/v0.11.0`;
+// LFM3 is published for react-native-executorch 1.0, also tagged v0.11.1 for the version the app uses (checked 2026-12-04).
+const LFM3_BASE_URL = "https://huggingface.co/software-mansion/LFM3-ExecuTorch/resolve/v0.11.1";
 
 const smol135m: ModelSpec = {
   id: "smollm2-135m",
@@ -141,6 +149,44 @@ const lfm25_vl_1_6b: ModelSpec = {
   runtime: LFM2_5_VL_1_6B_QUANTIZED,
   capabilities: LFM2_5_VL_1_6B_QUANTIZED.capabilities,
   generationOverrides: LFM2_5_VL_1_6B_QUANTIZED.generationConfig,
+  forgetsDetails: true,
+};
+
+// LFM3 (Liquid AI, October 2026), the newer generation of LFM 2.5. Like LFM 2.5 2.6B, their chat template ends
+// with "<think>" (react-native-executorch asks them to think), so only "</think>" arrives: found on a Samsung S23.
+const lfm3_1_7b: ModelSpec = {
+  id: "lfm3-1.7b",
+  provider: "lfm",
+  family: "LFM3",
+  size: "1.7B",
+  quantization: "8da4w",
+  downloadUrl: "https://huggingface.co/software-mansion/LFM3-ExecuTorch",
+  // 1.25 GB on Hugging Face.
+  estimatedSizeMb: 1196,
+  runtime: {
+    modelSource: `${LFM3_BASE_URL}/1_7b/xnnpack/lfm_3_1_7b_xnnpack_8da4w.pte`,
+    tokenizerSource: `${LFM3_BASE_URL}/1_7b/tokenizer.json`,
+    tokenizerConfigSource: `${LFM3_BASE_URL}/1_7b/tokenizer_config.json`,
+  },
+  startsInThink: true,
+};
+
+const lfm3_vl_2b: ModelSpec = {
+  id: "lfm3-vl-2b",
+  provider: "lfm",
+  family: "LFM3 VL",
+  size: "2B",
+  quantization: "8da4w",
+  downloadUrl: "https://huggingface.co/software-mansion/LFM3-ExecuTorch",
+  // 2.01 GB on Hugging Face.
+  estimatedSizeMb: 1916,
+  runtime: {
+    modelSource: `${LFM3_BASE_URL}/vl_2b/xnnpack/lfm_3_vl_2b_xnnpack_8da4w.pte`,
+    tokenizerSource: `${LFM3_BASE_URL}/vl_2b/tokenizer.json`,
+    tokenizerConfigSource: `${LFM3_BASE_URL}/vl_2b/tokenizer_config.json`,
+  },
+  capabilities: ["vision"],
+  startsInThink: true,
 };
 
 const qwen17b: ModelSpec = {
@@ -154,39 +200,6 @@ const qwen17b: ModelSpec = {
   runtime: QWEN3_1_7B_QUANTIZED,
 };
 
-const qwen4b: ModelSpec = {
-  id: "qwen3-4b",
-  provider: "qwen",
-  family: "Qwen 3",
-  size: "4B",
-  quantization: "8da4w",
-  downloadUrl: "https://huggingface.co/software-mansion/react-native-executorch-qwen-3",
-  estimatedSizeMb: 2557,
-  runtime: QWEN3_4B_QUANTIZED,
-};
-
-const llama1b: ModelSpec = {
-  id: "llama3.2-1b",
-  provider: "llama",
-  family: "Llama 3.2",
-  size: "1B",
-  quantization: "8da4w",
-  downloadUrl: "https://huggingface.co/software-mansion/react-native-executorch-llama-3.2",
-  estimatedSizeMb: 1083,
-  runtime: LLAMA3_2_1B_SPINQUANT,
-};
-
-const llama3b: ModelSpec = {
-  id: "llama3.2-3b",
-  provider: "llama",
-  family: "Llama 3.2",
-  size: "3B",
-  quantization: "8da4w",
-  downloadUrl: "https://huggingface.co/software-mansion/react-native-executorch-llama-3.2",
-  estimatedSizeMb: 2435,
-  runtime: LLAMA3_2_3B_SPINQUANT,
-};
-
 const qwen35_2b: ModelSpec = {
   id: "qwen3.5-2b",
   provider: "qwen",
@@ -196,33 +209,6 @@ const qwen35_2b: ModelSpec = {
   downloadUrl: "https://huggingface.co/software-mansion/react-native-executorch-qwen-3.5",
   estimatedSizeMb: 2873,
   runtime: QWEN3_5_2B_QUANTIZED,
-};
-
-const gemma4_e2b: ModelSpec = {
-  id: "gemma4-e2b",
-  provider: "gemma",
-  family: "Gemma 4",
-  size: "E2B",
-  quantization: "8da4w",
-  downloadUrl: "https://huggingface.co/software-mansion/react-native-executorch-gemma-4",
-  estimatedSizeMb: 2451,
-  runtime: models.llm.gemma4_e2b(),
-};
-
-// Same Gemma 4 E2B, exported with its vision and audio encoders: a separate, larger file than the
-// text-only default, so it is offered on Full where the extra ~1.7 GB of weights fits in RAM.
-const gemma4MultimodalRuntime = models.llm.gemma4_e2b_multimodal();
-const gemma4_e2b_multimodal: ModelSpec = {
-  id: "gemma4-e2b-multimodal",
-  provider: "gemma",
-  family: "Gemma 4",
-  size: "E2B multimodal",
-  quantization: "8da4w",
-  downloadUrl: "https://huggingface.co/software-mansion/react-native-executorch-gemma-4-multimodal",
-  estimatedSizeMb: 4169,
-  runtime: gemma4MultimodalRuntime,
-  capabilities: gemma4MultimodalRuntime.capabilities,
-  audioConfig: gemma4MultimodalRuntime.audioConfig,
 };
 
 const minicpm5_2b: ModelSpec = {
@@ -253,6 +239,8 @@ const lfm25_2_6b: ModelSpec = {
     tokenizerSource: `${LFM2_5_BASE_URL}/2_6b/tokenizer.json`,
     tokenizerConfigSource: `${LFM2_5_BASE_URL}/2_6b/tokenizer_config.json`,
   },
+  // Found testing 0.15.0: its steps were shown as the answer, ending in "</think>".
+  startsInThink: true,
 };
 
 export const MODEL_TIERS: TierSpec[] = [
@@ -282,7 +270,7 @@ export const MODEL_TIERS: TierSpec[] = [
     ramLabel: "6–8 GB RAM",
     estimatedDownload: "~2.3 GB",
     primary: lfm25_vl_1_6b,
-    alternates: [gemma4_e2b, qwen17b, qwen35_2b, minicpm5_2b, smol17b, llama1b],
+    alternates: [lfm3_vl_2b, lfm3_1_7b, qwen17b, qwen35_2b, minicpm5_2b, smol17b],
     futureUpgrade: {
       id: "qwen3.5-2b",
       note: "Available as a Standard alternate in Settings for side-by-side testing.",
@@ -295,9 +283,9 @@ export const MODEL_TIERS: TierSpec[] = [
     summary: "For newer phones with plenty of memory. Can also run the largest models, which give the best answers.",
     targetRam: "10-12+ GB RAM",
     ramLabel: "10 GB+ RAM",
-    estimatedDownload: "~2.3-4.2 GB",
+    estimatedDownload: "~2.3-4.5 GB",
     primary: lfm25_vl_1_6b,
-    alternates: [qwen4b, lfm25_2_6b, llama3b, gemma4_e2b_multimodal],
+    alternates: [lfm3_vl_2b, lfm25_2_6b],
     futureUpgrade: {
       id: "qwen3.5-4b",
       note: "Not exported for ExecuTorch as of react-native-executorch 0.11.0.",
@@ -305,7 +293,10 @@ export const MODEL_TIERS: TierSpec[] = [
   },
 ];
 
-/** Tier defaults before 0.14.0, when they were text-only. Settings migration v8 pins them for existing users. */
+/**
+ * Tier defaults before 0.14.0, when they were text-only. Settings migration v8 pins them for existing users, unless
+ * the model is no longer offered (Gemma 4 E2B and Qwen 3 4B, removed in 0.15.0): then they get the tier's default.
+ */
 export const OLD_TIER_DEFAULT_IDS: Record<ModelTier, string> = {
   lite: "smollm2-135m",
   standard: "gemma4-e2b",
@@ -385,7 +376,7 @@ export function getActiveModelDisplayName(tier: ModelTier, modelId?: string | nu
   return `${tierSpec.label} · ${spec.family} ${spec.size}`;
 }
 
-/** "Gemma 4 E2B": the model's own name, for pickers and the Advanced section. */
+/** "LFM 2.5 VL 1.6B": the model's own name, for pickers and the Advanced section. */
 export function modelDisplayName(spec: ModelSpec): string {
   return `${spec.family} ${spec.size}`;
 }

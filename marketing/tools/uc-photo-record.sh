@@ -22,7 +22,7 @@ center() {
 }
 
 read -r nx ny < <(center 'text="New"'); a shell input tap "$nx" "$ny"; sleep 1.5
-read -r px py < <(center 'Attach image from gallery') || true
+read -r px py < <(center 'Add a photo') || true
 [ -z "${px:-}" ] && { px=84; py=2081; }
 read -r ix iy < <(center "Ask OfflineMate")
 
@@ -31,7 +31,8 @@ a shell screenrecord --bit-rate 16000000 --time-limit 180 /sdcard/uc.mp4 &
 rec=$!
 sleep 1.2; t0=$(date +%s.%N); sleep 1.0
 mark start
-a shell input tap "$px" "$py"; mark picker; sleep 3
+a shell input tap "$px" "$py"; sleep 1.2
+read -r cx cy < <(center 'Choose from your photos'); a shell input tap "$cx" "$cy"; mark picker; sleep 3
 a shell input tap "$gx" "$gy"; mark picked; sleep 2.0
 a shell input tap "$ix" "$iy"; sleep 0.5
 mark type
@@ -44,7 +45,7 @@ for w in $prompt; do
 done
 mark typed
 sleep 0.6
-read -r sx sy < <(center 'text="Send"'); a shell input tap "$sx" "$sy"
+read -r sx sy < <(center 'content-desc="Send"'); a shell input tap "$sx" "$sy"
 mark send
 # Wait for the first streamed text, then for the finished reply (its Copy button).
 for _ in $(seq 1 80); do sleep 2; dump | grep -q 'text="Copy"' && break; done

@@ -17,13 +17,16 @@ Implementation plan: [per-tier-model-selection-plan.md](./per-tier-model-selecti
 
 ## Models by Tier
 
+> **0.15.0:** Gemma 4 E2B (text and photo), Llama 3.2 (1B and 3B) and Qwen 3 4B were removed: they crashed or timed out on test devices (see [CRASHES.md](../CRASHES.md)). LFM3 1.7B and LFM3 VL 2B were added. Since 0.14.0 every tier's default reads photos.
+
 ### Lite Tier (3–4 GB RAM)
 
 Target: weak devices. Prioritize speed, battery, and minimal RAM. No RAG retrieval; shorter context.
 
 | Model | Size | Download | Pros |
 |-------|------|----------|------|
-| **SmolLM2 135M** (primary) | 135M | ~534 MB | Smallest, fastest; lowest RAM use; ideal for low-end phones |
+| **LFM 2.5 VL 450M** (primary) | 450M | ~619 MB | Reads photos; fast |
+| **SmolLM2 135M** (alternate) | 135M | ~534 MB | Smallest, fastest; lowest RAM use; ideal for low-end phones |
 | **SmolLM2 360M** (alternate) | 360M | ~1.3 GB | Better chat quality than 135M; still fast and efficient |
 | **LFM 2.5 350M** (alternate) | 350M | ~432 MB | Liquid hybrid architecture; fast first token; stronger instruction following |
 
@@ -41,21 +44,20 @@ Target: mid-range devices. Full RAG, tools, and speech. Balanced quality and res
 
 | Model | Size | Download | Pros |
 |-------|------|----------|------|
-| **Gemma 4 E2B** (primary) | E2B | ~2.5 GB | Google PLE model; good prefill latency; strongest general quality at this size |
+| **LFM 2.5 VL 1.6B** (primary) | 1.6B | ~2.3 GB | Reads photos; fast on 8 GB phones |
+| **LFM3 VL 2B** (alternate) | 2B | ~1.9 GB | Reads photos; newer LFM3 line; 25–39 tok/s on a Samsung S23 |
+| **LFM3 1.7B** (alternate) | 1.7B | ~1.2 GB | Text only; 27–40 tok/s on a Samsung S23; thinks before answering |
 | **Qwen 3 1.7B** (alternate) | 1.7B | ~1.2 GB | Strong chat and tool use |
 | **Qwen 3.5 2B** (alternate) | 2B | ~2.9 GB | Newer Qwen line; experimental slow prefill |
 | **MiniCPM5 2B** (alternate) | 2B | ~1.3 GB | New in RNE 0.11.0; vendor claims strong coding/agent results; 8K context |
 | **SmolLM2 1.7B** (alternate) | 1.7B | ~970 MB | Fast; efficient |
-| **Llama 3.2 1B** (alternate) | 1B | ~1.1 GB | Smallest Standard option |
 
 **Available but not in the app registry:**
 
 - **LFM 2.5 1.2B**: compact instruction-following model.
 - **Hammer 2.1 1.5B**: tuned for function/tool calling (reminders, search, calendar).
-- **Gemma 4 E2B Omni**: vision + audio input (new API `GEMMA4_OMNI_E2B`).
 - **Bielik v3 1.5B**: Polish/CEE regional model.
 
-**Watching:** **LFM3-1.7B** (Oct 2026, 256K context, ~1 GB at 4-bit). No ExecuTorch export yet.
 
 ---
 
@@ -65,16 +67,16 @@ Target: strong devices. Longer context (8K), advanced planner, richer RAG.
 
 | Model | Size | Download | Pros |
 |-------|------|----------|------|
-| **Qwen 3 4B** (primary) | 4B | ~2.6 GB | Strongest general quality; best for complex requests |
-| **LFM 2.5 2.6B** (alternate) | 2.6B | ~1.7 GB | New in RNE 0.11.0; hybrid architecture for fast decode; aimed at instruction following and agents |
-| **Llama 3.2 3B** (alternate) | 3B | ~2.4 GB | Strong reasoning at this size |
+| **LFM 2.5 VL 1.6B** (primary) | 1.6B | ~2.3 GB | Same as Balanced's default, so 8 GB phones can use Smartest's features |
+| **LFM3 VL 2B** (alternate) | 2B | ~1.9 GB | Reads photos |
+| **LFM 2.5 2.6B** (alternate) | 2.6B | ~1.7 GB | Hybrid architecture for fast decode; thinks before answering |
 
 **Available but not in the app registry:**
 
 - **Phi 4 Mini 3.8B**: Microsoft reasoning model.
 - **Hammer 2.1 3B**: tool-calling focused.
 
-**Watching:** **Gemma 4 E4B** and **Qwen 3.5 4B**. Neither has an ExecuTorch export yet.
+**Removed in 0.15.0:** Qwen 3 4B (timed out on the 12 GB emulator) and Llama 3.2 3B (closed by Android on an 8 GB phone).
 
 ---
 
@@ -82,9 +84,9 @@ Target: strong devices. Longer context (8K), advanced planner, richer RAG.
 
 | Tier | Primary | Alternates (in app) | Best for… |
 |------|---------|---------------------|-----------|
-| Lite | SmolLM2 135M | SmolLM2 360M, LFM 2.5 350M | Low RAM; speed; basic chat |
-| Standard | Gemma 4 E2B | Qwen 3 1.7B, Qwen 3.5 2B, MiniCPM5 2B, SmolLM2 1.7B, Llama 1B | General chat; tools; RAG |
-| Full | Qwen 3 4B | LFM 2.5 2.6B, Llama 3B | Complex reasoning; long context |
+| Lite | LFM 2.5 VL 450M | SmolLM2 135M, SmolLM2 360M, LFM 2.5 350M | Low RAM; speed; basic chat |
+| Standard | LFM 2.5 VL 1.6B | LFM3 VL 2B, LFM3 1.7B, Qwen 3 1.7B, Qwen 3.5 2B, MiniCPM5 2B, SmolLM2 1.7B | General chat; tools; RAG |
+| Full | LFM 2.5 VL 1.6B | LFM3 VL 2B, LFM 2.5 2.6B | Complex reasoning; long context |
 
 ---
 
@@ -92,14 +94,14 @@ Target: strong devices. Longer context (8K), advanced planner, richer RAG.
 
 | Family | Vendor | Strengths / status |
 |--------|--------|--------------------|
-| **Gemma 4** | Google | E2B in app (Standard primary); E2B Omni available; E4B not exported |
+| **Gemma 4** | Google | Removed in 0.15.0: crashed with RNE 0.11.1's native libraries |
 | **Qwen 3** | Alibaba | General chat; tool use; multilingual |
 | **Qwen 3.5** | Alibaba | 2B in app; legacy-only exports; slow prefill; 0.8B too large for Lite; 4B not exported |
 | **MiniCPM5** | OpenBMB | 2B in app (new in RNE 0.11.0) |
 | **LFM 2.5** | Liquid AI | 350M and 2.6B in app; 1.2B and VL variants available |
-| **LFM3** | Liquid AI | Released Oct 2026; GGUF/MLX/ONNX only so far |
+| **LFM3** | Liquid AI | 1.7B and VL 2B in app since 0.15.0 (ExecuTorch v0.11.1 exports) |
 | **SmolLM2** | Hugging Face | Speed; efficiency; small size |
-| **Llama 3.2** | Meta | Reasoning; instruction following |
+| **Llama 3.2** | Meta | Removed in 0.15.0: crashed without AVX; 3B closed by Android on 8 GB |
 | **Hammer 2.1** | MadeAgents | Function/tool calling |
 | **Phi 4 Mini** | Microsoft | Reasoning; complex tasks |
 | **Bielik v3** | SpeakLeash | Polish/CEE regional |

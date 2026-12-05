@@ -24,6 +24,8 @@ export interface Tool {
   /** Phrasings keywords can't list ("Add dentist appointment tomorrow"): a match outscores any keyword. */
   matches?: (normalizedLower: string) => boolean;
   execute: (params: Record<string, string>) => Promise<ToolResult>;
+  /** How long Chat waits for this tool, if it needs more than the usual 15 seconds. */
+  timeoutMs?: number;
 }
 
 export const TOOL_REGISTRY: Tool[] = [
@@ -39,6 +41,32 @@ export const TOOL_REGISTRY: Tool[] = [
 ];
 
 /** Exported for planner reconciliation tests. */
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/**
+ * Whether `keyword` appears as a whole word in `text`, allowing a plain ending ("events", "scheduled",
+ * "calling"). Matching anywhere inside a word sent "my parents, who are in their seventies" to the calendar
+ * ("s-event-ies"), which asked for calendar access (Smartest, S23, 0.15.0 testing). A keyword that starts or
+ * ends with punctuation ("'s number") is only checked on its word side.
+ */
+export function containsKeyword(text: string, keyword: string): boolean {
+  const startsWithWord = WORD_CHAR.test(keyword.charAt(0));
+  const endsWithWord = WORD_CHAR.test(keyword.charAt(keyword.length - 1));
+  let from = 0;
+  for (;;) {
+    const at = text.indexOf(keyword, from);
+    if (at < 0) return false;
+    const before = at === 0 ? "" : text.charAt(at - 1);
+    const rest = text.slice(at + keyword.length);
+    const ending = endsWithWord ? (/^(?:s|es|d|ed|ing)?/.exec(rest)?.[0] ?? "") : "";
+    const after = rest.charAt(ending.length);
+    const startOk = !startsWithWord || !WORD_CHAR.test(before);
+    const endOk = !endsWithWord || !WORD_CHAR.test(after);
+    if (startOk && endOk) return true;
+    from = at + 1;
+  }
+}
+
 export function scoreToolMatch(input: string, tool: Tool): number {
   const normalized = input
     .normalize("NFKC")
@@ -49,7 +77,7 @@ export function scoreToolMatch(input: string, tool: Tool): number {
   for (const keyword of tool.keywords) {
     if (!keyword || keyword.length === 0) continue;
     const k = keyword.toLowerCase();
-    if (normalized.includes(k)) {
+    if (containsKeyword(normalized, k)) {
       // Prefer longer, more specific matches
       best = Math.max(best, k.length + (k.includes(" ") ? 2 : 0));
     }
@@ -65,12 +93,20 @@ export interface PlannerStepLike {
   dependsOn?: string[];
 }
 
+/** The tools Chat can use now: web search only while it's turned on. */
+function availableTools(): Tool[] {
+  const webSearchEnabled = useSettingsStore.getState().webSearchEnabled;
+  return webSearchEnabled ? TOOL_REGISTRY : TOOL_REGISTRY.filter((t) => t.name !== "search.web");
+}
+
+/** Every available tool whose keywords or phrasings appear in the message. */
+export function matchingTools(input: string): Tool[] {
+  return availableTools().filter((tool) => scoreToolMatch(input, tool) > 0);
+}
+
 /** Ranked selection: highest-scoring tool wins. Deterministic for ambiguous prompts. */
 export function selectToolFromInput(input: string): Tool | undefined {
-  const webSearchEnabled = useSettingsStore.getState().webSearchEnabled;
-  const tools = webSearchEnabled
-    ? TOOL_REGISTRY
-    : TOOL_REGISTRY.filter((t) => t.name !== "search.web");
+  const tools = availableTools();
   let best: Tool | undefined;
   let bestScore = 0;
   for (const tool of tools) {
@@ -151,11 +187,7 @@ export function getToolByName(name: string) {
 }
 
 export function listToolDescriptors() {
-  const webSearchEnabled = useSettingsStore.getState().webSearchEnabled;
-  const tools = webSearchEnabled
-    ? TOOL_REGISTRY
-    : TOOL_REGISTRY.filter((t) => t.name !== "search.web");
-  return tools.map((tool) => ({
+  return availableTools().map((tool) => ({
     name: tool.name,
     description: tool.description,
     params: tool.params ?? {},

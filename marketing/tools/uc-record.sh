@@ -28,7 +28,11 @@ center() { # center of the first node whose text/desc contains $1
 # 0.14.0 moved "+ New chat" into the header as "New".
 read -r nx ny < <(center 'text="New"'); a shell input tap "$nx" "$ny"; sleep 1.5
 read -r ix iy < <(center "Ask OfflineMate")
-read -r sx sy < <(center 'text="Send"')
+# 0.15.0 shows Send only once there's text: type a letter to find it, then delete it.
+a shell input tap "$ix" "$iy"; sleep 0.6; a shell input text x; sleep 0.6
+read -r sx sy < <(center 'content-desc="Send"')
+a shell input keyevent 67; sleep 0.3; a shell input keyevent 111; sleep 0.8
+[ -n "${sx:-}" ] || { echo "Send button not found" >&2; exit 1; }
 
 a shell rm -f /sdcard/uc.mp4
 a shell screenrecord --bit-rate 16000000 --time-limit 170 /sdcard/uc.mp4 &

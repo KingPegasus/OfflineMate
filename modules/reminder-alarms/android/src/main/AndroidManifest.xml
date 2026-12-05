@@ -2,6 +2,8 @@
   <!-- Also in app.json. Not USE_EXACT_ALARM: Google Play limits that to apps whose core function
        needs exact timing, such as alarm, timer and calendar apps. See docs/PLATFORM_ISSUES.md. -->
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <!-- expo-notifications already has this one. -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <application>
     <!-- Not exported: only the system sends this, when the user turns the permission on. -->
     <receiver
@@ -9,6 +11,19 @@
       android:exported="false">
       <intent-filter>
         <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+      </intent-filter>
+    </receiver>
+    <!-- Not exported: only the system sends these. plugins/with-reminder-restart.js stops
+         expo-notifications from getting them, because it deletes missed reminders. -->
+    <receiver
+      android:name="com.offlinemate.reminderalarms.ReminderRestartReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.REBOOT" />
+        <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+        <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
   </application>

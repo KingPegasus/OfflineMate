@@ -13,15 +13,15 @@ Full tier (strong devices): maximize reasoning and richer context usage
 ## Current Tier Mapping
 
 - Lite (3-4 GB RAM):
-  - Primary: SmolLM2 135M quantized
-  - Alternates: SmolLM2 360M, LFM 2.5 350M
+  - Primary: LFM 2.5 VL 450M (reads photos)
+  - Alternates: SmolLM2 135M, SmolLM2 360M, LFM 2.5 350M
 - Standard (6-8 GB RAM):
-  - Primary: Gemma 4 E2B quantized
-  - Alternates: Qwen 3 1.7B, Qwen 3.5 2B, MiniCPM5 2B, SmolLM2 1.7B, Llama 3.2 1B
+  - Primary: LFM 2.5 VL 1.6B (reads photos)
+  - Alternates: LFM3 VL 2B (reads photos), LFM3 1.7B, Qwen 3 1.7B, Qwen 3.5 2B, MiniCPM5 2B, SmolLM2 1.7B
 - Full (10-12+ GB RAM):
-  - Primary: Qwen 3 4B quantized
-  - Alternates: LFM 2.5 2.6B, Llama 3.2 3B
-  - Future targets: Gemma 4 E4B or Qwen 3.5 4B once ExecuTorch exports ship
+  - Primary: LFM 2.5 VL 1.6B (reads photos)
+  - Alternates: LFM3 VL 2B (reads photos), LFM 2.5 2.6B
+  - Gemma 4 E2B, Llama 3.2 and Qwen 3 4B were removed in 0.15.0 (see [CRASHES.md](../CRASHES.md))
 
 See [model-comparison-and-selection.md](./model-comparison-and-selection.md) for per-model pros.
 

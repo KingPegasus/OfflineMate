@@ -90,6 +90,8 @@ export function migrateSettingsState(
       full: ids.full ?? OLD_TIER_DEFAULT_IDS.full,
     };
   }
+  // Models removed from the app (Gemma 4 E2B, Llama 3.2 and Qwen 3 4B in 0.15.0) fall back to the tier default.
+  out.tierModelIds = normalizeTierModelIds(out.tierModelIds);
   out.persistChatHistory = Boolean(out.persistChatHistory);
   out.showTechnicalDetails = Boolean(out.showTechnicalDetails);
   out.askedForOnTimeReminders = Boolean(out.askedForOnTimeReminders);

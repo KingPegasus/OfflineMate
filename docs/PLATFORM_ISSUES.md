@@ -15,19 +15,25 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | Check | Why |
 |---|---|
 | **Real phone, before starting the production build:** open the keyboard in Chat and check the replies, with the steps below | [Keyboard and Chat replies](#keyboard-and-chat-replies) |
+| **Release tests:** run the reminder, calendar, photo, message box and everyday chat tests on the exact build, on emulators, iOS simulators and a real phone | [RELEASE_TESTS.md](./RELEASE_TESTS.md) |
 | **Play listing:** before starting the production build, check that the images (phone, tablet and foldable), promo video and text match the final app and [Google's current image rules](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en), and give the user what to upload. Checked 2026-11-30: foldables need 1:1, 4:3 and 10:16 images, and tablet images must be 16:9 or 9:16 without extra text | "Play Listing Rule" in [AGENTS.md](../AGENTS.md) |
 | **Foreground service:** complete or check the declaration before sending the release for review | [Steps and answers](#how-to-complete-the-foreground-service-declaration) |
 | **Exact alarms:** after uploading, see whether App content asks for a declaration | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
 | **`USE_EXACT_ALARM`:** check that it isn't in the app's final manifest | [Exact alarms](#exact-alarms-schedule_exact_alarm) |
-| **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-stays-at-58014) |
+| **iOS:** start a real model download, not just the app, after any Expo update | [`expo-file-system`](#expo-file-system-was-pinned-to-58014-removed-in-0150) |
 | **Target SDK:** read the Contacts policy before moving to API 37 | [Contacts](#contacts-policy-from-api-37) |
-| **32-bit phones:** 0.14.0 includes 32-bit on purpose, so those phones can get its message. **Make the release after it 64-bit only.** Check which phone types (ABIs) the app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
+| **32-bit phones:** 0.14.0 includes 32-bit on purpose, so those phones can get its message. **0.15.0 is set to build 64-bit only** ([KingPegasus/OfflineMate#30](https://github.com/KingPegasus/OfflineMate/issues/30)). **Don't release it until 0.14.0 is available to everyone and people have had time to update.** Check which phone types (ABIs) the final app bundle includes | [32-bit Android](#32-bit-android-cant-run-the-ai-models) |
+| **Web search:** check that results still have descriptions and real web addresses | [DuckDuckGo's results page](#duckduckgos-results-page-can-change) |
+| **Backups:** on a real phone, back up to Google Drive and Dropbox, then restore; check OneDrive appears once signed in | [Backups and Android's Save screen](#backups-and-androids-save-screen) |
 | **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
 | **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
+| **ExecuTorch libraries:** check the APK's arm64 `libexecutorch.so` has no ARMv8.1 atomics in `Module::~Module` | [Older ARM phones](#executorch-libraries-crashed-older-arm-phones) |
 
 ## Keyboard and Chat replies
 
-**Status:** fixed after version code 19, which has both bugs. **Don't release version code 19.** **Checked:** 2026-11-30.
+**Status:** fixed after version code 19, which has both bugs. **Don't release version code 19.** **Checked:** 2026-11-30. The maintainer reported on 2026-12-01 that version code 20, which has both fixes, is on Google Play. No results are recorded for the real-phone checks below on that exact build. The final 0.15.0 build passed all six on a Galaxy S23 Ultra on 2026-12-05 ([RELEASE_TESTS.md](./RELEASE_TESTS.md)).
+
+**Real-phone check of the 0.15.0 release build (2026-12-04, Galaxy S23 Ultra, Android 17, Samsung Keyboard, 3-button navigation):** the installed APK was the same file as the build. In a new chat the keyboard opened and Chat's header stayed at the top. The message box's text field ended 70 px above the keyboard (the message bar's own padding; the bug left 686–698 px). Back, reopening straight away and tapping the message box: 10 of 10 the same. In a new long chat, 10 of 10 newest replies ended above the message box with the keyboard open, and the last one also with it closed.
 
 **The keyboard:** in version code 19, opening the keyboard could push Chat's header off the screen and leave a big gap above the keyboard. The app started in Android's `pan` mode. `react-native-keyboard-controller` switches to `resize` while Chat's message box is open, and restores the starting mode when it closes.
 - **How to reproduce it:** open Chat, press Back, reopen the app **right away**, then tap the message box. On the Pixel emulator, reopening within 0.1 seconds left the keyboard in `pan` 12 of 12 times. With the keyboard open, Chat was broken every time it was in `pan`, and never in `resize`.
@@ -41,10 +47,20 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 - **Likely cause:** React Native on Android runs scroll commands before that update's layout changes ("execute all ViewCommands first" in `MountItemDispatcher.kt`). A finished reply also gets taller when its Copy button appears. One scroll can therefore stop at the old end.
 - **Fix:** Chat scrolls again 32, 100, 250 and 500 ms after a change (`SETTLE_DELAYS_MS` in `src/utils/chat-scroll.ts`). It stops as soon as you touch, drag or fling the chat. After the fix, 0 of 21 new replies on the S23 Ultra and 0 of 17 in a long chat on the Pixel emulator stopped too soon.
 
-**A smaller gap on wide screens (not fixed):** with the keyboard open in Chat on an unfolded foldable, there's a gap between the message box and the keyboard, and a strip of the chat shows through. **Version code 20 has the same app code, so expect it there too.** **Found:** 2026-12-01. **Issue:** [KingPegasus/OfflineMate#25](https://github.com/KingPegasus/OfflineMate/issues/25).
+**A smaller gap on wide screens (fixed in 0.15.0, not tested on a real foldable or tablet):** with the keyboard open in Chat on an unfolded foldable, there was a gap between the message box and the keyboard, and a strip of the chat showed through. **Version code 20 has the old code, so expect it there.** **Found and fixed:** 2026-12-01. **Issue:** [KingPegasus/OfflineMate#25](https://github.com/KingPegasus/OfflineMate/issues/25).
 - **How to reproduce it:** on the foldable emulator (unfolded, Gboard, gesture navigation), open a new chat and tap the message box. The gap was 84 px, the same height as the navigation bar. It was still there after 4 seconds, and after closing and reopening the keyboard.
-- **Likely cause:** on wide screens, Chat already leaves space for the navigation bar (`SafeAreaView`), but `KeyboardStickyView` still moves the message box up by the full keyboard height, which includes that bar. `offset.opened` is 0 (`app/(tabs)/chat.tsx`). It probably needs to be the bottom inset on wide screens, but that hasn't been tested. Phones use that space for the bottom tabs instead, so this cause doesn't apply to them.
-- **Next:** fix it, then check tablets (portrait and landscape), an unfolded and half-open foldable (including tabletop) and phones. Tablets use the same layout, but haven't been checked for this gap.
+- **Cause:** on wide screens, Chat already leaves space for the navigation bar (`SafeAreaView`), but `KeyboardStickyView` still moved the message box up by the full keyboard height, which includes that bar. Phones use that space for the bottom tabs instead, so they didn't have this gap.
+- **Tabletop was worse:** the message box is at the top of the bottom half there, but it still moved up by the full keyboard height. On 0.14.0, it covered nearly the whole chat, with about 900 px of empty space above the keyboard. Where it started, its bottom edge was already above the keyboard, so it didn't need to move. A fixed `offset.opened` can't fix this.
+- **Fix:** the message box moves up only by the part of the keyboard that covers it (`keyboardOverlap` and `spaceBelowComposer` in `src/utils/layout.ts`, `ComposerKeyboardView`). Chat's scroll padding uses the same amount. Don't work this out inside `useKeyboardState`'s selector: it keeps its first selector, so a fold or rotation would be missed (`react-native-keyboard-controller` 1.22.7). `tests/unit/layout.test.ts` and `tests/unit/chat-scroll.test.ts` cover this.
+- **Checked on emulators (0.15.0 release build, Gboard open each time, new empty chat):** the gap was 84 px before the fix (unfolded, landscape, gesture navigation), and **0 px** after it in all of these:
+  - Foldable, unfolded: landscape and portrait, with gesture and 3-button navigation.
+  - Foldable, book and closed: gesture navigation.
+  - Tablet: landscape and portrait, with gesture and 3-button navigation. The tablet's gap wasn't measured before the fix.
+  - Pixel phone: gesture and 3-button navigation.
+  - Tabletop was checked by eye, with gesture navigation. The message box stays below the fold, and the whole chat area is visible. There's still some empty space above the keyboard, but no chat shows through.
+  - When the keyboard closed, the message box went back to the right place in every measured layout.
+- **iPhone and iPad simulators (iOS 27.2, checked by eye on 2026-12-02):** with the keyboard open, the message box was just above it on the iPhone 18 Pro (portrait) and the 11-inch iPad Pro (portrait and landscape).
+- **Not checked:** a real iPhone, iPad, foldable or tablet, or a tabletop layout where the keyboard covers the message box (unit tests only).
 
 **Do these on a real phone before every production build, with the exact build you plan to release:**
 1. Open Chat and **tap the message box**. The header must stay on screen, and the message box must be just above the keyboard, with none of the chat showing between them. Also check an unfolded foldable and a tablet (emulators are fine for these two).
@@ -56,6 +72,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 
 **How to test this properly:**
 - **Tap the message box and check that the keyboard is open.** If it isn't, that check is invalid, not a pass. Checking only the keyboard mode isn't enough.
+- **Emulators with `hw.keyboard=yes` in the AVD's `config.ini` don't show Gboard** (Android 16, checked 2026-12-05). The PC's keyboard counts as a physical one, so `dumpsys input_method` says `mInputShown=true` while only Gboard's small floating button shows, and Chat's message box stays at the bottom. `settings put secure show_ime_with_hard_keyboard 1` didn't help. Set `hw.keyboard=no` and restart the emulator (done for the Pixel and Fold AVDs). Read the keyboard's height from `dumpsys window` (`InsetsSource … type=ime frame=… visible=true`), and look at a screenshot.
 - **To test scrolling up during a reply, use a slow enough model and a new chat.** Text must be visible before you scroll, and **Stop** must still be showing at the end. Otherwise, the check is invalid. The Pixel emulator passed 3 of 3 valid tries. The S23 Ultra's reply finished too soon, so this hasn't been checked on a real phone.
 - **Check where a reply ends, not where it starts.** In a long chat, every reply should stop in the same place. Our first emulator tests checked only where the text started, and missed this bug.
 - **An emulator isn't enough.** Also test a real phone with its usual keyboard and navigation. Test tablets with a normal on-screen keyboard (the tablet emulator's Gboard is usually turned off), in portrait and landscape.
@@ -91,13 +108,14 @@ Measured on the foldable emulator (Android 16):
 **What `expo-notifications` does** (from its source, and the [Expo docs](https://docs.expo.dev/versions/v58.0.0/sdk/notifications/)):
 - It uses an exact alarm when the permission is on, and an inexact one when it's off. It decides this when each alarm is set, so turning the permission on doesn't change existing alarms.
 - It saves reminders with their original times, but sets their alarms again only after a restart or an app update. It doesn't do so when the permission changes, after a force stop or when the app opens.
-- **After a restart or an app update, it deletes reminders whose time has passed without showing them.** A one-time reminder missed while the phone is off is lost. This isn't fixed.
+- **After a restart or an app update, it deletes reminders whose time has passed without showing them.** In 0.14.0, a one-time reminder missed while the phone is off is lost. **Fixed in 0.15.0, tested on an emulator** (see below).
 
 **What OfflineMate does:**
 - `modules/reminder-alarms` sets the alarms again at their original times:
   - when the permission is turned on, even if the app is closed
   - when the app starts or comes to the front, which also covers a force stop and turning the permission off
 - It reuses each alarm, so there are no duplicates. It must stay native: setting an old "in 20 minutes" reminder again from JavaScript would restart its 20 minutes.
+- **After a restart or an app update (0.15.0):** `plugins/with-reminder-restart.js` stops Expo's receiver from getting these events, and `ReminderRestartReceiver` gets them instead. It sets future reminders again, and shows missed ones before removing them. If notifications are off, missed reminders stay saved. **Don't remove one without the other**, or reminders won't be set again after a restart. `tests/unit/reminder-restart-plugin.test.ts` fails if Expo's manifest adds or renames an event. On the Pixel emulator (Android 16, 2026-12-02), the phone was off when a reminder was due, and the app wasn't opened after the restart. The old code deleted it, and the new code showed it. App updates and real phones haven't been tested.
 - It doesn't run Expo's own setup, because that deletes overdue reminders. A reminder that's at least a minute overdue is shown once as "Late reminder", and only then removed (`src/utils/reminder-alarms.ts`).
 - After the first reminder is saved, the app explains the permission and offers **Open settings** or **Not now**. It asks only once. When reminders may be late, each reply says so. **Settings → On-time reminders** opens the switch later.
 - It uses Expo's classes, so check that it still builds, and repeat the device checks below, after every `expo-notifications` update.
@@ -108,6 +126,7 @@ Measured on the foldable emulator (Android 16):
 3. Force stop the app, then open it. Its reminders should come back.
 4. Let a reminder pass while its alarm is cancelled, then open the app twice. It should appear only once.
 5. Restart the phone. Reminders should still be set before the app is opened.
+6. Set a 2-minute reminder, then turn the phone off until its time has passed. Turn it on again without opening the app. The reminder should appear once. Check that it wasn't shown before the phone was turned off. Repeat this with an app update.
 
 `adb shell dumpsys alarm` shows each alarm's time and window (0 means exact). `adb shell cmd appops set --uid com.offlinemate.app SCHEDULE_EXACT_ALARM allow` (or `deny`) switches the permission.
 
@@ -117,14 +136,14 @@ Measured on the foldable emulator (Android 16):
 
 ## 32-bit Android can't run the AI models
 
-**Status:** 0.14.0 explains the problem and doesn't download or load any models on these phones. **The next release should be 64-bit only.** **Checked:** 2026-11-29.
+**Status:** 0.14.0 explains the problem and doesn't download or load any models on these phones. The maintainer reported on 2026-12-01 that it's on Google Play as version code 20. **0.15.0 is set to build 64-bit only** ([KingPegasus/OfflineMate#30](https://github.com/KingPegasus/OfflineMate/issues/30)). **Don't release it until everyone can get 0.14.0 and people have had time to update.** Nothing recorded here shows that either has happened yet. **Checked:** 2026-12-01.
 
 **The problem:** 0.13.0 was installed as a 32-bit app on at least two phone models, where its AI models can't run. Some phones use 32-bit Android even if their processor is 64-bit, so check the type of install, not the processor.
 
 **Proof:**
 - **Crash reports from 0.13.0:** the Samsung Galaxy J7 Prime2 (Android 9) used `split_config.armeabi_v7a.apk`, and the Stylo AURORA (Android 14) ran a 32-bit process ([crashes 6 and 7](./CRASHES.md#6-crash-while-loading-the-voice-typing-model)). Newer Android versions can be 32-bit too.
 - **ExecuTorch, which runs the AI models, is 64-bit only:** `react-native-executorch` 0.11.1 (used in 0.13.0 and 0.14.0) has files only for `arm64-v8a` and `x86_64`. Its `android/build.gradle.kts` says it supports only those two. Its `ETInstallerUnavailable.kt` is a fallback for "32-bit Android devices".
-- **Our builds include 32-bit:** `app.json` doesn't choose phone types (ABIs), so Expo uses its default: `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` ([`buildArchs`](https://docs.expo.dev/versions/latest/sdk/build-properties/)). Expo, React Native and Whisper include 32-bit files, so Play can offer a 32-bit version even though ExecuTorch is missing from it.
+- **Builds up to 0.14.0 include 32-bit:** until 0.15.0, `app.json` didn't choose phone types (ABIs), so Expo used its default: `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` ([`buildArchs`](https://docs.expo.dev/versions/latest/sdk/build-properties/)). Expo, React Native and Whisper include 32-bit files, so Play can offer a 32-bit version even though ExecuTorch is missing from it.
 
 **What 0.14.0 does on Android when ExecuTorch's `isAvailable` is false** (`src/ai/ai-support.ts`, set in `app/_layout.tsx`):
 - Setup, Chat, Settings and Help explain that the assistant can't run and point to the Notes tab (`UnsupportedPhoneNotice`). The message says this is "usually" because of 32-bit Android, because ExecuTorch can also fail to load for other reasons.
@@ -163,20 +182,20 @@ Measured on the foldable emulator (Android 16):
 The 32-bit emulator also got through saving a note in the Notes tab, leaving and returning to the app, and five restarts. **This reproduces the missing AI library, not crash 6:** x86 uses a different Whisper library from 32-bit ARM phones (`librnwhisper_vfpv4.so`).
 
 **Options:**
-1. **Build only for 64-bit (planned for the release after 0.14.0).** Add `"android": { "buildArchs": ["arm64-v8a", "x86_64"] }` to `expo-build-properties` in `app.json`. Keep `x86_64` for emulators and Intel Chromebooks. Then check the `.aab`: every folder under `base/lib/` should be `arm64-v8a` or `x86_64`.
+1. **Build only for 64-bit (set up in 0.15.0, not released).** `app.json` has `"android": { "buildArchs": ["arm64-v8a", "x86_64"] }` in `expo-build-properties`, and `tests/unit/android-64-bit.test.ts` checks it. `x86_64` is for emulators and Intel Chromebooks. **Check the final `.aab` too:** every folder under `base/lib/` should be `arm64-v8a` or `x86_64`.
    - Google requires a 64-bit version for each 32-bit type an app includes, but doesn't require 32-bit files ([64-bit requirement](https://developer.android.com/google/play/requirements/64-bit)). Our reading is that a 64-bit-only app meets this rule. The page doesn't say so directly.
-   - We expect Play not to offer the new version to phones that only support 32-bit. **The Google pages we checked don't say this, or what happens to people who already have the app.** They may keep the old version and its bugs. After uploading, and before publishing, compare the supported devices in Play Console with the previous release.
+   - We expect Play not to offer the new version to phones that only support 32-bit. **The Google pages we checked don't say this, or what happens to people who already have the app.** They'll probably keep the old version and its bugs, and stop getting updates. Google says existing users keep the app but don't get updates ([device catalog](https://google.play/business/devicecatalog/)). That's in its advice on excluding devices because of crashes. It doesn't mention removing 32-bit (checked again on 2026-12-01). A Play Console warning [quoted by another developer](https://github.com/pavitra14/engram/issues/18) says the same about devices a release no longer supports. A bad upload caused that warning, so it only shows the wording. After uploading, and before publishing, compare the supported devices in Play Console with the previous release.
 2. **Check in the app as well (done in 0.14.0).** See above. This helps if an unsupported version gets installed, but **people on 0.13.0 only get it if they can update**. With option 1, Play may not offer them the update.
 3. **Exclude phone models in Play Console.** This isn't enough. Exclusions are by model, or by rules for RAM or chip, and apply to the whole app. Excluded phones can't find or install it ([device catalog](https://support.google.com/googleplay/android-developer/answer/7353455?hl=en)). The page doesn't mention excluding 32-bit phones, and some models might have both 32-bit and 64-bit versions.
 
-**Order:** 0.14.0 has option 2 and still includes 32-bit, so people on those phones can get the message when they update. Option 1 comes in the next release. The website, README and Play listing text now say that 64-bit Android is needed. **The listing in Play Console has to be updated by hand** from `assets/play-store-listing/listing.md`.
+**Order:** 0.14.0 has option 2 and still includes 32-bit, so people on those phones can get the message when they update. Option 1 is set up in 0.15.0 ([KingPegasus/OfflineMate#30](https://github.com/KingPegasus/OfflineMate/issues/30)). Allow about 2–3 weeks after 0.14.0 is available to everyone. That's our suggestion, not a Google rule. Overall update numbers won't show how many 32-bit users have updated. The website, README and Play listing text now say that 64-bit Android is needed. **The listing in Play Console has to be updated by hand** from `assets/play-store-listing/listing.md`.
 
 **Check next:**
 - **32-bit ARM:** the fix was tested on an S23 Ultra running the 32-bit version (see above), but not on a phone with only 32-bit Android, such as the J7 Prime2. Crash 6 itself wasn't reproduced on ARM. To repeat the test on a 64-bit phone that also runs 32-bit apps (`ro.product.cpu.abilist32` isn't empty), use an APK with all four phone types and run `adb install -r --abi armeabi-v7a <apk>`. Check `primaryCpuAbi` in `adb shell dumpsys package com.offlinemate.app`. **Always switch back afterwards** with `--abi arm64-v8a`. An x86 image that can run ARM apps isn't the same as a phone, so no crash there wouldn't prove that crash 6 is fixed. Google's Android 9 (API 28) `google_apis` x86 image needs `android-sdk-arm-dbt-license`, which a person has to read and accept. The Android 11 (API 30) one uses the standard `android-sdk-license`, and Google says [Android 11 images can run ARM apps](https://android-developers.googleblog.com/2020/03/run-arm-apps-on-android-emulator.html). That page doesn't say whether this includes 32-bit ARM. We haven't tried either image.
 - **Android 7 (API 24 and 25):** ExecuTorch's `android/build.gradle.kts` says its native files are built for **API 26 (Android 8)**, and that older versions aren't "guaranteed" to load them. On the 64-bit Android 7.0 emulator, they loaded and the tests in the table worked. That's one x86 emulator and one model, and it doesn't cover Android 7 phones, which use ARM. Building only for 64-bit doesn't change this. **Decide whether to keep supporting Android 7 or raise the minimum to API 26.**
 - **Android versions:** ExecuTorch's [getting started page](https://docs.swmansion.com/react-native-executorch/docs/fundamentals/getting-started) says "Android 13+" and `minSdkVersion` 26 or higher. These don't match: API 26 is Android 8, and Android 13 is API 33. OfflineMate's minimum is API 24, which is lower than both. Check what the library really needs before changing our minimum. This is a separate question from 32-bit.
 - In Play Console, check how many installs are 32-bit, and whether other crash reports are too. Look for `armeabi-v7a`, `/system/lib/` or `dalvik-cache/arm`.
-- Repeat this check after every `react-native-executorch` or Whisper update. Our usual local builds use only 64-bit, so they can't show this problem. To test 32-bit, build with `-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64` and use an x86 (not x86_64) emulator. Check it with `adb shell getprop ro.product.cpu.abilist`.
+- Repeat this check after every `react-native-executorch` or Whisper update. Since 0.15.0, builds are 64-bit only by default, so they can't show this problem. Don't use `-PreactNativeArchitectures` when checking `app.json`'s setting, because it overrides it. To test 32-bit, build with `-PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64` and use an x86 (not x86_64) emulator. Check it with `adb shell getprop ro.product.cpu.abilist`.
 
 ## Contacts policy from API 37
 
@@ -246,14 +265,14 @@ If a field has a character limit, keep the first sentences.
 |---|---|---|
 | Not submitted yet | 0.14.0 | |
 
-## `expo-file-system` stays at 58.0.14
+## `expo-file-system` was pinned to 58.0.14 (removed in 0.15.0)
 
-**Status:** waiting for a fixed version.
+**Status:** fixed in the library; the pin is gone.
 
-- 58.0.15 closes the iOS app as soon as a model download starts (see [the crash log](./CRASHES.md#found-in-testing)). Opening the app or chatting doesn't show the problem.
-- The pin is in three places in `package.json`: the dependency, `overrides` (so `expo` doesn't install its own copy) and `expo.install.exclude`.
-- 58.0.14 doesn't have 58.0.15's other fixes, including the one that tells iOS when background downloads finish.
-- **Before removing the pin:** start a real model download on iOS, send the app to the background and let the download finish. Then remove the pin from all three places.
+- 58.0.15 closed the iOS app as soon as a model download started: it looked up a main-thread-only object from its download queue (`FileSystemLegacyModule.backgroundSession`; see [the crash log](./CRASHES.md#found-in-testing)). 0.14.0 pinned 58.0.14 in `package.json` (the dependency, `overrides` and `expo.install.exclude`).
+- 58.0.16 fixes it ([expo/expo#54441](https://github.com/expo/expo/pull/54441), which names the legacy `createDownloadResumable` path the app uses). 0.15.0 uses `~58.0.16`, so it also gets 58.0.15's fix that tells iOS when background downloads finish.
+- **Checked on 2026-12-03 with 58.0.16:** on the iPhone 18 Pro simulator (iOS 27.2, Release build), Light (LFM 2.5 VL 450M, 649 MB) started downloading, the app was sent to the Home screen at about 190 MB, and the model and its tokenizers finished there. The app kept running, no crash report was written, and the model answered when the app was opened again. On the Pixel emulator (Android 16), the same download finished and the model answered a photo question. Not checked on a real iPhone.
+- **If iOS downloads crash again:** look for `_dispatch_assert_queue_fail` in `FileSystemLegacyModule` or `NetworkTaskSessionManager`, and pin the last good version in all three places again.
 
 ## Expo version checks in CI
 
@@ -271,18 +290,166 @@ If a field has a character limit, keep the first sentences.
 
 ## Two Gemma 4 E2B models share a file name
 
-**Status:** handled in 0.14.0.
+**Status:** no longer applies: Gemma 4 E2B (text and photo) was removed in 0.15.0. **Checked:** 2026-12-05.
 
-- The text and photo versions are published with the same file name, so one could replace the other. The photo version is now stored separately (`separateGemmaPhotoModel` in `src/ai/model-manager.ts`).
-- When adding a model, check that its file names aren't already used.
+- The text and photo versions were published with the same file name, so one could replace the other (0.14.0 stored the photo one separately). Every model now saves under its own published file name, and a test checks that no two models share one (`tests/unit/downloaded-models.test.ts`). When adding a model, check that its file names aren't already used.
+- **Why Gemma was removed:** with the `v0.11.5-libs` native libraries (ExecuTorch 1.6.0), used for crash 1's fix, the Vulkan backend lacks `et_vk.gemma_custom_sdpa` and `aten.rms_norm`, which Gemma's Vulkan files need, and the XNNPACK text file crashed in `xnn_weights_cache_alias_data` on the x86_64 emulator. On a Samsung S23 (8 GB) the XNNPACK text file answered but slowed to 0.5 tok/s ([CRASHES.md](./CRASHES.md#found-in-testing)). Startup deletes Gemma's files (`deleteRemovedModelFiles`).
+- **Check next:** only if Gemma is added back: a react-native-executorch release whose libraries and Gemma files match.
+
+## LFM3 photo model needs smaller prefill steps
+
+**Status:** patched in 0.15.0. **Checked:** 2026-12-05.
+
+- Software Mansion's LFM3 VL 2B export (v0.11.1) takes at most 256 tokens per step; LFM 2.5 2.6B and Qwen 3 4B take 128. react-native-executorch 0.11.1 splits long text prompts but sent a photo's whole prefill at once, which failed with "Failed to generate multimodal response". `multimodal_prefiller.cpp` in our patch now reads each input's limit from the model file.
+- LFM3's chat template opens `<think>` itself, so both LFM3 models are marked `startsInThink`.
+- **Check next:** when updating react-native-executorch (1.0 adds LFM3 to its own registry), check whether the patch is still needed, and try a photo on LFM3 VL 2B.
+
+## Requests can get stuck on an address that doesn't answer
+
+**Status:** fixed in 0.15.0, and tested on an emulator. **Not confirmed on the phone that reported it.** **0.14.0 doesn't have the fix.** **Checked:** 2026-12-02.
+
+**The report:** on a Galaxy S20 (Android 13, 12 GB RAM), "What's the weather in London tomorrow?" got "Internet unavailable. Weather needs a connection; check it and try again." Web search and weather were on. The app version, network and cause on that phone aren't known.
+
+**What we found (Android):**
+- **No connection timeout:** React Native 0.88.1 sets OkHttp's connection timeout to 0, which means no limit ([source](https://github.com/react/react-native/blob/v0.88.1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/modules/network/OkHttpClientProvider.kt)). The app uses OkHttp 4.9.2, which tries a server's addresses one at a time. If the first doesn't answer, the next isn't tried before our own 10-second limit ends the request.
+- **Why weather:** the place search (`geocoding-api.open-meteo.com`) has an IPv6 and an IPv4 address. The forecast (`api.open-meteo.com`) only has IPv4. A network with broken IPv6 is one possible cause, but **broken IPv6 itself wasn't tested**: the emulator kept using IPv4. We tested the same thing with a dead IPv4 address first.
+- **Wrong message:** Expo's fetch starts every connection error with `fetch failed:`. Weather treated any error with "fetch" in it as "Internet unavailable", and never checked whether the phone was online. Web search did the same.
+- **No retry:** one place search in 7 failed from a PC (a secure connection error), and the app didn't try again.
+- **`isConnected` isn't enough:** on Android, `expo-network` also returns false, with the type `UNKNOWN`, for connections it doesn't recognise (such as USB tethering) and when its own check fails. Use `isOfflineState` in `src/utils/network-status.ts`. Model downloads could be wrongly blocked in this case too. This comes from the library's code and unit tests. USB tethering wasn't tested.
+
+**Proof:**
+
+| Dead address first, then the real one | Result |
+|---|---|
+| OkHttp 4.9.2 on a PC, no connection timeout, cancelled after 10 s | Failed at 10.0 s without trying the real address |
+| OkHttp 4.9.2 on a PC, 3-second connection timeout | Worked in 3.8 s |
+| The app before the fix (Pixel emulator) | "Internet unavailable…" after 10.0 s, **the same message as in the report** |
+| The app with the fix (Pixel emulator) | London's weather in 5.9 s |
+
+**Fix:** `modules/connect-timeout` gives each address 4 seconds. Weather tries up to 3 times, within 25 seconds in total. It says the phone is offline only when it has no network, and logs the real error (`src/tools/weather.ts`, `src/utils/network-status.ts`). Web search uses the new message and also logs the error, but doesn't retry.
+- With every place search address blocked, weather said the phone seemed to be online, and the log had the connection error. In airplane mode, it said the phone was offline.
+- **Other requests:** React Native's `fetch` and network client, and Expo's `fetch`, use this timeout. Libraries that make their own OkHttp client don't, unless they use React Native's client factory. On 2026-12-02, a 795 MB model download was tested with it on a new Pixel emulator, using the 0.15.0 build made just before the time, web search and Settings fixes. It continued in the background (15% to 27%). In airplane mode, it waited at 41% and showed "Waiting for internet". Once the connection was back, it resumed by itself and finished, and the model answered questions. Dead addresses weren't tested with downloads.
+
+**How to test this properly:** **clear the app's web cache before every request** (`cache/http-cache`). The place search is cached, so without this, even weather in airplane mode gets past that step. Our first emulator tests missed the bug because of this. Put a dead address first, and count the packets sent to it. If the count doesn't go up, the test is invalid.
+
+**Check next:** after every React Native or Expo update, check which OkHttp version the app uses (`app:dependencyInsight`) and its connection timeout, then repeat the test above. If another report comes in, ask for the network (Wi-Fi or mobile), any VPN, ad blocker or Private DNS, the app version, and the lines that start with `[OfflineMate] Weather failed` in a bug report. A bug report can contain personal data, so don't add the file to the repo.
+
+## DuckDuckGo's results page can change
+
+**Status:** fixed in 0.15.0. **0.14.0 doesn't have the fix.** **Checked:** 2026-12-02.
+
+- Web search reads the normal results page (`html.duckduckgo.com/html/`) when DuckDuckGo has no direct answer. It isn't an API, so its layout can change at any time.
+- **If the layout changes, searches can still seem to work.** The page now has each result's web address before its description. Our code stopped there, so it lost every description but still found the titles. The unit test used an older layout, so it still passed. We don't know when the page changed.
+- **What the user sees:** replies with only page titles, facts that aren't in the results, or "I don't have the capability to search the web".
+- **Check next, before each release:** search for "population of Iceland" and look at the results sent to the model. Each should have a title, a description and the site's own address. If not, save the page and add its layout to `tests/unit/duckduckgo-provider.test.ts` before fixing the code. Don't use real users' searches.
+
+## Text can lose its last word
+
+**Status:** worked around in 0.15.0. **Version code 20 doesn't have the workaround.** **Checked:** 2026-12-01. **Issue:** [KingPegasus/OfflineMate#29](https://github.com/KingPegasus/OfflineMate/issues/29).
+
+**The problem:** on Android 15 and newer (API 35+), in apps that target API 35 or higher (ours targets 36), React Native text can lose its last word. Accessibility information, such as `uiautomator`, still has the whole text, so **check a screenshot**.
+- **Cause:** React Native 0.88.1 measures a line by its letters' spacing (advances). By default, Android's `TextView` breaks lines by how far the letters are drawn (bounds), which can be slightly wider. A line that just fits when it's measured can wrap when it's drawn, and the new line has no room.
+- **Proof:** on the tablet emulator (Android 16), "Write a short thank-you note to my neighbor" had the same position and width (`[1885,253][2424,301]`) before and after the workaround. "neighbor" was missing before, and showed after. Only the theme setting changed between those two checks for this text.
+- **Workaround:** `plugins/with-text-line-breaking.js` sets `android:useBoundsForWidth` to `false` in `AppTheme`. React Native comes prebuilt in our Android builds, so a `patch-package` change to its Java code wouldn't be used. **Trade-off:** letters that reach past the end of a line, such as in some italic or script fonts, could be cut off slightly at the edge, as on Android 14 and older.
+- **React Native's fix:** [react/react-native#58280](https://github.com/react/react-native/pull/58280). It's in the 0.89 release candidates, according to [the request to add it to 0.88](https://github.com/reactwg/react-native-releases/issues/1544), which was still open. There was no 0.88.2 on npm.
+- **Checked on the tablet emulator:** short, bold (`**like this**`) and two-line messages, short replies, two new chats, switching tabs, and larger (1.3×) bold text in landscape and portrait.
+- **Not checked:** the closed or unfolded foldable, a real phone or tablet, iPhone, iPad, emoji, line breaks, photos or long replies. This `TextView` setting is only on Android. Android 14 and older don't have it and are expected to ignore it, but that hasn't been tested.
+
+**Check next:** after every React Native update, see whether it includes #58280. A test in `tests/unit/text-line-breaking-plugin.test.ts` fails when React Native's `ReactTextView.java` starts setting `setUseBoundsForWidth`. Then remove the plugin and that test file, and repeat these checks.
+
+## Escape closes pop-ups without telling the app (Android 16)
+
+**Status:** not fixed. **Checked:** 2026-12-04 on the 10 GB emulator (Android 16, API 36), 0.15.0 release build.
+
+**The problem:** with a keyboard attached, pressing Escape while a pop-up (a React Native `Modal`) is open closes it, but the app still thinks it's open. In Settings, after Escape closes "Balanced: choose a model", none of the three size buttons open anything until the app is restarted. Back and the pop-up's own Cancel work properly.
+- **Cause, so far:** React Native 0.88.1's `ReactModalHostView` sends Escape to `onRequestClose` only when the key is released. On Android 16, the log shows the pop-up's window being closed through Android's back handling (`WindowOnBackDispatcher`) and `onRequestClose` doesn't seem to run. This hasn't been confirmed in React Native's code.
+- **Who it affects:** people using a hardware keyboard on Android 16: tablets, foldables and phones with a Bluetooth keyboard. Every pop-up in the app may have the same problem; only the size picker has been checked.
+- **Why it isn't patched in React Native:** React Native comes prebuilt in our Android builds, so a `patch-package` change to its Kotlin code wouldn't be used. A fix has to be in our code, for example opening each pop-up as a new one every time.
+
+**Check next:** look for a React Native issue or fix, check the other pop-ups with Escape, and check Android 15 and older.
+
+## x86_64 Android without AVX
+
+**Status:** library limit; the affected models were removed in 0.15.0. **Checked:** 2026-12-05.
+
+- react-native-executorch's x86_64 `libexecutorch.so` (both `v0.11.1-libs` and `v0.11.5-libs`) uses AVX in its fast Hadamard transform, so **Llama 3.2 1B and 3B** (SpinQuant) closed the app with SIGILL on an x86_64 CPU without AVX. XNNPACK picks its kernels at run time, but on such a CPU it uses a fallback path, where **Gemma 4 E2B's XNNPACK build** crashed ([CRASHES.md](./CRASHES.md#found-in-testing)). Both were removed in 0.15.0. The models that remain worked on that emulator, only slowly.
+- **Affected:** emulators whose CPU has no AVX and Intel Chromebooks without AVX (some Celerons, such as N4000/N4020). arm64 phones aren't affected.
+- **Our test PC can't give emulators AVX.** The `ops_redmi` emulator (now 12 GB RAM, 6 cores, the most the emulator allows) shows only SSE4.2 and F16C in `/proc/cpuinfo`. Windows 10's hypervisor (WHPX, build 19045) doesn't pass AVX on: `-qemu -cpu qemu64,+avx,...` was ignored and `-cpu host` hung at boot. Model speeds there are 3–5 times lower than on a Samsung S23, and Qwen 3 4B timed out, so use a phone to judge speed.
+
+**Check next:** whether Windows 11 or another hypervisor gives the emulator AVX, and whether a Chromebook without AVX is in the Play device list.
 
 ## Patched and adjusted libraries
 
 | Library | What we change | When updating |
 |---|---|---|
+| React Native 0.88.1 and OkHttp 4.9.2 | `modules/connect-timeout` sets a 4-second connection timeout, and shares one web cache between the clients it makes ([details](#requests-can-get-stuck-on-an-address-that-doesnt-answer)) | Check OkHttp's version and timeout, then repeat the dead address test |
+| React Native 0.88.1 | `plugins/with-text-line-breaking.js` turns off `useBoundsForWidth` in the app's theme ([details](#text-can-lose-its-last-word)) | Remove it once React Native includes [#58280](https://github.com/react/react-native/pull/58280) |
+| `expo-notifications` | `plugins/with-reminder-restart.js` sends restart and update events to our code instead, because Expo deletes missed reminders ([details](#exact-alarms-schedule_exact_alarm)) | Compare the events in Expo's manifest, then repeat device check 6 |
 | `@fugood/react-native-audio-pcm-stream` 1.1.4 | A patch gives each recording its own recorder ([crash 2](./CRASHES.md#2-voice-recorder-released-twice)) | Check that the new version has the fix, or update the patch |
 | `react-native-keyboard-controller` 1.22.7 | A patch removes the old `package` name from its Android manifest and renames two method parameters to match Android's | Check whether the patch is still needed |
 | OpenMP in `react-native-executorch` | `modules/openmp-env` sets `KMP_TOPOLOGY_METHOD=flat` ([crash 3](./CRASHES.md#3-openmp-stopped-the-app-on-a-chromebook)) | Keep it until a Chromebook works without it. Emulators don't have this crash |
+| `react-native-executorch` 0.11.1 | A patch sets `nativeLibsVersion` to 0.11.5, and `scripts/executorch-native-libs.cjs` downloads those libraries ([details](#executorch-libraries-crashed-older-arm-phones)) | Remove the patch, the script and the `allowScripts: false` once a version names 0.11.5 or newer itself; repeat the `ldaddal` check |
+
+## ExecuTorch libraries crashed older ARM phones
+
+Checked 2026-12-03.
+
+- **Problem:** react-native-executorch 0.11.1 downloads its native libraries from the [`v0.11.1-libs`](https://github.com/software-mansion/react-native-executorch/releases/tag/v0.11.1-libs) release. Their Android arm64 `libexecutorch.so` uses ARMv8.1 atomic instructions (LSE, such as `ldaddal`), so ARMv8.0 phones (Cortex-A53/A73 chips, such as Helio P60, Exynos 9610 and many Snapdragon 4xx/6xx) stop with SIGILL when a model is freed ([crash 1](./CRASHES.md#1-crash-when-a-model-is-freed-on-older-armv80-phones)). Reported upstream as [software-mansion/react-native-executorch#1665](https://github.com/software-mansion/react-native-executorch/issues/1665). The cause was `-march=armv8.2-a+dotprod` reaching other libraries, fixed by [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302).
+- **Fixed libraries:** [`v0.11.5-libs`](https://github.com/software-mansion/react-native-executorch/releases/tag/v0.11.5-libs) (published 2026-11-30, ExecuTorch 1.6.0). [PR #1641](https://github.com/software-mansion/react-native-executorch/pull/1641), still open on 2026-12-03, moves the library itself to them.
+- **What we do (0.15.0):** `patches/react-native-executorch+0.11.1.patch` changes `nativeLibsVersion` to 0.11.5. npm runs the library's postinstall before our `patch-package`, so `allowScripts` turns it off and `scripts/executorch-native-libs.cjs` runs the library's `download-libs.js` after the patch. The script stops the install if the version is older than 0.11.5. The download is cached in `~/.cache/react-native-executorch/<version>`; the library's `RNET_*` settings still work.
+- **How to check a build:** unzip `lib/arm64-v8a/libexecutorch.so` from the APK or AAB, then with the NDK's tools:
+  `llvm-nm -D -C --print-size libexecutorch.so | grep "module::Module::~Module()$"` gives the addresses and sizes (`-D`: the library has no other symbols). There are two: use the larger one (about 0x2e8 bytes), not the 0x24-byte one that only calls it. Then
+  `llvm-objdump -d --start-address=<address> --stop-address=<address+size> libexecutorch.so | grep -c "ldadd\|swpal\|casal"` must print 0. With the 0.11.1 libraries it found `ldaddal` at `~Module+0x264` (+612), the crash address. Elsewhere in the library, LSE atomics right after a `cbz` on a CPU flag are compiler helpers with an ARMv8.0 fallback and are fine. Among the other arm64 libraries, `librnwhisper_v8fp16_va_2.so` is expected to have them: whisper.rn loads it only on CPUs with fp16 (ARMv8.2).
+- **How to run it on an ARMv8.0 CPU without such a phone** (`scripts/armv8-free-test`, first run 2026-12-05). The Android emulator can't run arm64 system images on an x86 PC, so this runs only ExecuTorch, not the app, with QEMU's user mode in WSL:
+  1. QEMU: in WSL, `apt download qemu-user-static` (if it 404s, take the current file name from Ubuntu's `Packages.gz`) and `dpkg -x` it into a folder; no sudo needed.
+  2. Android's runtime: the Android 9 arm64 image (`system-images;android-28;default;arm64-v8a`, `arm64-v8a-28_r02.zip`, 427 MB). Its `system.img` has a GPT; copy out the partition from sector 2048, then `debugfs -R "rdump /system/lib64 ."` and `dump /system/bin/linker64` into `<root>/system/`.
+  3. Build with the NDK: `clang++ --target=aarch64-linux-android28 -std=c++17 -I node_modules/react-native-executorch/third-party/include freemodel.cpp -L<dir> -lexecutorch -o <dir>/freemodel`, where `<dir>` has the APK's `libexecutorch.so`, `libfbjni.so` and `libc++_shared.so`. Build `stubs.cpp` into `<dir>` twice, as `libjnigraphics.so` and `libandroid.so` (`-shared -fPIC -Wl,-soname,<name>`).
+  4. Copy a model `.pte` off an emulator, then `QEMU=… ANDROID_ROOT=<root> run.sh <dir> <model.pte>`. It must print "round 2 freed OK". With the 0.11.1 library it stops at "round 1 freeing" with `SIGILL` at an address ending in `b58` (`~Module+612`). With `max` as the CPU (which has LSE), 0.11.1 passes too, which shows the CPU is the cause.
+  - It loads the program and one method, not the XNNPACK delegate: MiniLM's `forward` gave error 32 because that backend is registered by another of the app's libraries. So freeing a delegate isn't covered; the instruction check above covers the rest of the library.
+- **Check next:** when updating react-native-executorch, see whether its `nativeLibsVersion` is 0.11.5 or newer. If so, remove the patch, `scripts/executorch-native-libs.cjs`, the postinstall step and the `allowScripts` entry (set it back to `true`), then repeat the check above. The model files weren't changed: our XNNPACK `.pte` files load with the 0.11.5 libraries (tested 2026-12-03).
+
+## Backups and Android's Save screen
+
+Checked 2026-12-02 on Android 16 (Pixel emulator) and a Samsung S23 Ultra.
+
+- **Apps can't open the Save screen straight on a cloud service.** `DocumentsContract.EXTRA_INITIAL_URI` accepts a provider's root, but root ids differ per phone and per account: Google Drive was `1` on an emulator with one account and `3`, `4` and `6` on a phone with three. Only the system's file screen can read them, because document providers are protected by `MANAGE_DOCUMENTS`. A wrong root silently opens Downloads. So "Where to keep it?" has one **Cloud** choice that says to tap ☰ and pick the account, and the screen remembers the last place used ([Open files using the Storage Access Framework](https://developer.android.com/training/data-storage/shared/documents-files)).
+- **How services appear there:** each Google account's Drive is listed with its email; Dropbox is listed by the account's name (such as "Personal"); **OneDrive only appears after it's opened and signed in**.
+- **Writing again later:** the app keeps permission with `takePersistableUriPermission`. Some apps don't accept the `"wt"` (write and empty) mode, so the module falls back to `"w"` and cuts the file to the new length where it can (`modules/backup-files`).
+- **Java memory limits backups with photos.** The backup is built and encrypted in memory, and encrypting holds several copies of it. Checked 2026-12-03 on the Pixel emulator (Android 16): the normal limit is 192 MB per app (`dalvik.vm.heapgrowthlimit`), and an encrypted backup of a chat with six 3 MB photos failed with `OutOfMemoryError` (a 72 MB allocation). The app now asks for `android:largeHeap` (576 MB there, `plugins/with-large-heap.js`). Android doesn't promise how much more a phone gives, and the AI models use native memory, which this doesn't change ([`android:largeHeap`](https://developer.android.com/guide/topics/manifest/application-element#largeHeap), [Manage your app's memory](https://developer.android.com/topic/performance/memory)). If it still runs out, Back up now says the backup is too big for the memory free and suggests turning off Photos in chats. Streaming the backup to the file would remove the limit.
+- **Next check:** before each release, on a real phone, back up to Google Drive and Dropbox and restore from them, and check OneDrive once it's signed in. Back up a chat with several large photos, with a password, on a phone with 6 GB of RAM or less. Re-check whether a future Android version lets apps open a chosen cloud service directly.
+
+## Taking photos and reading codes
+
+Checked 2026-12-03 on Android 16 (Pixel emulator), the iOS 26 Simulator and macOS.
+
+- **expo-image-picker's camera always asks for the CAMERA permission on Android**, and app.json blocks that permission (the app only needs one photo at a time). So Android uses `modules/photo-capture`: it sends `MediaStore.ACTION_IMAGE_CAPTURE` to the phone's camera app with a `FileProvider` address for one file, and needs no permission. iOS uses expo-image-picker, which asks for camera access the first time (`NSCameraUsageDescription` in app.json) ([expo-image-picker](https://docs.expo.dev/versions/latest/sdk/imagepicker/), [ACTION_IMAGE_CAPTURE](https://developer.android.com/reference/android/provider/MediaStore#ACTION_IMAGE_CAPTURE)). If CAMERA is ever added to the manifest, check this again: Android then refuses the intent until the permission is granted.
+- **Android can close OfflineMate while the camera app is open**, most likely with a large model loaded on a phone with little memory. The camera app still saves the photo, but the request for it is gone. When Chat opens, `recoverPhoto` attaches a photo left in the camera folder ([Activity lifecycle: process death](https://developer.android.com/guide/components/activities/activity-lifecycle)).
+- **Apple's default barcode reader doesn't work in the iOS 27.2 Simulator** (checked 2026-12-03). The first request fails with "Could not create inference context" (Vision error 9). After that, requests find nothing and give no error. Revisions 3 and 4 (the newer readers, which use machine learning) also find nothing on the CPU. Revision 2 fails on its default device, but a **new** revision 2 request set to the CPU read every test code. So `modules/code-reader/ios` tries that whenever the default finds no codes. After the fix, the Simulator read the test codes in 95–147 ms in the app. A photo with no code took about 215 ms and still went to the model. On macOS the default reader works (61–79 ms). **Not tested on a real iPhone**, so it isn't known which reader an iPhone ends up using ([VNDetectBarcodesRequest](https://developer.apple.com/documentation/vision/vndetectbarcodesrequest), [setComputeDevice](https://developer.apple.com/documentation/vision/vnrequest/setcomputedevice(_:for:))).
+- **Next check:** before each release, on a real Android phone, take a photo, cancel the camera, and read a QR code; once on a phone with "Don't keep activities" on or after `adb shell am kill com.offlinemate.app` while the camera is open. On a real iPhone, take a photo and read a QR code.
+
+## expo-calendar on Android and iOS
+
+Checked 2026-12-03 in `node_modules/expo-calendar` (`EventRepository.kt`, `buildSelectionForEventsQuery`) and on Android 16 (Pixel emulator).
+
+- **`getEventsAsync` on Android only returns events that start and end inside the range** (`BEGIN >= start AND END <= end`). iOS returns events that overlap it. A one-minute search for the event just asked for found nothing, so the duplicate check added it again; `findSameEvent` now searches 2 days on ([expo-calendar](https://docs.expo.dev/versions/latest/sdk/calendar/)).
+- **`updateEventAsync` on iOS sets the title, location, notes, all-day and availability from what's passed**, so passing only new times left the event with no title (seen on the iOS 27.2 Simulator, 2026-12-03; `CalendarModule.swift`). Android keeps fields that aren't passed. `moveLastEvent` reads the event first and passes its details back.
+- **Alerts are wiped on both platforms unless they're passed** (checked in `node_modules/expo-calendar`, 2026-12-03). Android's `updateEvent` always deletes the event's reminders and adds back only the `alarms` passed; iOS sets alarms from what's passed, like the other fields. `moveLastEvent` passes the event's own `alarms` back, so "make it 4 pm" keeps its 30-minute alert. Not yet checked on a real phone.
+- **Android's `getEventsAsync` returns instances of repeating events with the series' id and its `recurrenceRule`.** Updating that id moves every week's copy, so a repeating event found as a duplicate isn't remembered for "make it 4 pm".
+- **Still affected:** reading a day's events misses one that runs past the end of the range (say, past midnight). Not fixed yet.
+- **Next check:** when expo-calendar is updated, see whether the Android search includes overlapping events.
+
+### Opening the calendar app (Android)
+
+Checked 2026-12-05 on a Samsung Galaxy S23 Ultra (Android 16) and the Pixel emulator.
+
+- **A `content://com.android.calendar/time/<ms>` link isn't only answered by calendar apps.** On the S23 Android offered Google Messages, Samsung Messages and Google Search with it; on the emulator it opened Messages. The Open Calendar button (0.15.0, `modules/calendar-app`) uses `Intent.makeMainSelectorActivity(ACTION_MAIN, CATEGORY_APP_CALENDAR)` instead, so only calendar apps can answer ([Intent.CATEGORY_APP_CALENDAR](https://developer.android.com/reference/android/content/Intent#CATEGORY_APP_CALENDAR)).
+- **With two calendar apps (Samsung Calendar and Google Calendar), Android asks which one to use** the first time, unless one is set as the default. The button can't open a day or an event, only the app.
+- **No calendar app:** the button says so instead of doing nothing.
+- **Next check:** on a new Android version, tap Open Calendar after an event reply and see that only calendar apps are offered.
+
+## The app icon on the Pixel launcher (Android 16)
+
+Checked 2026-12-04 on the `ops_pixel` emulator (Android 16, API 36, Pixel Launcher 16). The 0.15.0 icon (`marketing/tools/make_icons.py`) is a proper adaptive icon: `aapt2 dump badging` shows `res/BW.xml` (an `<adaptive-icon>`) at every density. Even so, this launcher draws it smaller on a pale circle whose colour it takes from the icon (light yellow when the yellow was wider, light blue once the orb got bigger). It does the same to other apps, such as Ops and Clock, so it's the launcher's style, not our icon. On a Samsung S23 Ultra (One UI), the owner checked the icon and it looked right. Don't redesign the icon to "fix" this. Next: check on a real Pixel phone, and look at Android's adaptive icon docs (https://developer.android.com/develop/ui/views/launch/icon_design_adaptive) again if Pixel launchers change.
 
 ## Google Play warnings
 

@@ -1,5 +1,4 @@
 import { AppState, type AppStateStatus } from "react-native";
-import DeviceInfo from "react-native-device-info";
 
 const BACKGROUND_UNLOAD_DELAY_MS = 2000;
 
@@ -29,9 +28,3 @@ export function registerBackgroundUnload(onUnload: () => void) {
     }
   });
 }
-
-export async function isMemoryPressureHigh(thresholdBytes = 1.2 * 1024 ** 3) {
-  const used = await DeviceInfo.getUsedMemory();
-  return used >= thresholdBytes;
-}
-

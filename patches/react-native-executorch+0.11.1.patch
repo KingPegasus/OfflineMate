@@ -1,0 +1,137 @@
+diff --git a/node_modules/react-native-executorch/package.json b/node_modules/react-native-executorch/package.json
+index 0000000..0000000 100644
+--- a/node_modules/react-native-executorch/package.json
++++ b/node_modules/react-native-executorch/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "react-native-executorch",
+   "version": "0.11.1",
+-  "nativeLibsVersion": "0.11.1",
++  "nativeLibsVersion": "0.11.5",
+   "description": "An easy way to run AI models in React Native with ExecuTorch",
+   "main": "./lib/module/index.js",
+   "module": "./lib/module/index.js",
+diff --git a/node_modules/react-native-executorch/legacy/cpp/runner/text_runner.cpp b/node_modules/react-native-executorch/legacy/cpp/runner/text_runner.cpp
+--- a/node_modules/react-native-executorch/legacy/cpp/runner/text_runner.cpp
++++ b/node_modules/react-native-executorch/legacy/cpp/runner/text_runner.cpp
+@@ -36,12 +36,19 @@ Error TextRunner::load_subcomponents() {
+ 
+     int32_t prefill_chunk_size = 0;
+     auto fwd_meta = module_->method_meta("forward");
+-    if (fwd_meta.ok() && fwd_meta->uses_backend("MLXBackend")) {
++    if (fwd_meta.ok()) {
+         auto input_meta = fwd_meta->input_tensor_meta(0);
+         if (input_meta.ok()) {
+             auto sizes = input_meta->sizes();
+-            if (sizes.size() >= 2 && sizes[sizes.size() - 1] > 0) {
+-                prefill_chunk_size = sizes[sizes.size() - 1];
++            const int32_t tokens_per_call =
++                sizes.size() >= 2 ? static_cast<int32_t>(sizes[sizes.size() - 1]) : 0;
++            // OfflineMate patch: some exports (LFM 2.5 2.6B) take at most 128 tokens per call while
++            // get_max_seq_len is larger, so a longer prompt failed with "Attempted to resize a bounded
++            // tensor with a maximum capacity of 128 elements". Prefill in chunks of the input's size.
++            if (tokens_per_call > 0 &&
++                (fwd_meta->uses_backend("MLXBackend") ||
++                 (tokens_per_call > 1 && tokens_per_call < config_.max_seq_len))) {
++                prefill_chunk_size = tokens_per_call;
+             }
+         }
+     }
+diff --git a/node_modules/react-native-executorch/legacy/cpp/runner/multimodal_prefiller.cpp b/node_modules/react-native-executorch/legacy/cpp/runner/multimodal_prefiller.cpp
+--- a/node_modules/react-native-executorch/legacy/cpp/runner/multimodal_prefiller.cpp
++++ b/node_modules/react-native-executorch/legacy/cpp/runner/multimodal_prefiller.cpp
+@@ -301,7 +301,22 @@
+     bool enable_dynamic_shape = get_enable_dynamic_shape();
+     const int64_t prefill_total_cap =
+         enable_dynamic_shape ? max_context_len : max_seq_len;
+-    const int64_t decoder_chunk_size = max_seq_len;
++    int64_t decoder_chunk_size = max_seq_len;
++    // OfflineMate patch: some exports (LFM3 VL 2B) take at most 256 tokens per call to token_embedding and
++    // text_decoder while get_max_seq_len is larger, so a photo with a longer message failed with "Attempted to
++    // resize a bounded tensor with a maximum capacity of 256 elements". Run both in pieces of their input size.
++    const auto tokens_per_call = [this](const char *method, size_t dim) -> int64_t {
++        auto meta = module_->method_meta(method);
++        if (!meta.ok()) return 0;
++        auto input = meta->input_tensor_meta(0);
++        if (!input.ok()) return 0;
++        auto sizes = input->sizes();
++        return sizes.size() > dim ? static_cast<int64_t>(sizes[dim]) : 0;
++    };
++    const int64_t decoder_cap = tokens_per_call(kTextModelMethod, 1);
++    if (decoder_cap > 1 && decoder_cap < decoder_chunk_size) {
++        decoder_chunk_size = decoder_cap;
++    }
+ 
+     std::vector<int64_t> ids;
+     ids.reserve(static_cast<size_t>(prefill_total_cap));
+@@ -330,33 +345,48 @@
+     }
+ 
+     // ------------------------------------------------------------
+-    // Single token_embedding call over the fused id buffer.
++    // token_embedding over the fused id buffer: one call, or pieces of its input size (OfflineMate patch above).
+     // ------------------------------------------------------------
+     const int64_t tok_buf_len = static_cast<int64_t>(ids.size());
+-    auto token_tensor = ::executorch::extension::from_blob(
+-        ids.data(), {1, static_cast<SizesType>(tok_buf_len)},
+-        ::executorch::aten::ScalarType::Long);
+-
+-    auto embed_result = module_->execute(kTokenEmbeddingMethod, token_tensor);
+-    ET_CHECK_OK_OR_RETURN_ERROR(embed_result.error());
+-    auto &embed_outputs = *embed_result;
+-
+-    auto full_embed = embed_outputs[0].toTensor();
+-    const auto hidden = static_cast<SizesType>(full_embed.size(2));
++    const int64_t embed_cap = tokens_per_call(kTokenEmbeddingMethod, 1);
++    const bool embed_in_pieces = !has_ple && embed_cap > 1 && embed_cap < tok_buf_len;
++    const int64_t embed_len = embed_in_pieces ? total_len : tok_buf_len;
++    const int64_t piece_cap = embed_in_pieces ? embed_cap : tok_buf_len;
+ 
+     // Own the embeds for the live prefix — subsequent vision_encoder.execute
+     // calls may reuse the token_embedding output buffer in the runtime.
+-    const ::executorch::aten::ScalarType embeds_dtype = full_embed.scalar_type();
+-    const size_t embeds_total_numel = static_cast<size_t>(full_embed.numel());
+-    ET_CHECK_OR_RETURN_ERROR(embeds_total_numel > 0, InvalidState,
+-                             "token_embedding returned zero elements");
+-    const size_t embeds_elem_size = full_embed.nbytes() / embeds_total_numel;
+-    const size_t embeds_prefix_bytes = static_cast<size_t>(total_len) *
+-                                       static_cast<size_t>(hidden) *
+-                                       embeds_elem_size;
+-    std::vector<uint8_t> embeds_buf(embeds_prefix_bytes);
+-    std::memcpy(embeds_buf.data(), full_embed.mutable_data_ptr(),
+-                embeds_prefix_bytes);
++    std::vector<EValue> embed_outputs;
++    SizesType hidden = 0;
++    ::executorch::aten::ScalarType embeds_dtype = ::executorch::aten::ScalarType::Float;
++    size_t embeds_elem_size = 0;
++    std::vector<uint8_t> embeds_buf;
++    for (int64_t piece_start = 0; piece_start < embed_len; piece_start += piece_cap) {
++        const int64_t piece_len = std::min(piece_cap, embed_len - piece_start);
++        auto token_tensor = ::executorch::extension::from_blob(
++            ids.data() + piece_start, {1, static_cast<SizesType>(piece_len)},
++            ::executorch::aten::ScalarType::Long);
++        auto embed_result = module_->execute(kTokenEmbeddingMethod, token_tensor);
++        ET_CHECK_OK_OR_RETURN_ERROR(embed_result.error());
++        embed_outputs = std::move(*embed_result);
++        auto piece_embed = embed_outputs[0].toTensor();
++        if (piece_start == 0) {
++            hidden = static_cast<SizesType>(piece_embed.size(2));
++            embeds_dtype = piece_embed.scalar_type();
++            const size_t piece_numel = static_cast<size_t>(piece_embed.numel());
++            ET_CHECK_OR_RETURN_ERROR(piece_numel > 0, InvalidState,
++                                     "token_embedding returned zero elements");
++            embeds_elem_size = piece_embed.nbytes() / piece_numel;
++            embeds_buf.resize(static_cast<size_t>(total_len) *
++                              static_cast<size_t>(hidden) * embeds_elem_size);
++        }
++        const int64_t live = std::min(piece_len, total_len - piece_start);
++        if (live > 0) {
++            const size_t row_bytes = static_cast<size_t>(hidden) * embeds_elem_size;
++            std::memcpy(embeds_buf.data() + static_cast<size_t>(piece_start) * row_bytes,
++                        piece_embed.mutable_data_ptr(),
++                        static_cast<size_t>(live) * row_bytes);
++        }
++    }
+ 
+     // ------------------------------------------------------------
+     // Pass 2: encode images and splice their outputs into embeds_buf.

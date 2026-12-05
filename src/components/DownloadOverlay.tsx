@@ -57,9 +57,6 @@ function DownloadCard({ download }: { download: ActiveDownload }) {
           <Text style={styles.detail}>{download.detail}</Text>
         ) : null}
         {download.label ? <Text style={styles.file}>Now: {download.label}</Text> : null}
-        <Text style={styles.hint}>
-          Please keep OfflineMate open. The download may stop if you switch to another app.
-        </Text>
         <Text style={styles.hint}>{cancelNote(download.kind, hasAssistant)}</Text>
         <TouchableOpacity
           style={[styles.cancel, download.cancelling && styles.disabled]}

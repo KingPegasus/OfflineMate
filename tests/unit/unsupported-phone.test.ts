@@ -139,7 +139,7 @@ describe("the screens", () => {
   );
 
   it("Chat leaves out the message box, whose mic button loads the speech model", () => {
-    expect(read("app/(tabs)/chat.tsx")).toMatch(/\{canChat \? \(\s*<KeyboardStickyView[\s\S]*<ChatComposer[\s\S]*<\/KeyboardStickyView>\s*\) : null\}/);
+    expect(read("app/(tabs)/chat.tsx")).toMatch(/\{canChat \? \(\s*<ComposerKeyboardView[\s\S]*<ChatComposer[\s\S]*<\/ComposerKeyboardView>\s*\) : null\}/);
     // The mic button is only in the message box.
     for (const screen of ["app/(tabs)/chat.tsx", "app/(tabs)/notes.tsx", "app/(tabs)/tools.tsx"]) {
       expect(read(screen)).not.toContain("<VoiceButton");

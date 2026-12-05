@@ -1,7 +1,7 @@
 {
   "id": "note-add",
   "style": "calm",
-  "duration": 16.53,
+  "duration": 16.94,
   "screen": "raw/uc/note-add-screen.mp4",
   "screenStart": 0,
   "phone": {
@@ -16,32 +16,32 @@
       "hook": "Don't let it <em>slip</em>",
       "promptAt": 2.9,
       "prompt": "Save a note: book the car service for Saturday",
-      "cps": 21.4,
-      "answerAt": 8.28,
+      "cps": 19.7,
+      "answerAt": 8.54,
       "answer": "Note saved: book the car service for Saturday",
       "after": {
         "head": "Saved in <em>Notes</em>",
         "sub": "Stored on your phone. No account, no cloud.",
-        "at": 11.53
+        "at": 11.94
       },
       "t": [
         0.0,
-        13.13
+        13.54
       ]
     }
   ],
-  "end": 13.13,
+  "end": 13.54,
   "vo": [
     {
       "at": 0.25,
       "text": "Something you can't forget? Tell OfflineMate."
     },
     {
-      "at": 8.53,
+      "at": 8.79,
       "text": "It's saved in Notes, and it stays on your phone."
     },
     {
-      "at": 13.58,
+      "at": 13.99,
       "text": "Get OfflineMate free on Google Play."
     }
   ],
@@ -49,24 +49,24 @@
   "clips": [
     {
       "src": "raw/uc/note-add.mp4",
-      "from": 2.77,
-      "to": 6.8,
+      "from": 2.8,
+      "to": 7.09,
       "hold": 2.4
     },
     {
       "src": "raw/uc/note-add.mp4",
-      "from": 6.9,
-      "to": 8.6
+      "from": 7.19,
+      "to": 8.89
     },
     {
       "src": "raw/uc/note-add.mp4",
-      "from": 26.4,
-      "to": 29.7
+      "from": 26.85,
+      "to": 30.3
     },
     {
       "src": "raw/uc/note-add.mp4",
-      "from": 33.1,
-      "to": 34.8
+      "from": 33.7,
+      "to": 35.4
     }
   ],
   "music": {

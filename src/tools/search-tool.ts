@@ -1,6 +1,7 @@
 import type { Tool } from "@/tools/tool-registry";
 import { useSettingsStore } from "@/stores/settings-store";
 import { runWebSearchPipeline } from "@/tools/web-search-pipeline";
+import { connectionProblemMessage } from "@/utils/network-status";
 
 export { WEB_SEARCH_NO_RESULTS_PREFIX, runWebSearchPipeline } from "@/tools/web-search-pipeline";
 export type { WebSearchPipelineResult } from "@/tools/web-search-pipeline";
@@ -63,6 +64,10 @@ export const webSearchTool: Tool = {
         errorCode: "PERMISSION_DENIED",
       };
     }
-    return runWebSearchPipeline(params);
+    const result = await runWebSearchPipeline(params);
+    // The pipeline also runs outside the app, so it can't check whether the phone is online.
+    return result.errorCode === "NETWORK_UNAVAILABLE"
+      ? { ...result, message: await connectionProblemMessage("web search") }
+      : result;
   },
 };

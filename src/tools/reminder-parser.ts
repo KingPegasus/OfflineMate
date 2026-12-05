@@ -55,6 +55,35 @@ function parseFlexibleNumber(value?: string): number | null {
 const TIME_OF_DAY =
   /\b(?:at\s+\d{1,2}(?::\d{2})?|\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|\d{1,2}:\d{2}|noon|midnight)(?=\W|$)/i;
 
+/**
+ * When the reminder is due, for text with a clock time. The day and time can be apart, as in "reminder for Saturday
+ * to go to the bookshop at 10 a.m.": chrono then finds two dates and `parseDate` keeps the first (Saturday at noon),
+ * so the day comes from one and the time from the other.
+ */
+export function dueDateWithTime(text: string, ref: Date = new Date()): Date | null {
+  const results = chrono.parse(text, ref, { forwardDate: true });
+  const timed = results.find((r) => r.start.isCertain("hour"));
+  if (!timed) return null;
+  const hasDay = (r: chrono.ParsedResult) =>
+    r.start.isCertain("weekday") || r.start.isCertain("day") || r.start.isCertain("month");
+  const dated = results.find((r) => r !== timed && hasDay(r));
+  if (hasDay(timed) || !dated) return timed.start.date();
+  const due = dated.start.date();
+  due.setHours(timed.start.get("hour") ?? 0, timed.start.get("minute") ?? 0, 0, 0);
+  // "Saturday … at 10" said on a Saturday after 10 means next Saturday.
+  if (due.getTime() <= ref.getTime() && dated.start.isCertain("weekday") && !dated.start.isCertain("day")) {
+    due.setDate(due.getDate() + 7);
+  }
+  return due;
+}
+
+function secondsUntil(due: Date | null, ref: Date): number | null {
+  if (!due) return null;
+  // Round up so "at 9 AM" fires at 9:00, not 8:59:59.
+  const seconds = Math.ceil((due.getTime() - ref.getTime()) / 1000);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
 function parseSecondsWithChrono(text: string): number | null {
   const ref = new Date();
   const parsed = chrono.parseDate(text, ref, { forwardDate: true });
@@ -86,7 +115,8 @@ export function resolveReminderSeconds(explicitSeconds?: string, naturalLanguage
   }
   // A clock time ("tomorrow at 9 AM", "tonight at 8pm", "Friday 14:30") wins over the flat offsets below.
   if (TIME_OF_DAY.test(text)) {
-    const atTime = parseSecondsWithChrono(text);
+    const ref = new Date();
+    const atTime = secondsUntil(dueDateWithTime(text, ref), ref);
     if (atTime) return atTime;
   }
   // Relative phrases without a clock time: "tomorrow (same time)", "next day"
@@ -109,6 +139,8 @@ export function isPastTimeToday(naturalLanguage?: string, now: Date = new Date()
   return !!parsed && parsed.getTime() <= now.getTime();
 }
 
+const WEEKDAYS = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun";
+
 /** Strip trailing time phrases so the reminder body is just the action (no "in 5 mins" or "tomorrow same time"). */
 function stripTrailingTime(text: string): string {
   return text
@@ -125,13 +157,32 @@ function stripTrailingTime(text: string): string {
     .trim();
 }
 
+const TRAILING_DAY = new RegExp(String.raw`\s+(?:on\s+)?(?:(?:this|next)\s+)?(?:${WEEKDAYS})\.?\s*$`, "i");
+
+/** Time and day words at the end, in either order: "… on Saturday at 10 a.m.", "… at 10 am on Saturday". */
+function stripTrailingWhen(text: string): string {
+  let current = text;
+  for (let i = 0; i < 3; i++) {
+    const next = stripTrailingTime(current).replace(TRAILING_DAY, "").trim();
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
 export function resolveReminderText(explicitText?: string, queryText?: string): string {
   const source = (explicitText || queryText || "").trim();
   if (!source) return "Reminder";
-  // Anything between "remind me" and the first "to" is timing ("in 5 minutes", "tomorrow at 9 AM").
-  const match = source.match(/\b(?:remind me|set (?:a )?reminder)\b.*?\bto\s+(.+)$/i);
-  if (match?.[1]) return stripTrailingTime(match[1].trim());
-  return stripTrailingTime(source);
+  // Anything between "remind me" (or "reminder", "set a reminder for Saturday") and the first "to" is timing
+  // ("in 5 minutes", "tomorrow at 9 AM", "for Saturday").
+  // "Set a reminder for Saturday 10 am: cancel the dentist" puts what to do after a colon instead. Only a colon before
+  // any "to" counts, and not a time's own (a digit follows it) or a web address's. "…at 9:30: water the plants"
+  // splits at the second colon; the first rule skipped colons after a digit, so the whole sentence was saved
+  // (release test R3, Light, 0.15.0). "Remind me to open https://…" and "…re: the invoice" keep the whole task.
+  const match =
+    source.match(/\b(?:remind me|reminder)\b(?:(?!\bto\b).)*?:(?!\d|\/\/)\s*(.+)$/i) ??
+    source.match(/\b(?:remind me|reminder)\b.*?\bto\s+(.+)$/i);
+  return stripTrailingWhen((match?.[1] ?? source).trim()) || "Reminder";
 }
 
 /** Human wording for when a reminder fires, e.g. "in 10 minutes", "tomorrow at 9:00 AM", "Fri, Nov 13 at 9:00 AM". */
@@ -154,3 +205,66 @@ export function describeReminderTime(seconds: number, now: Date = new Date()): s
   return `${day} at ${time}`;
 }
 
+
+/**
+ * A short reply that corrects the reminder just set: "I said 10 am", "no, 10:30", "make it Sunday", "change it to
+ * 9 pm". Returns the part that says when, or null. Messages that ask for a new reminder ("remind me…") aren't one.
+ */
+export function reminderCorrection(message: string): string | null {
+  const text = message.trim().replace(/[.!]+$/, "");
+  if (!text || /\bremind/i.test(text) || text.split(/\s+/).length > 8) return null;
+  const when = text
+    .replace(
+      /^(?:(?:no|nope|sorry|oops)[,.!]?\s+)?(?:i\s+(?:said|meant|wanted)|i\s+asked\s+for|make\s+(?:it|that)|change\s+(?:it|that)(?:\s+to)?|move\s+(?:it|that)(?:\s+to)?|set\s+(?:it|that)\s+(?:for|to|at)|it\s+should\s+be|should\s+be|it'?s|actually)?\s*/i,
+      "",
+    )
+    .replace(/^(?:for|to)\s+/i, "")
+    .replace(/,?\s+not\s+.+$/i, "")
+    .trim();
+  // Without "I said", "no", "make it"… it must be just a clock time ("10 am"), so "Saturday is fine" isn't a change.
+  if (!when || (when === text && !TIME_OF_DAY.test(text))) return null;
+  const hasDay = new RegExp(String.raw`\b(?:${WEEKDAYS}|today|tomorrow|tonight)\b`, "i").test(when);
+  return TIME_OF_DAY.test(when) || hasDay ? when : null;
+}
+
+/**
+ * The day and clock time a message names, for picking a reminder: "delete the Saturday reminder", "cancel the one at
+ * 10 am". Either can be missing; null when it names neither.
+ */
+export function mentionedWhen(
+  text: string,
+  now: Date = new Date(),
+): { day: Date | null; hour: number | null; minute: number } | null {
+  const results = chrono.parse(text, now, { forwardDate: true });
+  const timed = results.find((r) => r.start.isCertain("hour"));
+  const dated = results.find(
+    (r) => r.start.isCertain("weekday") || r.start.isCertain("day") || r.start.isCertain("month"),
+  );
+  if (!timed && !dated) return null;
+  return {
+    day: dated ? dated.start.date() : null,
+    hour: timed ? (timed.start.get("hour") ?? 0) : null,
+    minute: timed ? (timed.start.get("minute") ?? 0) : 0,
+  };
+}
+
+/**
+ * The new time for a corrected reminder. A time alone keeps the day ("I said 10 am" moves Saturday 12:00 to Saturday
+ * 10:00); a day alone keeps the time; both change both. Null if it can't be read or is already over.
+ */
+export function correctedDueDate(when: string, previousDue: Date, now: Date = new Date()): Date | null {
+  const results = chrono.parse(when, now, { forwardDate: true });
+  const timed = results.find((r) => r.start.isCertain("hour"));
+  const dated = results.find(
+    (r) => r.start.isCertain("weekday") || r.start.isCertain("day") || r.start.isCertain("month"),
+  );
+  if (!timed && !dated) return null;
+  const due = dated ? dated.start.date() : new Date(previousDue);
+  if (timed) due.setHours(timed.start.get("hour") ?? 0, timed.start.get("minute") ?? 0, 0, 0);
+  else due.setHours(previousDue.getHours(), previousDue.getMinutes(), 0, 0);
+  // "Make it Saturday" said on a Saturday after that time means next Saturday, as in `dueDateWithTime`.
+  if (due.getTime() <= now.getTime() && dated?.start.isCertain("weekday") && !dated.start.isCertain("day")) {
+    due.setDate(due.getDate() + 7);
+  }
+  return due.getTime() > now.getTime() ? due : null;
+}

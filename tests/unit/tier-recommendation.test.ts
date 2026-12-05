@@ -64,6 +64,7 @@ describe("RAM wording", () => {
     expect(soldRamGb(3.7)).toBe(4);
     expect(soldRamGb(5.6)).toBe(6);
     expect(soldRamGb(7.6)).toBe(8);
+    expect(soldRamGb(9.7)).toBe(10); // a 10 GB emulator reported 9.72 GB
     expect(soldRamGb(11.2)).toBe(12);
     expect(soldRamGb(15.4)).toBe(16);
   });

@@ -77,7 +77,7 @@ export const TOOL_DISPLAY: readonly ToolDisplay[] = [
     name: "search.web",
     title: "Web search",
     description: "Look up current information online.",
-    example: "Search the web for the latest football scores",
+    example: "Search the web for the population of Iceland",
     icon: "globe-outline",
     online: true,
   },

@@ -5,6 +5,8 @@ import type { Tool } from "@/tools/tool-registry";
 import { parseDateRange, parseEventStart, eventEndFromStart } from "@/tools/date-parser";
 import { findMeetingLink, type MeetingLink, type MeetingService } from "@/tools/meeting-link";
 import { permissionOffMessage } from "@/tools/permission-message";
+import { correctedDueDate, reminderCorrection } from "@/tools/reminder-parser";
+import { toolConversation } from "@/tools/tool-context";
 import type { MessageLink } from "@/types/assistant";
 import { waitingForUser } from "@/utils/user-wait";
 
@@ -44,6 +46,110 @@ export function describeDateRange(range: { start: Date; end: Date }, now: Date =
 export function describeCreatedEvent(title: string, start: Date, end: Date, now: Date = new Date()): string {
   const day = describeDateRange({ start, end: start }, now);
   return `Added "${title}" ${day}, ${timeOf(start)} – ${timeOf(end)}.`;
+}
+
+/**
+ * An event with the same title starting within a minute of `start` in one of these calendars, or null. Asking again
+ * (a reply that was slow, a "took too long" that had worked, a plan with the step twice) added the event twice.
+ */
+export async function findSameEvent(
+  calendarIds: string[],
+  title: string,
+  start: Date,
+): Promise<{ id: string; end: Date; recurring: boolean } | null> {
+  const name = title.trim().toLowerCase();
+  // On Android, expo-calendar only returns events that start and end inside the range, so it runs 2 days on: a
+  // one-minute range missed every event, and the duplicate was added (`docs/PLATFORM_ISSUES.md`).
+  const events = await Calendar.getEventsAsync(
+    calendarIds,
+    new Date(start.getTime() - 60000),
+    new Date(start.getTime() + 2 * 24 * 3600000),
+  );
+  const same = events.find(
+    (e) =>
+      (e.title ?? "").trim().toLowerCase() === name &&
+      Math.abs(new Date(e.startDate).getTime() - start.getTime()) < 60000,
+  );
+  // One day of a repeating event: its id is the whole series, so it mustn't be moved by a correction.
+  return same ? { id: same.id, end: new Date(same.endDate), recurring: Boolean(same.recurrenceRule) } : null;
+}
+
+/**
+ * The event added (or found already there) last in each chat in this run of the app, so "make it 4 pm" there moves
+ * that chat's own event, even after another chat added one. `recurring`: a repeating event, which isn't moved.
+ */
+const lastEvents = new Map<string | null, { id: string; title: string; start: Date; end: Date; recurring?: boolean }>();
+
+/** Forgets every chat's last event (tests). */
+export function forgetLastEvents(): void {
+  lastEvents.clear();
+}
+
+/** The start of the replies that name the event just added, which a time correction can move. */
+// Also the reply to a delete that names the event just added ('I can't delete calendar events. To remove "Board
+// review"…'): "Cancel that, make it 3pm" after it went to the model, which said to change the time in Calendar.
+/** Adding an event on a phone with no calendar account. Also the reply to "make it 4 pm" after it. */
+export const NO_CALENDAR_TO_ADD =
+  "There's no calendar on this phone to add this to. Add a Google account (or another calendar account) in your phone's settings, then ask again.";
+
+export const EVENT_REPLY =
+  /^(?:Added "|Moved "|"[^"\n]+" is already (?:in your calendar|at that time)|I can't delete calendar events\. To remove ")/;
+
+/**
+ * Moves the event just added when the reply corrects its time: "make it 4 pm", "move it to Tuesday", "I said 3 pm".
+ * A new time keeps the day and a new day keeps the time; it keeps its length. Null when the message isn't a
+ * correction or no event was added in this chat in this run of the app. Before, the model added a second event.
+ */
+export async function moveLastEvent(
+  message: string,
+  now: Date = new Date(),
+  conversationId: string | null = null,
+): Promise<string | null> {
+  const when = reminderCorrection(message);
+  const event = lastEvents.get(conversationId);
+  if (!when || !event) return null;
+  // Changing the series would move every copy; the model then answered as if it had moved it.
+  if (event.recurring) {
+    return `"${event.title}" repeats, so I didn't move it: that would move every one. To change it, open your Calendar app.`;
+  }
+  const start = correctedDueDate(when, event.start, now);
+  if (!start) return `That time is already over, so "${event.title}" wasn't moved. Say a later time, like "Monday at 4 pm".`;
+  const end = new Date(start.getTime() + (event.end.getTime() - event.start.getTime()));
+  // "on Tue, Dec 8" would read "Moved … to on Tue, Dec 8"; "tomorrow" stays.
+  const day = describeDateRange({ start, end: start }, now).replace(/^on /, "");
+  if (Math.abs(start.getTime() - event.start.getTime()) < 60000) {
+    return `"${event.title}" is already at that time: ${day}, ${timeOf(start)} – ${timeOf(end)}.`;
+  }
+  try {
+    // On iOS, expo-calendar's update also sets the title, location, notes, all-day and alerts from what's passed, so
+    // passing only the times left the event with no title. Android deletes the alerts unless they're passed. Pass its
+    // own details back (`docs/PLATFORM_ISSUES.md`).
+    const current = await Calendar.getEventAsync(event.id);
+    await Calendar.updateEventAsync(event.id, {
+      title: current.title || event.title,
+      alarms: current.alarms ?? [],
+      location: current.location ?? "",
+      notes: current.notes ?? "",
+      allDay: current.allDay ?? false,
+      ...(current.availability ? { availability: current.availability } : {}),
+      startDate: start,
+      endDate: end,
+    });
+  } catch (err) {
+    console.warn("[OfflineMate] Moving the event failed:", err);
+    // Deleted in the calendar app since, say: don't keep trying to move it.
+    lastEvents.delete(conversationId);
+    return `I couldn't move "${event.title}". It may have been deleted. Check your calendar.`;
+  }
+  console.log("[OfflineMate] Event moved:", event.start.toISOString(), "->", start.toISOString());
+  lastEvents.set(conversationId, { ...event, start, end });
+  return `Moved "${event.title}" to ${day}, ${timeOf(start)} – ${timeOf(end)}.`;
+}
+
+/** The reply when the event is already there: says so, and that nothing was added. */
+export function describeExistingEvent(title: string, start: Date, end: Date, now: Date = new Date()): string {
+  const day = describeDateRange({ start, end: start }, now);
+  return `"${title}" is already in your calendar ${day}, ${timeOf(start)} – ${timeOf(end)}, so it wasn't added again.`;
 }
 
 /**
@@ -228,9 +334,11 @@ export const getCalendarEventsTool: Tool = {
 /** "Book a meeting with the bank on Friday at 10am" -> "meeting with the bank"; null when it isn't an add command. */
 export function titleFromCommand(text: string): string | null {
   const m = text.trim().match(COMMAND_TITLE);
-  const title = m?.[1]?.replace(CALENDAR_SUFFIX, "").trim();
+  const title = m?.[1]?.replace(CALENDAR_SUFFIX, "").replace(NAMED, "").trim();
   return title || null;
 }
+/** "(a) calendar event called physio session" → "physio session". It was saved as "Calendar event called physio session". */
+const NAMED = /^(?:(?:(?:a|an|new)\s+)?(?:calendar\s+)?(?:event|entry|appointment|meeting)\s+)?(?:called|named|titled)\s+/i;
 // Stops at the first word of the date or time, weekdays included ("dentist appointment Friday at 3pm").
 const COMMAND_TITLE =
   /^(?:please\s+)?(?:add|create|schedule|book|put|set up|make)\s+(?:a\s+|an\s+|my\s+)?(.+?)\s+(?:tomorrow|today|tonight|at|on|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
@@ -250,7 +358,7 @@ export function extractEventTitle(query: string, startStr?: string): string {
   ];
   for (const p of patterns) {
     const m = text.match(p);
-    const title = m?.[1]?.replace(/\s+(?:to|on|in)\s+(?:my\s+|the\s+)?calendar$/i, "").trim();
+    const title = m?.[1]?.replace(CALENDAR_SUFFIX, "").replace(NAMED, "").trim();
     if (title) return title.charAt(0).toUpperCase() + title.slice(1);
   }
   if (startStr && lower.includes(startStr.toLowerCase())) {
@@ -280,8 +388,7 @@ export const createCalendarTool: Tool = {
     if (calendars.length === 0) {
       return {
         ok: false,
-        message:
-          "There's no calendar on this phone to add this to. Add a Google account (or another calendar account) in your phone's settings, then ask again.",
+        message: NO_CALENDAR_TO_ADD,
       };
     }
     const calendar = getWritableCalendar(calendars);
@@ -313,6 +420,23 @@ export const createCalendarTool: Tool = {
     const notes = params.notes?.trim();
 
     try {
+      const existing = await findSameEvent([calendar.id], title || "Event", start).catch((err: unknown) => {
+        // Can't tell: add it, as before.
+        console.warn("[OfflineMate] Couldn't check for the same event:", err);
+        return null;
+      });
+      if (existing) {
+        console.log("[OfflineMate] Event already in the calendar, not added again");
+        // A repeating event is remembered as one, so a correction says it won't move the whole series.
+        lastEvents.set(toolConversation(), {
+          id: existing.id,
+          title: title || "Event",
+          start,
+          end: existing.end,
+          recurring: existing.recurring,
+        });
+        return { ok: true, message: describeExistingEvent(title || "Event", start, existing.end), payload: { eventId: existing.id } };
+      }
       const id = await Calendar.createEventAsync(calendar.id, {
         title: title || "Event",
         startDate: start,
@@ -320,6 +444,7 @@ export const createCalendarTool: Tool = {
         ...(location && { location }),
         ...(notes && { notes }),
       });
+      lastEvents.set(toolConversation(), { id, title: title || "Event", start, end });
       const msg = describeCreatedEvent(title || "Event", start, end);
       return { ok: true, message: msg, payload: { eventId: id } };
     } catch (e) {
