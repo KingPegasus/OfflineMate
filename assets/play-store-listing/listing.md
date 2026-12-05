@@ -17,37 +17,38 @@ Private AI assistant, no internet needed. Chat, ask about photos, set reminders.
 ## Full description (4000 max)
 
 <!-- listing:full -->
-OfflineMate is a private AI assistant that works offline. A local AI model runs on your Android phone or tablet, so you can chat, ask about a photo, take notes and set reminders with no internet, no account and no cloud. Download a model once, then keep going in airplane mode.
+OfflineMate is a private AI assistant that works offline. A local AI model runs on your Android phone or tablet, so you can chat, ask about a photo, take notes and set reminders with no internet, no account and no cloud. Download a model once, then keep going in airplane mode. ✈️
 
 WHAT YOU CAN DO
-• Chat with an offline AI: ask questions, draft messages, brainstorm, summarize or translate. Every answer is written on your device.
-• Ask about a photo: take one or pick one from your gallery, and ask what's in it, what a sign says or what a chart shows. Vision models read the image on your phone, and the photo is never uploaded. QR codes and barcodes are read too, such as Wi-Fi codes and links.
-• Private notes: save notes and ask about them later. On Balanced and Smartest, OfflineMate searches your notes by meaning without sending them anywhere.
-• Memory: say "Remember my locker code is 4471" and ask later. See or delete what it remembers in Notes → Memories.
-• Reminders, alarms and calendar: "Remind me tomorrow at 9 AM to call the bank", "Set an alarm for 6:30", "What's on my calendar tomorrow?", "Add dentist appointment Friday at 3pm".
-• Contacts: "What's Ali's number?" finds the contact on your phone (read only).
-• Voice input: hold the mic and talk. Speech is turned into text on your device.
-• Optional web search and weather when you're online. One switch in Settings turns both off.
-• Backup: keep your notes, memories and, if you like, chats in one file wherever you choose, such as Google Drive or this phone. It's protected by a password by default.
+💬 Chat with an offline AI: ask questions, draft messages, brainstorm, summarize or translate. Every answer is written on your device.
+📷 Ask about a photo: take one or pick one from your gallery, and ask what's in it, what a sign says or what a chart shows. Vision models read the image on your phone, and the photo is never uploaded.
+🔳 QR codes and barcodes: snap a Wi-Fi code, link or product code and OfflineMate reads it.
+☁️ Backup: keep your notes, memories and, if you like, chats safe in one file, on Google Drive or this phone. It's protected by a password by default, can update itself every week, and restores on a new phone.
+📝 Private notes: save notes and ask about them later. On Balanced and Smartest, OfflineMate searches your notes by meaning without sending them anywhere.
+🧠 Memory: say "Remember my locker code is 4471" and ask later. See or delete what it remembers in Notes → Memories.
+⏰ Reminders, alarms and calendar: "Remind me tomorrow at 9 AM to call the bank", "Set an alarm for 6:30", "What's on my calendar tomorrow?", "Add dentist appointment Friday at 3pm".
+📇 Contacts: "What's Ali's number?" finds the contact on your phone (read only).
+🎙️ Voice input: hold the mic and talk. Speech is turned into text on your device.
+🌦️ Optional web search and weather when you're online. One switch in Settings turns both off.
 
 GOOD FOR
-• Flights, travel, hiking and places with weak or no signal
-• Questions and photos you'd rather not send to a cloud AI
-• Quick notes and reminders without signing up for anything
+✈️ Flights, travel, hiking and places with weak or no signal
+🔒 Questions and photos you'd rather not send to a cloud AI
+⚡ Quick notes and reminders without signing up for anything
 
-ON-DEVICE AI MODELS FOR EVERY PHONE
+📱 ON-DEVICE AI MODELS FOR EVERY PHONE
 OfflineMate runs open AI models (LLMs) locally. Setup recommends a size for your phone's memory, and you can switch models or delete ones you don't use at any time. Models that can read photos are marked with an image icon.
 • Light (3–4 GB RAM): SmolLM2, LFM 2.5 and LFM 2.5 VL 450M (reads photos).
 • Balanced (6–8 GB RAM): LFM3, Qwen 3, Qwen 3.5, MiniCPM5, SmolLM2, and LFM 2.5 VL 1.6B and LFM3 VL 2B (read photos).
 • Smartest (10+ GB RAM): LFM 2.5 2.6B, and LFM 2.5 VL 1.6B and LFM3 VL 2B (read photos).
 
-DOWNLOADS, DONE RIGHT
+⬇️ DOWNLOADS, DONE RIGHT
 Models are large, so OfflineMate checks your free storage first, asks before using mobile data, and shows the size, speed and time left, with a Cancel button.
 
-BUILT FOR PHONES AND TABLETS
+💻 BUILT FOR PHONES AND TABLETS
 On a tablet, a side rail replaces the bottom tabs, your chats sit beside the conversation, and notes open next to the list.
 
-PRIVACY, PLAINLY
+🔒 PRIVACY, PLAINLY
 • Chat, photos, notes, voice input and tools run on your device once the model is downloaded.
 • Photos are picked one at a time in Android's photo picker, so OfflineMate needs no photo or storage permission. The camera opens only when you tap Take a photo. The copy it keeps is shrunk and stripped of location data.
 • The internet is used to download models and, only if you use them, for web search and weather.
@@ -56,7 +57,7 @@ PRIVACY, PLAINLY
 • Backups are off until you set one up. If you keep it in a cloud app such as Google Drive, that app uploads it. We never receive it.
 • Calendar, contacts, camera, microphone and notifications are used only when you allow them.
 
-FREE AND OPEN SOURCE
+💛 FREE AND OPEN SOURCE
 OfflineMate is free and MIT licensed. Source code: github.com/KingPegasus/OfflineMate
 Website: offlinemate.com
 
@@ -67,17 +68,16 @@ Requires a 64-bit version of Android 7.0 or later. The first download is about 7
 
 <!-- listing:whatsnew -->
 New in 0.15.0:
-• Back up notes, memories and chats to a file you choose
-• See and delete memories in Notes → Memories
-• Reads QR codes and barcodes in photos
-• Take a photo right in Chat
-• New LFM3 models; Gemma, Llama, Qwen 3 4B removed
-• "What reminders do I have?" lists them; delete one by name
-• Web answers have buttons for the pages they came from
-• Delete data: choose chats, memories or notes
-• New icon, and fixes for reminders, weather and chats
+★ NEW: Back up your notes, memories and chats to Google Drive or your phone. Password-protected, with optional weekly backups. Moving to a new phone? Restore them there.
 
-The assistant needs 64-bit Android.
+• Take a photo right in Chat
+• Reads QR codes and barcodes, like Wi-Fi codes
+• See and delete what it remembers: Notes → Memories
+• "What reminders do I have?" lists them; delete one by name
+• Web answers link to their sources
+• New LFM3 models, new icon and many fixes
+
+Needs 64-bit Android.
 <!-- /listing:whatsnew -->
 
 ## Keyword plan
