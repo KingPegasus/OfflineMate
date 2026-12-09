@@ -27,6 +27,7 @@ Limits from Android, iOS, Google Play, Expo and other libraries that affect Offl
 | **Backups:** on a real phone, back up to Google Drive and Dropbox, then restore; check OneDrive appears once signed in | [Backups and Android's Save screen](#backups-and-androids-save-screen) |
 | **Privacy:** compare the privacy policy, the website summary, the in-app text and Play's Data safety answers with what the app does | [legal/README.md](./legal/README.md) |
 | **Crashes and ANRs:** check Play Console and update the log | [CRASHES.md](./CRASHES.md) |
+| **Memory and DEX (Play requirement from 15 Feb 2027):** check Android vitals' memory and DEX figures, and measure anonymous memory with Balanced loaded on a 6–8 GB phone | [Play memory and DEX](#play-memory-and-dex-requirements-from-15-february-2027) |
 | **ExecuTorch libraries:** check the APK's arm64 `libexecutorch.so` has no ARMv8.1 atomics in `Module::~Module` | [Older ARM phones](#executorch-libraries-crashed-older-arm-phones) |
 
 ## Keyboard and Chat replies
@@ -450,6 +451,52 @@ Checked 2026-12-05 on a Samsung Galaxy S23 Ultra (Android 16) and the Pixel emul
 ## The app icon on the Pixel launcher (Android 16)
 
 Checked 2026-12-04 on the `ops_pixel` emulator (Android 16, API 36, Pixel Launcher 16). The 0.15.0 icon (`marketing/tools/make_icons.py`) is a proper adaptive icon: `aapt2 dump badging` shows `res/BW.xml` (an `<adaptive-icon>`) at every density. Even so, this launcher draws it smaller on a pale circle whose colour it takes from the icon (light yellow when the yellow was wider, light blue once the orb got bigger). It does the same to other apps, such as Ops and Clock, so it's the launcher's style, not our icon. On a Samsung S23 Ultra (One UI), the owner checked the icon and it looked right. Don't redesign the icon to "fix" this. Next: check on a real Pixel phone, and look at Android's adaptive icon docs (https://developer.android.com/develop/ui/views/launch/icon_design_adaptive) again if Pixel launchers change.
+
+## Play memory and DEX requirements (from 15 February 2027)
+
+**Status: the default model (LFM 2.5 VL 1.6B, for Balanced and Smartest) is over the foreground limit on 6 GB and 8 GB phones (measured on the emulator). Freeing the model after leaving the app is fixed in 0.15.1. DEX is under the 10 MB line. Play Console's figures not checked yet.** From a Google Play developer email on 2026-12-10. From 15 February 2027, apps that miss these "Product Requirements" can be shown less in Play, limited in updates or have new installs paused. Checked 2026-12-10 ([announcement blog](https://developer.android.com/blog/posts/elevating-app-quality-reducing-memory-usage-and-improving-device-migration), [Android vitals](https://developer.android.com/google/play/vitals), [Memory usage](https://developer.android.com/google/play/vitals/memory-usage), [DEX code optimization](https://developer.android.com/google/play/vitals/code-optimization)).
+
+**Memory: Anonymous RSS + swap.** Play judges the last 28 days. The email says the P90 must stay under the limit for the phone's RAM. The vitals page only says it shows P50 and P90, so check which one the vitals overview flags. Limits for apps (not games), from the vitals page:
+
+| Phone RAM | Foreground | Background / user-perceived service |
+|---|---|---|
+| Under 4 GB, or over 16 GB | none | none |
+| 4 GB | 2.00 GB | 1.00 GB |
+| 6 GB | 2.25 GB | 1.25 GB |
+| 8 GB | 2.25 GB | 1.50 GB |
+| 12 GB | 3.25 GB | 1.75 GB |
+| 16 GB | 4.25 GB | 2.00 GB |
+
+- **Only memory not backed by a file counts.** Pages read straight from a model file through mmap don't count. Memory the app allocates, or makes a private copy of, does.
+- **Measured 2026-12-10** on `ops_pixel` (8 GB, Android 16, so the 8 GB row: 2.25 GB foreground), 0.15.0 release build, Balanced with LFM 2.5 VL 1.6B, which is the default for both Balanced and Smartest (`src/ai/model-registry.ts`). `RssAnon` from `/proc/<pid>/status`, swap 0 throughout:
+
+  | Moment | Anonymous memory |
+  |---|---|
+  | Fresh start, Chat open, no model loaded | 0.29–0.31 GB |
+  | First question sent: the model loads | climbs about 0.2 GB every 3 s |
+  | Model loaded, answering and afterwards | **3.09 GB** (native heap 3.0 GB) |
+  | 1–30 s after pressing Home | **3.08 GB**: not freed |
+
+- **So this model counts in full.** The native heap holds about as much as the model file, so ExecuTorch copies the weights into memory it allocates instead of reading them from the file. Any session that asks a question with the default model is over the 2.25 GB foreground limit on 6 GB and 8 GB phones, by about 0.85 GB (3.11 GB after asking about a photo). On 12 GB phones (3.25 GB) it's just under.
+- **Qwen 3.5 2B is much lower** despite a bigger file (3.0 GB): **1.48 GB** loaded and answering (native heap 1.4 GB), measured the same way on 0.15.1. Its weights aren't all copied, so it's under the limit on 4–8 GB phones. It answered at 1.5–2 tok/s on the emulator, against 8–9 for LFM 2.5 VL 1.6B, and it can't look at photos. The other Balanced and Smartest models (LFM3 VL 2B, LFM3 1.7B, LFM 2.5 2.6B, Qwen 3 1.7B, MiniCPM5 2B, SmolLM2 1.7B) weren't measured. Light's models (files under about 1.3 GB) should be fine.
+- **Fixed in 0.15.1: the background unload never ran on Android.** `registerBackgroundUnload` (`src/utils/performance.ts`) waits 2 seconds with `setTimeout`, but React Native stops JavaScript timers while the app is paused (`onHostPause` in `JavaTimerManager.kt`). The timer only fires when the app comes back, and then the "active" event cancels it. Measured: still 3.08 GB 30 seconds after Home. The app went to oom_adj 900 (cached), and Play's table has no limit for cached apps, so this matters less for Play than for Android closing the app (lmkd, or the Android 17 memory limiter) and for other apps. The settle wait in `llmEngine.unload()` also used a timer, so an unload right after a reply would stall the same way.
+  - **What 0.15.1 does (the owner chose this, 2026-12-10):** with no download running, the model **stays loaded** after leaving the app, so coming back needs no reload. Android puts the app in the cached state, which Play's limits don't cover, and closes it if it needs the memory. While a model download runs, the download service keeps the app in the "perceptible" state (oom_adj 200, `fg-service`), where the 1.5 GB limit applies, so the model is **freed straight away** from the `background` event, without a timer. Never while the app waits on a prompt, the camera or the photo picker it opened (`waitingForUser`). iOS still frees it 2 s after leaving. The settle wait now uses a native delay (`DownloadKeepAlive.delay`, a Kotlin coroutine), which runs in the background.
+  - **Tested on `ops_pixel`, 0.15.1 release build** ([RELEASE_TESTS.md](./RELEASE_TESTS.md#leaving-the-app-android) L1–L6): no download, 60 s away: 3.09 GB kept, next reply started 2 ms after sending. During a download: 3.10 GB → 0.32 GB within 1 s of Home, download (3.0 GB) finished in the background, model reloaded in about 9 s on return. Freeing within the 1.5 s wait and pressing Home at once: 1.48 GB → 0.33 GB within 2 s while away. Photo picker: model kept, photo attached and answered. No crashes. Android's freezer setting there is `freeze_debounce_timeout=10000`, so nothing in the app runs from about 10 s after it's cached.
+  - The in-app download overlay covers the whole screen, so a reply, the camera or the picker during an in-app download can't normally happen. The guards are there in case.
+  - **Open:** in one test run, a download stopped about 2.5 s after the app came back from 90 s in the background, with no error seen (the log had been cleared). Three repeats (10 s and 90 s away, then the full download in the background) didn't stop. Watch for downloads that stop after switching apps.
+- **Phones under 4 GB have no limit.** The `android:largeHeap` Java heap (backups) is anonymous too, but only while a backup runs.
+- **Bitmaps:** 200 MB in the background or a user-perceived service, 400 MB cached, no foreground limit. Photos in chats are shown in the foreground. Not measured.
+- **Android 17 memory limiter:** separately from Play, Android 17 (Pixels first, other makers later) slows apps over a per-app limit for the phone's RAM and then closes them. Google doesn't publish the numbers. It shows in `ApplicationExitInfo` as `REASON_MEMORY_LIMITER` on API 37.2, or `REASON_OTHER` with "MemoryLimiter:AnonSwap" on 37.0 and 37.1, and leaves no crash trace ([Android 17 behaviour changes](https://developer.android.com/about/versions/17/behavior-changes-all), [Preparing for broader memory limits](https://android-developers.googleblog.com/2026/08/app-broader-memory-limits.html)). If users report the app closing during a reply on Android 17, add it to [CRASHES.md](./CRASHES.md) and suspect this.
+
+**DEX code.** Apps with more than 10 MB of DEX must score at least 25% for optimization, shrinking and obfuscation. R8 is on in release builds (`android.enableMinifyInReleaseBuilds=true` in Expo's generated `android/gradle.properties`, with `proguard-android-optimize.txt`). The local 0.15.1 release APK (2026-12-10) has one `classes.dex` of 8.07 MB uncompressed (0.12.0: 7.8 MB), under the 10 MB line, so the rule doesn't apply yet. Play measures the bundle, so check its figure too.
+
+**Next:**
+
+1. In Play Console's Android vitals overview, read the memory, bitmap and DEX figures for 0.15.0, by RAM size.
+2. Measure the other Balanced and Smartest models the same way. The release build isn't debuggable, so on the emulator use `adb shell "su 0 grep -E 'RssAnon|VmSwap' /proc/<pid>/status"` and `adb shell dumpsys meminfo <pid>`. In Git Bash set `MSYS_NO_PATHCONV=1` first. Also measure on a real 6 GB or 8 GB phone: the emulator's x86_64 build may not use the same memory as arm64.
+3. For the foreground limit: a different default on 6 and 8 GB phones (Qwen 3.5 2B fits, but it's slower and can't look at photos), a shorter context (smaller KV cache), or checking why LFM 2.5 VL 1.6B's weights are copied while Qwen 3.5 2B's mostly aren't. Any change to which models each phone gets needs the owner's decision.
+4. Check the DEX size of the 0.15.0 bundle in Play's app bundle explorer, or with `android analyze <app>.aab`. Check again whenever native libraries or Expo are updated.
+5. Before 15 February 2027, open the links again: the thresholds may change.
 
 ## Google Play warnings
 

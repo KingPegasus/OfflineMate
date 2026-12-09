@@ -65,6 +65,42 @@ describe("LLMEngine.unload", () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(LLMEngine.DISPOSE_SETTLE_MS - 50);
   });
 
+  // React Native stops setTimeout while the app is in the background, so leaving the app during a download
+  // right after a reply must wait with the native delay, or the model stays loaded until the app comes back.
+  it("uses the background-safe delay for the wait after a reply, when one is set", async () => {
+    const { module, finish } = fakeModule();
+    const engine = loadedEngine(module);
+    let release: () => void = () => {};
+    const delay = vi.fn(() => new Promise<void>((r) => (release = r)));
+    engine.setBackgroundSafeDelay(delay);
+    const reply = engine.generate([{ id: "1", role: "user", content: "Hi", createdAt: 0 }]);
+    await vi.waitFor(() => expect(module.generate).toHaveBeenCalled());
+    finish("done");
+    await reply;
+
+    engine.unload();
+    await vi.waitFor(() => expect(delay).toHaveBeenCalledOnce());
+    const [ms] = delay.mock.calls[0] as unknown as [number];
+    expect(ms).toBeGreaterThan(0);
+    expect(ms).toBeLessThanOrEqual(LLMEngine.DISPOSE_SETTLE_MS);
+    expect(module.delete).not.toHaveBeenCalled();
+    release();
+    await vi.waitFor(() => expect(module.delete).toHaveBeenCalledOnce());
+  });
+
+  it("falls back to setTimeout when the background-safe delay isn't available", async () => {
+    const { module, finish } = fakeModule();
+    const engine = loadedEngine(module);
+    engine.setBackgroundSafeDelay(() => null);
+    const reply = engine.generate([{ id: "1", role: "user", content: "Hi", createdAt: 0 }]);
+    await vi.waitFor(() => expect(module.generate).toHaveBeenCalled());
+    finish("done");
+    await reply;
+    engine.unload();
+    expect(module.delete).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(module.delete).toHaveBeenCalledOnce(), { timeout: 3000 });
+  });
+
   it("frees the model once even if unload is called again while waiting", async () => {
     const { module, finish } = fakeModule();
     const engine = loadedEngine(module);

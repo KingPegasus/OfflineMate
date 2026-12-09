@@ -6,7 +6,9 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.delay
 
 /** JS side: `src/ai/download-keepalive.ts`. */
 class DownloadKeepAliveModule : Module() {
@@ -46,6 +48,14 @@ class DownloadKeepAliveModule : Module() {
 
     Function("stop") {
       context.stopService(Intent(context, DownloadKeepAliveService::class.java))
+    }
+
+    /**
+     * Resolves after `ms`. React Native stops JavaScript timers while the app is in the background, so
+     * the LLM engine uses this to wait before freeing a model then (`src/ai/llm-engine.ts`).
+     */
+    AsyncFunction("delay") Coroutine { ms: Int ->
+      delay(ms.coerceAtLeast(0).toLong())
     }
   }
 }

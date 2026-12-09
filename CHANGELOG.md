@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.15.1] - 2026-12-10
+
+### Fixed
+- **On Android the AI model was never freed after leaving the app**, although the app was meant to free it 2 seconds later. React Native stops JavaScript timers while the app is in the background, so the timer only ran when the app came back, and coming back cancelled it. Measured on the Pixel emulator (8 GB, 0.15.0): 3.08 GB still in use 30 seconds after pressing Home. Google Play's new memory requirement (from 15 February 2027) allows 1.5 GB on 8 GB phones for an app running a service, such as a download, in the background. Now (`registerBackgroundUnload` in `src/utils/performance.ts`):
+  - With no download running, the model **stays loaded** after leaving the app, so coming back after a quick look needs no reload. Android puts the app in the cached state, which Play's memory limits don't cover, and closes it if it needs the memory.
+  - While a model download runs, the model is **freed straight away** when the app is left, without a timer. The download carries on.
+  - Never while the app waits on something it opened itself: the photo picker, the camera, or a microphone, calendar, contacts or notification prompt (`waitingForUser` in `src/utils/chat-images.ts` and `src/voice/stt-engine.ts`).
+  - Freeing a model within 1.5 seconds of a reply waits a moment first, to avoid the `Module::~Module` crash (crash 1 in `docs/CRASHES.md`). That wait now uses a native delay (`delay` in `modules/download-keepalive`), because a JavaScript timer would also stop in the background (`src/ai/llm-engine.ts`).
+  - iOS is unchanged: the model is freed 2 seconds after leaving.
+
+  Tested on the Pixel emulator with the release build (release tests L1–L6 in `docs/RELEASE_TESTS.md`):
+  - 60 seconds away with no download: the model stayed loaded (3.09 GB), and the next reply started 2 ms after sending.
+  - During a download: memory went from 3.10 GB to 0.32 GB within a second of pressing Home. The 3.0 GB download finished in the background, and the model loaded again in about 9 seconds when the app came back.
+  - Freeing a model within the 1.5-second wait and pressing Home at once: 1.48 GB to 0.33 GB within 2 seconds while away.
+  - Photo picker: the model stayed loaded, and the photo was attached and answered.
+  - No crashes (`tests/unit/background-unload.test.ts`, `tests/unit/llm-engine-unload.test.ts`, `tests/unit/download-keepalive.test.ts`).
+
+### Known issues
+- **The default model is over Google Play's new memory limit while the app is open on 6 GB and 8 GB phones.** LFM 2.5 VL 1.6B (the default for Balanced and Smartest) uses 3.09 GB of memory that Play counts, measured on the 8 GB emulator. The limit from 15 February 2027 is 2.25 GB. Qwen 3.5 2B uses 1.48 GB. Choosing a different default for those phones is undecided ("Play memory and DEX requirements" in `docs/PLATFORM_ISSUES.md`).
+- In one emulator test, a model download stopped about 2.5 seconds after the app came back from 90 seconds in the background. Three repeats didn't stop, and the cause isn't known.
+
 ## [0.15.0] - 2026-12-01
 
 ### Security

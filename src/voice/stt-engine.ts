@@ -3,6 +3,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { initWhisper, releaseAllWhisper, type TranscribeOptions } from "whisper.rn";
 import { normalizeSttResult } from "@/voice/stt-transcript-utils";
 import type { ListeningSession } from "@/voice/stt-session";
+import { waitingForUser } from "@/utils/user-wait";
 
 export type STTSize = "tiny" | "base";
 
@@ -93,7 +94,7 @@ async function ensureIosMicrophonePermission(): Promise<MicAccess> {
 async function requestMicrophonePermission(): Promise<boolean> {
   if (Platform.OS !== "android") return true;
   try {
-    const granted = await PermissionsAndroid.request(
+    const granted = await waitingForUser(PermissionsAndroid.request(
       PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
       {
         title: "Microphone for voice input",
@@ -102,7 +103,7 @@ async function requestMicrophonePermission(): Promise<boolean> {
         buttonNegative: "Deny",
         buttonPositive: "OK",
       },
-    );
+    ));
     const isGranted = granted === PermissionsAndroid.RESULTS.GRANTED;
     console.log("[OfflineMate] STT: RECORD_AUDIO permission:", granted, "granted:", isGranted);
     return isGranted;

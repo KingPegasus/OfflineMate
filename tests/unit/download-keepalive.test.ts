@@ -55,4 +55,32 @@ describe("download keep-alive (Android foreground service)", () => {
     expect(native.update).not.toHaveBeenCalled();
     expect(native.stop).not.toHaveBeenCalled();
   });
+
+  it("says whether a download is running, for freeing the model when the app is left", () => {
+    const { keepAlive } = setup();
+    expect(keepAlive.isActive()).toBe(false);
+    keepAlive.begin("setup");
+    keepAlive.begin("voice");
+    keepAlive.end("setup");
+    expect(keepAlive.isActive()).toBe(true);
+    keepAlive.end("voice");
+    expect(keepAlive.isActive()).toBe(false);
+  });
+
+  it("counts a download as running even when the notification couldn't start", () => {
+    const native = { start: vi.fn(() => false), update: vi.fn(), stop: vi.fn() };
+    const keepAlive = createDownloadKeepAlive(native);
+    keepAlive.begin("setup");
+    expect(keepAlive.isActive()).toBe(true);
+  });
+
+  it("offers the native delay, or null without one", async () => {
+    const delay = vi.fn(() => Promise.resolve());
+    const withDelay = createDownloadKeepAlive({ start: vi.fn(() => true), update: vi.fn(), stop: vi.fn(), delay });
+    await withDelay.backgroundSafeDelay(1500);
+    expect(delay).toHaveBeenCalledWith(1500);
+    expect(createDownloadKeepAlive().backgroundSafeDelay(1500)).toBeNull();
+    const { keepAlive } = setup();
+    expect(keepAlive.backgroundSafeDelay(1500)).toBeNull();
+  });
 });
