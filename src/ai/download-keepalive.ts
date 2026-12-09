@@ -13,6 +13,11 @@ export interface KeepAliveNative {
   start(title: string, text: string): boolean;
   update(title: string, text: string, percent: number): void;
   stop(): void;
+  /**
+   * Resolves after `ms`, from native code. Unlike setTimeout it also runs while the app is in the
+   * background: React Native stops JavaScript timers then.
+   */
+  delay?(ms: number): Promise<void>;
 }
 
 const TITLE = "Downloading OfflineMate's assistant";
@@ -47,6 +52,19 @@ export function createDownloadKeepAlive(initial: KeepAliveNative | null = null, 
   return {
     attach(module: KeepAliveNative | null) {
       native = module;
+    },
+    /** Whether a download is running (started, and not yet finished, failed or cancelled). */
+    isActive() {
+      return active.size > 0;
+    },
+    /** A wait that also runs in the background, or null when the native module can't provide one. */
+    backgroundSafeDelay(ms: number): Promise<void> | null {
+      if (!native?.delay) return null;
+      try {
+        return native.delay(ms);
+      } catch {
+        return null;
+      }
     },
     /**
      * A download started: one call per list of files (a whole setup download), not per file, so the

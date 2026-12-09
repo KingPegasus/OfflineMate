@@ -173,3 +173,11 @@ Math scenes (a homework equation, a bill split) were tried and dropped: the 1.6B
 **Re-recorded on 2026-12-01 (final 0.14.0 build):** all seven website clips (`ops_pixel`, Balanced, LFM 2.5 VL 1.6B), because the alarm reply now names the day ("Alarm set for tomorrow at 6:30 AM."). The end card says "Waiting times shortened". After midnight, the app refuses "6:30 tomorrow", because the Clock app would ring that same morning. Set the emulator to a time zone where it's afternoon, then change it back. Check every raw recording for black frames: one alarm take had 268. The cause isn't known. It didn't happen in three test recordings or the next take, and that take was used. The compilation, reels, "What is RAG?" short and Photo Short weren't remade.
 
 Recording setup (0.11.0): release build on `ops_pixel`, Standard tier with Gemma 4 E2B, **airplane mode on** (`cmd connectivity airplane-mode enable`), location off (it hides the satellite icon), status bar demo mode, Gboard disabled. Seed data: contacts Ali Khan (+92 300 1234567) and Sara Ahmed, a local calendar with "Dentist appointment" tomorrow 3–4 PM, and one note, "dentist appointment is Friday at 3pm". Delete leftover alarms in the Clock app first, because the alarm tool opens the Clock app on the new alarm, and the script scrolls that list to the top. Gemma ran at about 26 tokens/s on the emulator (host CPU). A phone is usually slower.
+
+## 1,000+ downloads celebration (2026-12-08)
+
+A poster and a 13-second video for passing 1,000 downloads on Google Play, in `out/milestone/` (captions for each platform in its `README.md`).
+
+- `video/milestone.html?f=<poster|portrait|vertical|square>` is the template: the counter runs to 1,000, a "+" lands with confetti, then three phone screens from `video/shots/`, "Thank you!" and the end card. `poster` (1080×1350) is a still with the words kept clear of confetti.
+- `tools/render-promo.mjs page:video/milestone.html <format> raw/milestone/video-<format>.mp4 30` renders a video; `--stills <dir> 0` renders the poster.
+- `tools/milestone_audio.py <kokoro-models> raw/milestone/soundtrack.wav out/milestone/offlinemate-1000-downloads.en.srt` makes the soundtrack (bells, pops and soft plucked chords, no hard beat) and captions. Mux as for the promo, and also make a `-no-audio` copy for adding a sound in the app.

@@ -227,7 +227,18 @@ export class LLMEngine {
   private async waitUntilSettled(running: Promise<unknown> | null): Promise<void> {
     if (running) await running.then(() => undefined, () => undefined);
     const left = LLMEngine.DISPOSE_SETTLE_MS - (Date.now() - this.lastGenerationSettledAt);
-    if (left > 0) await this.sleep(left);
+    if (left > 0) await (this.backgroundSafeDelay?.(left) ?? this.sleep(left));
+  }
+
+  /**
+   * A wait for unload() that also runs while the app is in the background (Android: the download
+   * service's native delay). React Native stops setTimeout then, so an unload on leaving the app right
+   * after a reply would otherwise wait until the app came back. Returns null to fall back to setTimeout.
+   */
+  private backgroundSafeDelay: ((ms: number) => Promise<void> | null) | null = null;
+
+  setBackgroundSafeDelay(delay: ((ms: number) => Promise<void> | null) | null) {
+    this.backgroundSafeDelay = delay;
   }
 
   /**

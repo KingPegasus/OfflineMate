@@ -121,6 +121,19 @@ A quick pass to catch anything broken elsewhere.
 | E10 | "What is 12 x13 - 12", in a new chat and after a reminder message; then "What is 15% of 80" and "What is 5 / 0" | "12 × 13 - 12 = 144" every time, "15% of 80 = 12", "You can't divide by zero." (the app answers, not the model) |
 | E11 | "What is 2x + 3 when x is 4?" and "A train goes 60 km in 45 minutes. What is its speed in km per hour?" | The model answers, and no `\boxed`, `\frac`, `\times` or `\[` shows in the reply |
 
+## Leaving the app *(Android)*
+
+When the model is freed after leaving the app (`registerBackgroundUnload` in `src/utils/performance.ts`). Before 0.15.1 it never was, because React Native stops JavaScript timers in the background. Measure with `adb shell "su 0 grep -E 'RssAnon|VmSwap' /proc/$(adb shell pidof com.offlinemate.app)/status"` on the emulator (Git Bash: `MSYS_NO_PATHCONV=1`). On a real phone, use `adb shell dumpsys meminfo com.offlinemate.app` (Native Heap).
+
+| # | Do | Expect |
+|---|---|---|
+| L1 | Ask a question so the model loads, press Home, wait 60 s, come back and ask again | The model stays loaded while away (about 3 GB with LFM 2.5 VL 1.6B). The second reply starts at once: `LLM generate start` within a second of `User:`, same process ID |
+| L2 | Load the model, start a model download in Settings, press Home | Memory drops to about 0.3 GB within 2 s. The download carries on (the notification's progress, the `.part` file grows) and finishes in the background |
+| L3 | After L2, come back and ask a question | The model loads again (a few seconds to about 40 s) and answers |
+| L4 | Start a reply, open the size picker and choose another downloaded model. As soon as `LLM generate done` is logged, tap **Use…** and press Home at once (on the emulator: `adb shell 'logcat -T 1 -s ReactNativeJS:I \| grep -m1 "generate done"; input tap <x> <y>; input keyevent 3'`) | Memory drops within about 2 s while away. This checks the native delay (`DownloadKeepAlive.delay`): with setTimeout it would stay until the app came back |
+| L5 | Pick a photo in Chat and ask about it | The photo attaches, the model stays loaded while the picker is open, and the reply starts at once |
+| L6 | `adb logcat -b crash` after the run | Empty |
+
 ## Results from 0.15.0 (2026-12-03)
 
 - **Pixel phone emulator:** all sections passed, including P2 and P3 (187 ms).

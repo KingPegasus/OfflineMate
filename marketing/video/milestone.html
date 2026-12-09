@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<!--
+  1,000+ downloads celebration (2026-12-08), in the gold promo style: navy and blue on gold.
+  ?f=poster (1080x1350 still, LinkedIn image), portrait (1080x1350 video: LinkedIn, Facebook and Instagram feed),
+  vertical (1080x1920: Reels, Shorts, TikTok, Facebook Reels) or square (1080x1080). &t=4 shows a moment.
+  renderFrame(t) draws one moment: tools/render-promo.mjs page:video/milestone.html seeks it frame by frame.
+  The gold background never changes and nothing flashes: confetti moves, it never blinks.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700&family=Outfit:wght@600;700;800;900&display=block" rel="stylesheet" />
+<style>
+  :root { --gold: #ffcf3f; --navy: #0b1a6e; --blue: #1436c9; --red: #f0342c; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { overflow: hidden; }
+  body { font-family: Outfit, sans-serif; color: var(--navy); background: var(--gold); }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  #bg { position: absolute; inset: -200px;
+    background: radial-gradient(circle at 50% 30%, #fff2b0 0, #ffe27a 300px, rgba(255,226,122,0) 820px), var(--gold); }
+  #lines { position: absolute; inset: -400px; opacity: .14;
+    background: repeating-linear-gradient(-58deg, transparent 0 46px, #e8a800 46px 50px); }
+  canvas { position: absolute; inset: 0; }
+  .c { position: absolute; left: 0; width: 100%; text-align: center; white-space: nowrap; }
+  #brand { display: flex; justify-content: center; align-items: center; gap: 18px; font: 900 46px/1 Outfit, sans-serif; letter-spacing: -.02em; }
+  #brand .logo, #end .logo { border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle at 36% 30%, #5a9bff 0, #1f5ef0 55%, #1238c9 100%); box-shadow: 0 10px 24px rgba(138,90,0,.35); }
+  #brand .logo { width: 76px; height: 76px; } #brand .logo img { width: 46px; }
+  #kick { font-weight: 800; color: var(--blue); letter-spacing: -.01em; }
+  #kick span { display: inline-block; }
+  #count { font-weight: 900; line-height: .86; letter-spacing: -.045em; }
+  #count .d { display: inline-block; width: .56em; text-align: center; }
+  #count .k { display: inline-block; width: .22em; text-align: left; }
+  #count .p { display: inline-block; color: var(--blue); margin-left: .02em; }
+  #sub { font-weight: 800; letter-spacing: -.015em; }
+  #sub b { color: var(--blue); font-weight: 900; }
+  .phone { position: absolute; border-radius: 9%/4.1%; overflow: hidden; background: #0b1020;
+    box-shadow: 0 0 0 12px var(--navy), 0 34px 70px rgba(138,90,0,.42); transform-origin: 50% 0; }
+  .phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+  #foot { display: flex; justify-content: center; }
+  #foot span { padding: 18px 38px; border-radius: 999px; background: var(--navy); color: #fff; font: 700 40px/1 Outfit, sans-serif;
+    box-shadow: 0 0 0 8px var(--gold), 0 18px 40px rgba(11,26,110,.35); }
+  #end { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #end .logo { width: 200px; height: 200px; } #end .logo img { width: 122px; }
+  #end .name { font: 900 140px/1 Outfit, sans-serif; letter-spacing: -.035em; margin-top: 38px; }
+  #end .tag { font: 800 60px/1.1 Outfit, sans-serif; color: var(--blue); margin-top: 16px; letter-spacing: -.01em; }
+  #end .url { font: 700 50px/1 Outfit, sans-serif; margin-top: 44px; padding: 18px 40px; border-radius: 999px; background: var(--navy); color: #fff; }
+  #end .play { font: 700 36px/1.2 Inter, sans-serif; margin-top: 28px; color: rgba(11,26,110,.8); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg"></div>
+  <div id="lines"></div>
+  <canvas id="back"></canvas>
+  <div class="phone" id="p0"><img src="shots/photo-chat.png" alt="" /></div>
+  <div class="phone" id="p2"><img src="shots/memories.png" alt="" /></div>
+  <div class="phone" id="p1"><img src="shots/chat.png" alt="" /></div>
+  <canvas id="front"></canvas>
+  <div class="c" id="brand"><div class="logo"><img src="feature-logo.png" alt="" /></div>OfflineMate</div>
+  <div class="c" id="kick"><span id="k1">We just hit</span><span id="k2">Thank you!</span></div>
+  <div class="c" id="count"></div>
+  <div class="c" id="sub">downloads on <b>Google Play</b></div>
+  <div class="c" id="foot"><span>Thank you! &nbsp;·&nbsp; offlinemate.com</span></div>
+  <div id="end">
+    <div class="logo"><img src="feature-logo.png" alt="" /></div>
+    <div class="name">OfflineMate</div>
+    <div class="tag">Private AI that works offline</div>
+    <div class="url">offlinemate.com</div>
+    <div class="play">Free on Google Play</div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeIn = (x) => x * x * x;
+const easeBack = (x) => { const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+
+const FORMAT = new URLSearchParams(location.search).get('f') || 'portrait';
+const POSTER = FORMAT === 'poster';
+const SIZE = { poster: [1080, 1350], portrait: [1080, 1350], vertical: [1080, 1920], square: [1080, 1080] }[FORMAT];
+const [W, H] = SIZE;
+document.documentElement.style.width = document.body.style.width = W + 'px';
+document.documentElement.style.height = document.body.style.height = H + 'px';
+for (const c of document.querySelectorAll('canvas')) { c.width = W; c.height = H; }
+
+// y positions and font sizes. phones: [top, width of the middle phone]. Vertical keeps words clear of the
+// Reels/TikTok buttons (right edge, bottom ~22%).
+const L = {
+  poster:   { brand: 64,  kick: [196, 66], count: [262, 300], sub: [540, 62], phones: [706, 330], foot: 1236, end: 0.9 },
+  portrait: { brand: 64,  kick: [196, 66], count: [262, 300], sub: [540, 62], phones: [706, 330], foot: -1, end: 0.9 },
+  vertical: { brand: 210, kick: [350, 76], count: [436, 300], sub: [726, 70], phones: [900, 400], foot: -1, end: 0.92 },
+  square:   { brand: 44,  kick: [146, 54], count: [198, 236], sub: [420, 50], phones: [540, 270], foot: -1, end: 0.74 },
+}[FORMAT];
+
+window.DURATION = 13;
+const T = { brand: 0.1, kick: 0.35, count0: 0.6, count1: 2.8, plus: 2.8, sub: 3.25, phones: 4.2, thanks: 5.9, out: 8.6, end: 8.9 };
+
+// Confetti: seeded, so every frame is repeatable. Each piece is a small rectangle or ribbon that flips as it falls.
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const COLORS = ['#0b1a6e', '#1436c9', '#f0342c', '#ffffff', '#34d399', '#2f6cf5', '#e8a800'];
+function burst(at, n, fromX, fromY, angle, spread, speed) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = angle + (rnd() - 0.5) * spread, v = speed * (0.55 + rnd() * 0.6);
+    out.push({ at: at + rnd() * 0.08, x: fromX, y: fromY, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      w: 12 + rnd() * 12, h: 18 + rnd() * 16, col: COLORS[Math.floor(rnd() * COLORS.length)],
+      rot: rnd() * 6.28, vr: (rnd() - 0.5) * 9, flip: 4 + rnd() * 8, ph: rnd() * 6.28, sway: 30 + rnd() * 60,
+      front: rnd() < 0.35, life: 4.5 + rnd() * 2 });
+  }
+  return out;
+}
+const S = W / 1080;
+const PIECES = [
+  ...burst(T.plus, 90, -20, H * 0.82, -Math.PI * 0.32, 0.7, 2300 * S),
+  ...burst(T.plus, 90, W + 20, H * 0.82, -Math.PI * 0.68, 0.7, 2300 * S),
+  ...burst(T.end + 0.5, 50, -20, H * 0.9, -Math.PI * 0.3, 0.6, 2100 * S),
+  ...burst(T.end + 0.5, 50, W + 20, H * 0.9, -Math.PI * 0.7, 0.6, 2100 * S),
+];
+// Falling from the top, for the poster and to keep the air full after the burst.
+for (let i = 0; i < 60; i++) PIECES.push({ at: T.plus + 0.3 + rnd() * 3, x: rnd() * W, y: -40, vx: 0, vy: 160 * S,
+  w: 12 + rnd() * 12, h: 18 + rnd() * 16, col: COLORS[Math.floor(rnd() * COLORS.length)], rot: rnd() * 6.28, vr: (rnd() - 0.5) * 5,
+  flip: 3 + rnd() * 6, ph: rnd() * 6.28, sway: 40 + rnd() * 60, front: rnd() < 0.3, life: 9, fall: true });
+
+function drawConfetti(t) {
+  const ctxs = { back: $('back').getContext('2d'), front: $('front').getContext('2d') };
+  for (const c of Object.values(ctxs)) c.clearRect(0, 0, W, H);
+  for (const p of PIECES) {
+    const age = t - p.at;
+    if (age < 0 || age > p.life) continue;
+    let x, y;
+    if (p.fall) { x = p.x + Math.sin(age * 1.8 + p.ph) * p.sway; y = p.y + p.vy * age; }
+    else {
+      // Launched up, slowed by air, then drifting down with a sway.
+      const k = 2.6, vx = p.vx * Math.exp(-k * age), drag = (1 - Math.exp(-k * age)) / k;
+      x = p.x + p.vx * drag + Math.sin(age * 2 + p.ph) * p.sway * clamp(age - 0.5);
+      y = p.y + p.vy * drag + 260 * S * Math.max(0, age - 0.25) + 20 * S * age * age;
+    }
+    if (y > H + 60 || x < -80 || x > W + 80) continue;
+    if (POSTER && y > L.kick[0] - 30 && y < L.sub[0] + L.sub[1] + 40) continue;  // keep the words clear on the still
+    const ctx = p.front && !POSTER ? ctxs.front : ctxs.back;  // on the still, nothing covers the phone screens
+    ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot + p.vr * age);
+    ctx.scale(1, Math.cos(age * p.flip + p.ph) * 0.9 + 0.1 * Math.sign(Math.cos(age * p.flip + p.ph) || 1));
+    ctx.fillStyle = p.col; ctx.globalAlpha = clamp((p.life - age) / 0.6);
+    ctx.fillRect(-p.w * S / 2, -p.h * S / 2, p.w * S, p.h * S);
+    ctx.restore();
+  }
+}
+
+function pop(el, t, at, from = 0.4) {
+  const p = easeBack(prog(t, at, at + 0.32));
+  el.style.opacity = prog(t, at, at + 0.12); el.style.transform = `scale(${from + (1 - from) * p})`;
+}
+function slam(el, t, at) {
+  const p = prog(t, at, at + 0.22);
+  el.style.opacity = clamp(p / 0.3);
+  el.style.transform = `scale(${1.5 - 0.5 * easeBack(p)})`;
+  el.style.filter = `blur(${(1 - p) * 12}px)`;
+}
+function digits(n, plus) {
+  const s = n.toLocaleString('en-US');
+  return [...s].map((ch) => ch === ',' ? '<span class="k">,</span>' : `<span class="d">${ch}</span>`).join('') +
+    (plus ? '<span class="p" id="plus">+</span>' : '');
+}
+
+async function renderFrame(t) {
+  if (POSTER) t = 5.3;  // the poster: the phones are in, confetti in the air, and it still says "We just hit"
+  $('lines').style.transform = `translateX(${(t * 90) % 98}px)`;
+  const shake = !POSTER && t >= T.plus && t < T.plus + 0.25 ? Math.sin((t - T.plus) * 80) * (1 - (t - T.plus) / 0.25) * 6 : 0;
+  $('stage').style.transform = `translate(${shake}px, ${shake * 0.6}px)`;
+
+  // Everything but the end card slides up and away at T.out.
+  const away = easeIn(prog(t, T.out, T.out + 0.4));
+  const lift = away * H * 0.9;
+  const ends = t >= T.end;
+
+  const brand = $('brand');
+  brand.style.top = L.brand - lift + 'px'; pop(brand, t, T.brand, 0.6);
+
+  const kick = $('kick');
+  kick.style.top = L.kick[0] - lift + 'px'; kick.style.fontSize = L.kick[1] + 'px';
+  const swap = POSTER ? 0 : prog(t, T.thanks - 0.15, T.thanks);  // "We just hit" leaves, "Thank you!" slams in its place
+  $('k1').style.display = swap < 1 ? 'inline-block' : 'none';
+  $('k2').style.display = swap < 1 ? 'none' : 'inline-block';
+  if (swap < 1) { slam($('k1'), t, T.kick); if (swap > 0) { $('k1').style.opacity = 1 - swap; $('k1').style.transform = `translateY(${-swap * 30}px)`; } }
+  else slam($('k2'), t, T.thanks);
+
+  const count = $('count');
+  count.style.top = L.count[0] - lift + 'px'; count.style.fontSize = L.count[1] + 'px';
+  const cp = prog(t, T.count0, T.count1);
+  const n = Math.round(1000 * (1 - Math.pow(1 - cp, 4)));
+  count.innerHTML = digits(n, t >= T.plus);
+  count.style.opacity = prog(t, T.count0, T.count0 + 0.1);
+  const punch = t >= T.plus ? 0.12 * (1 - easeOut(prog(t, T.plus, T.plus + 0.5))) : 0;
+  const tick = t < T.count1 ? 0.03 * Math.abs(Math.sin(cp * 40)) * (1 - cp) : 0;
+  count.style.transform = `scale(${1 + punch + tick})`;
+  if (t >= T.plus) slam($('plus'), t, T.plus);
+
+  const sub = $('sub');
+  sub.style.top = L.sub[0] - lift + 'px'; sub.style.fontSize = L.sub[1] + 'px';
+  const sp = easeOut(prog(t, T.sub, T.sub + 0.4));
+  sub.style.opacity = prog(t, T.sub, T.sub + 0.15); sub.style.transform = `translateY(${(1 - sp) * 50}px)`;
+
+  // Three phones fan out from the bottom, the middle one in front.
+  const [ptop, pw] = L.phones, ph = pw * 2400 / 1080;
+  const fan = [['p0', -1, 0.1], ['p1', 0, 0], ['p2', 1, 0.2]];
+  for (const [id, side, delay] of fan) {
+    const el = $(id), w = side ? pw * 0.9 : pw;
+    const rp = easeOut(prog(t, T.phones + delay, T.phones + delay + 0.6));
+    const x = W / 2 + side * pw * 0.86 - w / 2, y = ptop + Math.abs(side) * pw * 0.2 + (1 - rp) * (H - ptop + 120);
+    el.style.width = w + 'px'; el.style.height = (side ? ph * 0.9 : ph) + 'px';
+    el.style.left = x + 'px'; el.style.top = y - lift + 'px';
+    const drift = side * 0.012 * Math.max(0, t - T.phones);
+    el.style.transform = `rotate(${side * (9 + drift * 10) * rp + (side ? 0 : -2) * rp}deg)`;
+    el.style.display = rp > 0 && !ends ? 'block' : 'none';
+  }
+
+  const foot = $('foot');
+  foot.style.display = L.foot > 0 ? 'flex' : 'none';
+  foot.style.top = L.foot + 'px';
+
+  const end = $('end');
+  end.style.display = ends ? 'flex' : 'none';
+  if (ends) {
+    end.style.transform = `scale(${L.end})`;
+    const [logo, name, tag, url, play] = end.children;
+    name.style.transformOrigin = tag.style.transformOrigin = '50% 60%';
+    pop(logo, t, T.end + 0.05); pop(name, t, T.end + 0.25); slam(tag, t, T.end + 0.6); pop(url, t, T.end + 1.0); pop(play, t, T.end + 1.25, 0.7);
+  }
+  drawConfetti(t);
+}
+window.renderFrame = renderFrame;
+window.READY = (async () => {
+  await document.fonts.ready;
+  await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
+  await renderFrame(Number(new URLSearchParams(location.search).get('t') || 0));
+  return true;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+1
+00:00:03,250 --> 00:00:05,924
+We just hit 1,000+ downloads on Google Play!
+
+2
+00:00:06,074 --> 00:00:07,074
+Thank you, everyone!
+
+3
+00:00:09,200 --> 00:00:12,409
+OfflineMate. Private AI that works offline.
+

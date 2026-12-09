@@ -2,6 +2,7 @@
 //   node render-promo.mjs - <landscape|vertical|square> <out.mp4> [fps]   (out is relative to marketing/)
 //   node render-promo.mjs - <format> --stills <outDir> 0.5,2.6
 //   node render-promo.mjs short:alarm vertical raw/short/alarm-vertical.mp4   (video/short.html, video/shorts/alarm.json)
+//   node render-promo.mjs page:video/milestone.html portrait raw/milestone/portrait.mp4   (any page with renderFrame)
 // Paths are relative to marketing/. The screen recording plays inside the page, so each frame seeks the
 // <video> and is screenshotted opaque; ffmpeg encodes the JPEG stream (no audio; uc-build.sh adds it).
 // Env: FFMPEG, PW_MODULE (playwright package), PW_EXECUTABLE (Chrome binary; needed for H.264 playback).
@@ -32,7 +33,7 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const size = { vertical: [1080, 1920], square: [1080, 1080], landscape: [1920, 1080] }[format];
+const size = { vertical: [1080, 1920], square: [1080, 1080], landscape: [1920, 1080], portrait: [1080, 1350], poster: [1080, 1350] }[format];
 const browser = await chromium.launch({
   args: ['--force-color-profile=srgb', '--hide-scrollbars', '--font-render-hinting=none', '--autoplay-policy=no-user-gesture-required'],
   ...(process.env.PW_EXECUTABLE && { executablePath: process.env.PW_EXECUTABLE }),
@@ -40,7 +41,9 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1 });
 page.on('pageerror', e => console.error('page error:', e.message));
 // The first argument picks the page: "-" is the promo; "short:alarm" is video/short.html?s=alarm.
-const pageUrl = tl && tl.startsWith('short:') ? `video/short.html?s=${tl.slice(6)}&f=${format}` : `video/promo.html?f=${format}`;
+// "page:video/milestone.html" renders any page with the same renderFrame/DURATION/READY contract.
+const pageUrl = tl && tl.startsWith('page:') ? `${tl.slice(5)}?f=${format}`
+  : tl && tl.startsWith('short:') ? `video/short.html?s=${tl.slice(6)}&f=${format}` : `video/promo.html?f=${format}`;
 page.on('console', m => m.type() === 'error' && console.error('console:', m.text()));
 await page.goto(`http://127.0.0.1:${server.address().port}/${pageUrl}`, { waitUntil: 'load' });
 await page.evaluate(() => window.READY);
@@ -52,7 +55,7 @@ const shot = async (t, type = 'jpeg') => {
 
 if (a1 === '--stills') {
   fs.mkdirSync(a2, { recursive: true });
-  const base = tl && tl.startsWith('short:') ? tl.slice(6) : 'promo';
+  const base = tl && tl.startsWith('short:') ? tl.slice(6) : tl && tl.startsWith('page:') ? path.basename(tl, '.html') : 'promo';
   for (const t of a3.split(',').map(Number)) fs.writeFileSync(path.join(a2, `${base}-${format}-t${t}.png`), await shot(t, 'png'));
   console.log('stills in', a2);
 } else {

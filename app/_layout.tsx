@@ -19,6 +19,7 @@ import { attachReminderAlarmsModule } from "@/utils/reminder-alarms-native";
 import { llmEngine } from "@/ai/llm-engine";
 import { cleanupStalePartFiles, deleteRemovedModelFiles } from "@/ai/model-manager";
 import { attachDownloadKeepAlive } from "@/ai/download-keepalive-native";
+import { downloadKeepAlive } from "@/ai/download-keepalive";
 import { usePhonePortraitLock } from "@/hooks/usePhonePortraitLock";
 import { runWeeklyBackupIfDue } from "@/backup/backup-service";
 import { useBackupStore } from "@/stores/backup-store";
@@ -53,7 +54,10 @@ export default function RootLayout() {
     attachDownloadKeepAlive();
     // Nothing is downloading yet at launch, so any .part file is from an interrupted download.
     cleanupStalePartFiles().catch((e) => console.warn("[OfflineMate] Partial download cleanup failed:", e));
-    const sub = registerBackgroundUnload(() => llmEngine.unload());
+    llmEngine.setBackgroundSafeDelay((ms) => downloadKeepAlive.backgroundSafeDelay(ms));
+    const sub = registerBackgroundUnload(() => llmEngine.unload(), {
+      isDownloading: () => downloadKeepAlive.isActive(),
+    });
     // Android cancels exact reminders when their permission is turned off, and can run others late.
     attachReminderAlarmsModule();
     void restoreReminders();

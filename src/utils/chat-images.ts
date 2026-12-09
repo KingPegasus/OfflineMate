@@ -2,6 +2,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { NO_CAMERA_APP, photoCapture } from "@/native/photo-capture";
+import { waitingForUser } from "@/utils/user-wait";
 
 const CHAT_IMAGES_DIR = `${FileSystem.documentDirectory}chat-images`;
 /** Vision encoders downscale to a few hundred px anyway; this keeps memory and storage small. */
@@ -48,13 +49,16 @@ async function saveChatImage(uri: string, width: number, height: number): Promis
  */
 export async function pickChatImage(): Promise<PickChatImageResult> {
   try {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: false,
-      allowsEditing: false,
-      exif: false,
-      quality: 1,
-    });
+    // waitingForUser: Android reports the picker as leaving the app, which must not free the model.
+    const result = await waitingForUser(
+      ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: false,
+        allowsEditing: false,
+        exif: false,
+        quality: 1,
+      }),
+    );
     if (result.canceled || !result.assets?.[0]) return { status: "cancelled" };
     const asset = result.assets[0];
     return { status: "picked", image: await saveChatImage(asset.uri, asset.width, asset.height) };
@@ -77,7 +81,8 @@ const CAMERA_FAILED = "Could not take a photo. Try again, or pick one from your 
 export async function takeChatPhoto(): Promise<PickChatImageResult> {
   try {
     if (photoCapture) {
-      const photo = await photoCapture.takePhoto();
+      // waitingForUser: the camera app takes the screen, which must not free the model.
+      const photo = await waitingForUser(photoCapture.takePhoto());
       if (!photo) return { status: "cancelled" };
       try {
         return { status: "picked", image: await saveChatImage(photo.uri, photo.width, photo.height) };
@@ -85,11 +90,13 @@ export async function takeChatPhoto(): Promise<PickChatImageResult> {
         void FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined);
       }
     }
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    const permission = await waitingForUser(ImagePicker.requestCameraPermissionsAsync());
     if (!permission.granted) {
       return { status: "error", message: "Allow camera access in Settings to take photos for the chat." };
     }
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, exif: false, quality: 1 });
+    const result = await waitingForUser(
+      ImagePicker.launchCameraAsync({ mediaTypes: ["images"], allowsEditing: false, exif: false, quality: 1 }),
+    );
     if (result.canceled || !result.assets?.[0]) return { status: "cancelled" };
     const asset = result.assets[0];
     return { status: "picked", image: await saveChatImage(asset.uri, asset.width, asset.height) };
